@@ -14,6 +14,8 @@ import {
   columnLayout,
   doorDims,
   doorHingeCount,
+  effectiveHingeCount,
+  columnHasDrawers,
   generatePanelParts as modelPanelParts,
   kickH as modelKickH,
   stackOn as modelStackOn,
@@ -21,6 +23,7 @@ import {
   drillOps as modelDrillOps,
   glassDoorRefs as modelGlassDoorRefs,
 } from "./model";
+import { fittingHardwareBom } from "./polyboard";
 import { grainAxisOnSheet, nestParts } from "./nesting";
 import { layoutCabs, panelPositions } from "./layout2d";
 import { plyMaterialById, partMatName, SETTINGS_VERSION, wastePctOf, applyWaste, bomOrderQty, type LibraryItem } from "./defaults";
@@ -84,38 +87,16 @@ function triggerDownload(blob: Blob, filename: string) {
 export function download(filename: string, content: string, mime = "text/plain") {
   // BOM for CSV/HTML helps Excel and file:// viewers
   const blob = new Blob(["\ufeff" + content], { type: `${mime};charset=utf-8` });
-  if (!triggerDownload(blob, filename)) {
-    // last resort: show content in new tab for manual save (plane mode)
-    try {
-      const w = window.open("", "_blank");
-      if (w) {
-        w.document.write(`<pre>${content.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]!))}</pre>`);
-        w.document.title = filename;
-      }
-    } catch {}
-  }
+  triggerDownload(blob, filename);
 }
 
 export function downloadRaw(filename: string, content: string, mime = "application/dxf") {
   const blob = new Blob([content], { type: mime });
-  if (!triggerDownload(blob, filename)) {
-    try {
-      const w = window.open("", "_blank");
-      if (w) {
-        w.document.write(`<pre>${content.slice(0, 20000).replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]!))}</pre>`);
-        w.document.title = filename;
-      }
-    } catch {}
-  }
+  triggerDownload(blob, filename);
 }
 
 export function downloadBlob(filename: string, blob: Blob) {
-  if (!triggerDownload(blob, filename)) {
-    try {
-      const w = window.open("", "_blank");
-      if (w) w.document.title = filename;
-    } catch {}
-  }
+  triggerDownload(blob, filename);
 }
 
 const csv = (rows: (string | number)[][]) =>
@@ -371,9 +352,47 @@ export function cutListHtml(cabs: Cabinet[], S: Settings, ov: GrainOverrides = {
   <tbody>${trs}</tbody></table><script>window.onload=()=>window.print()</script></body></html>`;
 }
 
+function renderPartMatrixSvg(seed: string, size = 38): string {
+  const n = 9;
+  let h1 = 2166136261 >>> 0;
+  let h2 = 16777619 >>> 0;
+  for (let i = 0; i < seed.length; i++) {
+    const ch = seed.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 16777619) >>> 0;
+    h2 = Math.imul(h2 + ch * (i + 3), 2246822519) >>> 0;
+  }
+  const cell = size / n;
+  let rects = "";
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      // DataMatrix-style L-finder on left & bottom edges + alternating timing on top & right
+      const isFinder = c === 0 || r === n - 1;
+      const isTiming = (r === 0 && c % 2 === 0) || (c === n - 1 && r % 2 === 0);
+      const bitIndex = (r * n + c) % 31;
+      const mix = ((h1 >>> (bitIndex % 16)) ^ (h2 >>> ((bitIndex + 7) % 16)) ^ (r * 7 + c * 13)) & 1;
+      if (isFinder || isTiming || (r > 0 && c > 0 && r < n - 1 && c < n - 1 && mix === 1)) {
+        rects += `<rect x="${eF(c * cell)}" y="${eF(r * cell)}" width="${eF(cell + 0.15)}" height="${eF(cell + 0.15)}" fill="#111827"/>`;
+      }
+    }
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges">${rects}</svg>`;
+}
+
 export function labelsHtml(cabs: Cabinet[], S: Settings, ov: GrainOverrides = {}, panels: PanelItem[] = [], rot: RotationOverrides = {}, size: SizeOverrides = {}, cutList: CutListOverrides = {}): string {
   const cards: string[] = [];
-  allParts(cabs, S, ov, panels, rot, {}, size, cutList).forEach((p) => {
+  allParts(cabs, S, ov, panels, rot, {}, size, cutList).forEach((p, idx) => {
+    const partNo = p.partNumber ?? idx + 1;
+    const isDivOpp = /vertical divider|sub col divider/i.test(p.name) && !!p.band.left && !p.band.right;
+    const frontTag = isDivOpp
+      ? "FRONT: LEFT (opp Side L)"
+      : /side panel L/i.test(p.name)
+        ? "FRONT: RIGHT"
+        : /side panel R/i.test(p.name)
+          ? "FRONT: LEFT"
+          : p.band.top
+            ? "FRONT: TOP"
+            : "";
+    const qrSvg = renderPartMatrixSvg(`${partNo}|${p.cabName}|${p.name}|${p.w}x${p.h}x${p.thickness}|${bandStr(p.band)}`, 36);
     for (let i = 0; i < p.qty; i++) {
       const edges = [
         p.band.top ? `<span class="e">TOP</span>` : "",
@@ -382,40 +401,399 @@ export function labelsHtml(cabs: Cabinet[], S: Settings, ov: GrainOverrides = {}
         p.band.right ? `<span class="e">RGT</span>` : "",
       ].join("");
       const maxd = Math.max(p.w, p.h);
-      const sc = 62 / maxd;
+      const sc = 50 / maxd;
+      const pw = p.w * sc;
+      const ph = p.h * sc;
       cards.push(`<div class="card">
-        <div class="hd">${p.partNumber ?? ""} · ${p.cabName}</div>
-        <div class="nm">${p.name}${p.qty > 1 ? ` — ${i + 1}/${p.qty}` : ""}</div>
-        <div class="dm">${p.w} × ${p.h} × ${p.thickness} <span>${matLabel(S, p)}</span></div>
-        <div class="band">${edges || '<span class="e off">NO BANDING</span>'}</div>
-        <svg width="86" height="64" viewBox="0 0 ${p.w * sc + 10} ${p.h * sc + 10}">
-          <rect x="5" y="5" width="${p.w * sc}" height="${p.h * sc}" fill="none" stroke="#111" stroke-width="1.4"
-            ${p.band.top ? 'stroke-dasharray="0"' : ""}/>
-          ${p.band.top ? `<line x1="5" y1="5" x2="${p.w * sc + 5}" y2="5" stroke="#d00" stroke-width="2.4"/>` : ""}
-          ${p.band.left ? `<line x1="5" y1="5" x2="5" y2="${p.h * sc + 5}" stroke="#d00" stroke-width="2.4"/>` : ""}
-          ${p.band.right ? `<line x1="${p.w * sc + 5}" y1="5" x2="${p.w * sc + 5}" y2="${p.h * sc + 5}" stroke="#d00" stroke-width="2.4"/>` : ""}
-          ${p.band.bottom ? `<line x1="5" y1="${p.h * sc + 5}" x2="${p.w * sc + 5}" y2="${p.h * sc + 5}" stroke="#d00" stroke-width="2.4"/>` : ""}
-        </svg>
+        <div class="toprow">
+          <div>
+            <div class="hd">#${partNo} · ${escH(p.cabName)}</div>
+            <div class="nm">${escH(p.name)}${p.qty > 1 ? ` (${i + 1}/${p.qty})` : ""}</div>
+          </div>
+          <div class="qr">${qrSvg}</div>
+        </div>
+        <div class="dm">${p.w} × ${p.h} × ${p.thickness}mm <span>${escH(matLabel(S, p))}</span></div>
+        <div class="meta">
+          <span class="pill ${p.grain ? "g" : ""}">${p.grain ? "GRAIN LOCKED" : "FREE ROT"}</span>
+          ${p.holes.length > 0 ? `<span class="pill h">${p.holes.length} HOLES</span>` : ""}
+          ${frontTag ? `<span class="pill f">${escH(frontTag)}</span>` : ""}
+        </div>
+        <div class="botrow">
+          <div class="band">${edges || '<span class="e off">NO BANDING</span>'}</div>
+          <svg width="64" height="54" viewBox="0 0 ${eF(pw + 12)} ${eF(ph + 12)}">
+            <rect x="6" y="6" width="${eF(pw)}" height="${eF(ph)}" fill="#f8fafc" stroke="#1e293b" stroke-width="1.2"/>
+            ${p.band.top ? `<line x1="6" y1="6" x2="${eF(pw + 6)}" y2="6" stroke="#dc2626" stroke-width="2.4"/>` : ""}
+            ${p.band.left ? `<line x1="6" y1="6" x2="6" y2="${eF(ph + 6)}" stroke="${isDivOpp ? "#0284c7" : "#dc2626"}" stroke-width="2.6"/>` : ""}
+            ${p.band.right ? `<line x1="${eF(pw + 6)}" y1="6" x2="${eF(pw + 6)}" y2="${eF(ph + 6)}" stroke="#0284c7" stroke-width="2.6"/>` : ""}
+            ${p.band.bottom ? `<line x1="6" y1="${eF(ph + 6)}" x2="${eF(pw + 6)}" y2="${eF(ph + 6)}" stroke="#dc2626" stroke-width="2.4"/>` : ""}
+          </svg>
+        </div>
       </div>`);
     }
   });
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Part labels</title>
-  <style>@page{margin:8mm} body{font-family:Arial,sans-serif;color:#111}
-  .card{display:inline-block;width:62mm;height:44mm;border:1.4px solid #111;border-radius:3mm;margin:2mm;padding:3mm;vertical-align:top;overflow:hidden;box-sizing:border-box}
-  .hd{font-size:8pt;color:#555;text-transform:uppercase;letter-spacing:.08em}
-  .nm{font-size:11pt;font-weight:700;margin:1mm 0}
-  .dm{font-size:10pt;font-family:monospace}.dm span{color:#555;font-size:8pt}
-  .band{margin:1.5mm 0}.e{display:inline-block;background:#111;color:#fff;font-size:6.5pt;padding:.4mm 1.6mm;border-radius:2mm;margin-right:.8mm}
-  .e.off{background:#999}</style></head><body>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Production Part Labels</title>
+  <style>@page{margin:6mm} body{font-family:Arial,Helvetica,sans-serif;color:#0f172a;margin:0}
+  .card{display:inline-flex;flex-direction:column;justify-content:space-between;width:66mm;height:46mm;border:1.4px solid #0f172a;border-radius:2.5mm;margin:1.8mm;padding:2.5mm 3mm;vertical-align:top;overflow:hidden;box-sizing:border-box;page-break-inside:avoid}
+  .toprow{display:flex;justify-content:space-between;align-items:flex-start;gap:2mm}
+  .qr{flex:none;border:1px solid #cbd5e1;padding:1px;background:#fff;line-height:0}
+  .hd{font-size:7.5pt;color:#475569;text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+  .nm{font-size:10pt;font-weight:700;margin:.5mm 0;line-height:1.15}
+  .dm{font-size:9.5pt;font-family:monospace;font-weight:700}.dm span{color:#475569;font-size:7.5pt;font-weight:400}
+  .meta{display:flex;flex-wrap:wrap;gap:1mm;margin:.8mm 0}
+  .pill{font-size:6pt;font-weight:700;padding:.3mm 1.4mm;border-radius:1.2mm;background:#e2e8f0;color:#1e293b}
+  .pill.g{background:#fef3c7;color:#92400e}
+  .pill.h{background:#e0f2fe;color:#075985}
+  .pill.f{background:#dbeafe;color:#1d4ed8}
+  .botrow{display:flex;align-items:flex-end;justify-content:space-between;gap:2mm}
+  .band{display:flex;flex-wrap:wrap;gap:.8mm}.e{display:inline-block;background:#0f172a;color:#fff;font-size:6pt;padding:.35mm 1.5mm;border-radius:1.2mm}
+  .e.off{background:#94a3b8}</style></head><body>
   ${cards.join("")}<script>window.onload=()=>window.print()</script></body></html>`;
 }
 
+/** Workshop Shop Drawing sheet: Front Elevation + Carcass/Divider Boring Reference + Full Cut List. */
+export function shopDrawingHtml(
+  cabs: Cabinet[],
+  S: Settings,
+  project?: ProjectInfo | null,
+  ov: GrainOverrides = {},
+  panels: PanelItem[] = [],
+  rot: RotationOverrides = {},
+  size: SizeOverrides = {},
+  cutList: CutListOverrides = {},
+): string {
+  const projName = project?.name?.trim() || "Untitled Project";
+  const dateStr = new Date().toLocaleString();
+  const frontSvg = frontElevationSvg(cabs, panels);
+  const parts = allParts(cabs, S, ov, panels, rot, {}, size, cutList);
+  const totalQty = parts.reduce((a, p) => a + p.qty, 0);
+
+  const dividerRows = parts
+    .filter((p) => /vertical divider|side panel L/i.test(p.name))
+    .map((p) => {
+      const shelfYs = [...new Set(p.holes.filter((h) => h.kind === "shelf").map((h) => Math.round(h.y * 10) / 10))].sort((a, b) => a - b);
+      const frontDatum = p.band.left && !p.band.right ? "LEFT (opposite Side L)" : p.band.right ? "RIGHT" : "TOP";
+      return `<tr>
+        <td>${escH(p.cabName)}</td>
+        <td><b>${escH(p.name)}</b></td>
+        <td class="num">${p.w} × ${p.h} × ${p.thickness}</td>
+        <td>${escH(frontDatum)}</td>
+        <td class="num">${p.holes.length}</td>
+        <td class="mono small">${shelfYs.length ? shelfYs.join(", ") : "—"}</td>
+      </tr>`;
+    })
+    .join("");
+
+  const cutRows = parts
+    .map(
+      (p, i) => `<tr>
+        <td class="num">${p.partNumber ?? i + 1}</td>
+        <td>${escH(p.cabName)}</td>
+        <td>${escH(p.name)}</td>
+        <td>${escH(matLabel(S, p))}</td>
+        <td class="num">${p.thickness}</td>
+        <td class="num">${p.w}</td>
+        <td class="num">${p.h}</td>
+        <td class="num">${p.qty}</td>
+        <td>${escH(bandStr(p.band))}</td>
+        <td class="num">${p.holes.length * p.qty}</td>
+      </tr>`,
+    )
+    .join("");
+
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Shop Drawing — ${escH(projName)}</title>
+  <style>@page{margin:10mm;size:A4 landscape}
+  *{box-sizing:border-box}
+  body{margin:0;padding:10mm;font-family:Arial,Helvetica,sans-serif;color:#0f172a;font-size:10.5px}
+  .hdr{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #0f172a;padding-bottom:6px;margin-bottom:10px}
+  h1{margin:0;font-size:18px} h2{font-size:13px;margin:14px 0 6px;border-bottom:1px solid #cbd5e1;padding-bottom:3px}
+  .meta{font-family:monospace;font-size:10px;color:#334155;text-align:right}
+  .elev{border:1px solid #cbd5e1;border-radius:6px;padding:6px;background:#fff;margin-bottom:10px}
+  .elev svg{width:100%;height:auto;max-height:290px}
+  table{width:100%;border-collapse:collapse;margin-top:6px}
+  th,td{border:1px solid #94a3b8;padding:4px 6px;text-align:left;font-size:9.5px}
+  th{background:#f1f5f9;font-weight:700}
+  .num{text-align:right;font-family:monospace} .mono{font-family:monospace} .small{font-size:8.5px}
+  .page-break{page-break-before:always}
+  </style></head><body>
+  <div class="hdr">
+    <div>
+      <h1>Shop Drawing & CNC Production Sheet — ${escH(projName)}</h1>
+      <div>${cabs.length} cabinets · ${totalQty} total cut pieces · Units: mm · Datum boring & banding sheet</div>
+    </div>
+    <div class="meta">
+      Body ${S.bodyThk}mm · MDF ${S.mdfThk}mm · Back ${S.backThk}mm · Div Deduct ${S.dividerDeduct}mm<br/>
+      Shelf pins: Ø${S.holeDiameter}mm · ${S.shelfHoleCenter}/${S.shelfHoleSpacing}×${S.shelfHolesPerSide} · Generated ${escH(dateStr)}
+    </div>
+  </div>
+  <div class="elev">${frontSvg || "<p>No elevation geometry available.</p>"}</div>
+  <h2>Side Panel L vs Vertical Divider Boring & Front-Edge Datum Schedule</h2>
+  <table>
+    <thead><tr><th>Cabinet</th><th>Panel</th><th>Size (mm)</th><th>Front Edge</th><th>Holes</th><th>Shelf Hole Y Elevations (mm from bottom)</th></tr></thead>
+    <tbody>${dividerRows || '<tr><td colspan="6">No vertical dividers or Side L shelf borings in project.</td></tr>'}</tbody>
+  </table>
+  <div class="page-break"></div>
+  <h2>Complete Workshop Cut List (${parts.length} line items · ${totalQty} pcs)</h2>
+  <table>
+    <thead><tr><th>#</th><th>Cabinet</th><th>Part</th><th>Material</th><th>Thk</th><th>L (mm)</th><th>W (mm)</th><th>Qty</th><th>Banding</th><th>Holes</th></tr></thead>
+    <tbody>${cutRows}</tbody>
+  </table>
+  <script>window.onload=()=>window.print()</script></body></html>`;
+}
+
+export interface ClientQuoteOpts {
+  project?: ProjectInfo | null;
+  customers?: Customer[] | null;
+  panels?: PanelItem[];
+  grain?: GrainOverrides;
+  rot?: RotationOverrides;
+  skip?: SkipNestOverrides;
+  size?: SizeOverrides;
+  cutList?: CutListOverrides;
+  markupPct?: number;
+  deliveryFee?: number;
+  installFee?: number;
+  validDays?: number;
+  quoteNotes?: string;
+}
+
+/** Client-facing commercial Quote PDF (material + hardware BOM subtotal + margin + delivery/install). */
+export function clientQuoteHtml(cabs: Cabinet[], S: Settings, opts: ClientQuoteOpts = {}): string {
+  const project = opts.project ?? null;
+  const panels = opts.panels ?? [];
+  const grain = opts.grain ?? {};
+  const rot = opts.rot ?? {};
+  const skip = opts.skip ?? {};
+  const size = opts.size ?? {};
+  const cutList = opts.cutList ?? {};
+  const projName = project?.name?.trim() || "Cabinetry Proposal";
+  const bomCurrency = normalizeBomCurrency(project?.bomCurrency);
+  const customer = opts.customers?.find((c) => c.id === project?.customerId) ?? null;
+  const wastePct = wastePctOf(S);
+
+  const partsForArea = allParts(cabs, S, grain, panels, rot, skip, size, cutList);
+  const nesting = nestParts(partsForArea, S);
+  const sheetCount: Record<string, number> = {};
+  nesting.forEach((g) => {
+    const k = `${g.material}@${g.matId ?? "def"}`;
+    sheetCount[k] = (sheetCount[k] ?? 0) + g.sheets.length;
+  });
+
+  const materials: Record<string, number> = {};
+  const backArea: Record<string, number> = {};
+  partsForArea.forEach((p) => {
+    const m = p.material === "plywood" ? (p.matId ?? "plywood") : p.material === "back" ? `back:${p.matId ?? "def"}` : p.material;
+    materials[m] = (materials[m] ?? 0) + (p.w / 1000) * (p.h / 1000) * p.qty;
+    if (p.material === "back") backArea[m] = (backArea[m] ?? 0) + (p.w / 1000) * (p.h / 1000) * p.qty;
+  });
+  const banding = bandingByMaterial(cabs, S, grain, panels, rot);
+
+  type QLine = { category: string; item: string; qty: number; unit: string; orderQty: number };
+  const lines: QLine[] = [];
+  (S.plyMaterials ?? []).forEach((pm) => {
+    const area = materials[pm.id] ?? 0;
+    if (area > 0) {
+      const q = sheetCount[`plywood@${pm.id}`] ?? 0;
+      lines.push({ category: "Materials", item: `${pm.name} (2440×1220)`, qty: q, unit: "sheets", orderQty: q });
+    }
+  });
+  if (materials["mdf"]) {
+    const q = sheetCount["mdf@def"] ?? Math.ceil(materials["mdf"] / (S.mdfSheet === "3050x1220" ? 3.05 * 1.22 : 2.44 * 1.22));
+    lines.push({ category: "Materials", item: `MDF (${S.mdfSheet})`, qty: q, unit: "sheets", orderQty: q });
+  }
+  Object.entries(backArea).forEach(([key, area]) => {
+    const mid = key.slice("back:".length);
+    const pm = plyMaterialById(S, mid === "def" ? null : mid);
+    const q = sheetCount[`back@${mid}`] ?? Math.ceil(area / (2.44 * 1.22));
+    lines.push({ category: "Materials", item: `Veneer back — ${pm.name} (2440×1220)`, qty: q, unit: "sheets", orderQty: q });
+  });
+  banding.forEach((b) => {
+    const q = Math.round(b.meters * 10) / 10;
+    const item = `Edge banding — ${b.material}`;
+    lines.push({ category: "Materials", item, qty: q, unit: "m", orderQty: bomOrderQty(q, "m", item, wastePct) });
+  });
+
+  // Tally hinges, drawer slides, hanging rails, shelf pins, glass doors, and fitting hardware identically to BomTab
+  let qHinges = 0;
+  let qRailMm = 0;
+  const qSlides: Record<number, number> = {};
+  cabs.forEach((cab) => {
+    const qty = cab.qty ?? 1;
+    const kick = modelKickH(cab, S);
+    const fullSpan = (modelStackOn(cab) ? modelStackedHeights(cab).reduce((a, h) => a + h, 0) : cab.height) - kick;
+    const fullDoorActive = modelStackOn(cab) && !!cab.fullDoor && cab.fullDoor !== "off";
+    cab.rows.forEach((row) => {
+      const lays = columnLayout(cab, row, S);
+      row.columns.forEach((col, ci) => {
+        if (col.door && !col.fixed && !fullDoorActive) {
+          const allHidden = col.drawers.length > 0 && col.drawers.every((dr) => dr.hidden);
+          if (!columnHasDrawers(col) || allHidden) {
+            const lay = lays.find((l) => l.col.id === col.id) ?? lays[ci];
+            const faceW = lays.length === 1 ? cab.width : columnFaceWidth(cab, lay, S);
+            const dd = doorDims(faceW, col.door.full ? fullSpan : row.h, col.door, S);
+            qHinges += qty * dd.count * effectiveHingeCount(col.door, dd.h);
+          }
+        }
+        col.drawers.forEach((dr) => {
+          const cm = Math.round(dr.slideDepthCm);
+          qSlides[cm] = (qSlides[cm] ?? 0) + qty;
+        });
+        if (col.rail && col.rail !== "off") {
+          const rails = col.rail === "double" ? 2 : 1;
+          qRailMm += rails * qty * (lays[ci]?.w ?? cab.width - 2 * S.bodyThk);
+        }
+      });
+    });
+    if (fullDoorActive) {
+      const raw = cab.fullDoor as string;
+      const fdSuffix = raw.includes("-") ? raw.split("-")[1] : "";
+      const fdType = fdSuffix === "double" ? "double" : fdSuffix === "left" || fdSuffix === "right" ? "single" : cab.width > 620 ? "double" : "single";
+      const fdSpec: any = { type: fdType, style: "overlay", swing: fdSuffix === "right" ? "right" : "left", material: raw.startsWith("glass") ? "glass" : "mdf", mdfThk: S.mdfThk, hingeBrand: "Universal 35mm", hasHandle: false, handlePos: "center", full: true, hingeCount: cab.fullDoorHinges };
+      const dd = doorDims(cab.width, fullSpan, fdSpec, S);
+      qHinges += qty * dd.count * effectiveHingeCount(fdSpec, dd.h);
+    }
+  });
+  const cabQtyMap = new Map(cabs.map((c) => [c.id, c.qty ?? 1]));
+  const qGlassAgg: Record<string, { qty: number; w: number; h: number }> = {};
+  modelGlassDoorRefs(cabs, S).forEach((g) => {
+    const key = g.name.replace(" (reference)", "");
+    const cur = (qGlassAgg[key] ??= { qty: 0, w: g.w, h: g.h });
+    cur.qty += cabQtyMap.get(g.cabId) ?? 1;
+  });
+  Object.entries(qGlassAgg).forEach(([name, { qty, w, h }]) => {
+    lines.push({ category: "Hardware", item: `${name} · ${w}×${h}`, qty, unit: "pcs", orderQty: qty });
+  });
+  if (qHinges > 0) {
+    const item = "Hinges — Universal 35mm";
+    lines.push({ category: "Hardware", item, qty: qHinges, unit: "pcs", orderQty: bomOrderQty(qHinges, "pcs", item, wastePct) });
+  }
+  Object.keys(qSlides)
+    .map(Number)
+    .sort((a, b) => a - b)
+    .forEach((cm) => {
+      if (qSlides[cm] > 0) lines.push({ category: "Hardware", item: `Drawer slides ${cm}0mm`, qty: qSlides[cm], unit: "pairs", orderQty: qSlides[cm] });
+    });
+  if (qRailMm > 0) {
+    const qty = Math.round((qRailMm / 1000) * 10) / 10;
+    lines.push({ category: "Hardware", item: "Hanging rails", qty, unit: "m", orderQty: qty });
+  }
+  const shelvesCount = partsForArea.filter((p) => p.name.startsWith("Shelf")).reduce((a, p) => a + p.qty, 0);
+  if (shelvesCount > 0) {
+    const item = "Shelf pins (32mm)";
+    lines.push({ category: "Hardware", item, qty: shelvesCount * 4, unit: "pcs", orderQty: bomOrderQty(shelvesCount * 4, "pcs", item, wastePct) });
+  }
+  fittingHardwareBom(cabs, S).forEach((fh) => {
+    lines.push({ category: "Hardware", item: fh.item, qty: fh.qty, unit: fh.unit, orderQty: fh.qty });
+  });
+
+  let directCost = 0;
+  for (const row of lines) {
+    const unitCost = project?.bomUnitCosts?.[bomCostKey(row.category, row.item, row.unit)];
+    if (Number.isFinite(unitCost)) directCost += row.orderQty * unitCost!;
+  }
+
+  const markupPct = Math.max(0, Number.isFinite(opts.markupPct) ? opts.markupPct! : 30);
+  const deliveryFee = Math.max(0, Number.isFinite(opts.deliveryFee) ? opts.deliveryFee! : 0);
+  const installFee = Math.max(0, Number.isFinite(opts.installFee) ? opts.installFee! : 0);
+  const validDays = Math.max(1, Math.round(opts.validDays ?? 14));
+  const marginAmount = directCost * (markupPct / 100);
+  const cabinetrySubtotal = directCost + marginAmount;
+  const grandTotal = cabinetrySubtotal + deliveryFee + installFee;
+  const frontSvg = frontElevationSvg(cabs, panels);
+
+  const cabRows = cabs
+    .map(
+      (c, i) => `<tr>
+        <td class="num">${i + 1}</td>
+        <td><b>${escH(c.name)}</b></td>
+        <td>${escH(c.type)}</td>
+        <td class="num">${c.width} × ${c.height} × ${c.depth} mm</td>
+        <td class="num">${c.qty}</td>
+        <td>${c.hasFronts !== false ? `${S.mdfThk}mm MDF` : "Open"} · ${c.hasBack !== false ? `${S.backThk}mm Back` : "No Back"}</td>
+      </tr>`,
+    )
+    .join("");
+
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Client Quote — ${escH(projName)}</title>
+  <style>@page{margin:12mm;size:A4}
+  *{box-sizing:border-box}
+  body{margin:0;padding:12mm;font-family:Arial,Helvetica,sans-serif;color:#0f172a;font-size:11px;line-height:1.45}
+  .banner{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #0284c7;padding-bottom:10px;margin-bottom:14px}
+  h1{margin:0;font-size:22px;color:#0f172a} h2{font-size:14px;margin:16px 0 6px;color:#0369a1;border-bottom:1px solid #cbd5e1;padding-bottom:3px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+  .box{border:1px solid #cbd5e1;border-radius:6px;padding:10px;background:#f8fafc}
+  table{width:100%;border-collapse:collapse;margin-top:6px}
+  th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left;font-size:10px}
+  th{background:#f1f5f9;font-weight:700}
+  .num{text-align:right;font-family:monospace}
+  .totals{margin-left:auto;width:320px;margin-top:12px}
+  .totals td{font-size:11px}
+  .grand td{background:#0f172a;color:#fff;font-size:13px;font-weight:700}
+  .elev svg{width:100%;height:auto;max-height:240px;border:1px solid #e2e8f0;border-radius:6px}
+  .sig{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:22px}
+  .sig .box{height:64px}
+  </style></head><body>
+  <div class="banner">
+    <div>
+      <h1>Client Cabinetry Quote</h1>
+      <div>${escH(projName)} · Issue Date: ${escH(new Date().toLocaleDateString())} · Valid ${validDays} days</div>
+    </div>
+    <div style="text-align:right">
+      <div style="font-size:10px;color:#475569;text-transform:uppercase;font-weight:700">Estimated Proposal Total</div>
+      <div style="font-size:22px;font-weight:800;color:#0369a1;font-family:monospace">${escH(formatBomMoney(grandTotal, bomCurrency))}</div>
+    </div>
+  </div>
+  <div class="grid2">
+    <div class="box"><b>Prepared For</b><br/>${customer ? `${escH(customer.name)}<br/>${escH(customer.phone || "")} ${customer.email ? "· " + escH(customer.email) : ""}<br/>${escH(customer.address || "")}` : "Walk-in / Client"}</div>
+    <div class="box"><b>Specification Summary</b><br/>Carcass: ${S.bodyThk}mm · Fronts: ${S.mdfThk}mm MDF · Back: ${S.backThk}mm<br/>${cabs.length} cabinet units (${cabs.reduce((a, c) => a + Math.max(1, c.qty), 0)} total pcs)</div>
+  </div>
+  <h2>Elevation Preview</h2>
+  <div class="elev">${frontSvg || "<p>No elevation available.</p>"}</div>
+  <h2>Scope of Cabinetry</h2>
+  <table>
+    <thead><tr><th>#</th><th>Unit</th><th>Category</th><th>Dimensions (W × H × D)</th><th>Qty</th><th>Construction</th></tr></thead>
+    <tbody>${cabRows}</tbody>
+  </table>
+  <h2>Investment Summary</h2>
+  <table class="totals">
+    <tbody>
+      <tr><td>Materials & Hardware Base</td><td class="num">${escH(formatBomMoney(directCost, bomCurrency))}</td></tr>
+      <tr><td>Fabrication & Margin (${markupPct}%)</td><td class="num">${escH(formatBomMoney(marginAmount, bomCurrency))}</td></tr>
+      <tr><td>Delivery</td><td class="num">${escH(formatBomMoney(deliveryFee, bomCurrency))}</td></tr>
+      <tr><td>Installation</td><td class="num">${escH(formatBomMoney(installFee, bomCurrency))}</td></tr>
+      <tr class="grand"><td>Total Quote</td><td class="num">${escH(formatBomMoney(grandTotal, bomCurrency))}</td></tr>
+    </tbody>
+  </table>
+  ${opts.quoteNotes ? `<div class="box" style="margin-top:12px"><b>Terms & Notes:</b><br/>${escH(opts.quoteNotes).replace(/\n/g, "<br/>")}</div>` : ""}
+  <div class="sig">
+    <div class="box"><b>Client Acceptance & Date</b></div>
+    <div class="box"><b>Workshop Approval</b></div>
+  </div>
+  <script>window.onload=()=>window.print()</script></body></html>`;
+}
+
 export function openPrintWindow(html: string) {
-  const w = window.open("", "_blank", "width=1000,height=700");
-  if (!w) return;
-  w.document.open();
-  w.document.write(html);
-  w.document.close();
+  // Print cleanly via hidden frame so it always works inside sandboxed iframes
+  try {
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "fixed";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    iframe.style.visibility = "hidden";
+    iframe.srcdoc = html;
+    iframe.onload = () => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } catch {
+        download("print-report.html", html, "text/html");
+      }
+      window.setTimeout(() => iframe.remove(), 4000);
+    };
+    document.body.appendChild(iframe);
+  } catch {
+    download("print-report.html", html, "text/html");
+  }
 }
 
 /* ================= O — multi-page BOM HTML report (needs E1 screenshot) ================= */

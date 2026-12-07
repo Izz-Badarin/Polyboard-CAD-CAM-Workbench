@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "lint": "tsc --noEmit",
-    "test": "npm run test:geometry && npm run test:panels && npm run test:hardware && npm run test:nesting && npm run test:cutouts && npm run test:toolpath && npm run test:gcode && npm run test:users && npm run test:preflight && npm run test:edit",
+    "test": "npm run test:geometry && npm run test:panels && npm run test:hardware && npm run test:nesting && npm run test:cutouts && npm run test:toolpath && npm run test:gcode && npm run test:users && npm run test:preflight && npm run test:edit && npm run test:polyboard",
     "test:geometry": "esbuild tests/geometry.smoke.test.ts --bundle --platform=node --format=cjs --outfile=.tmp/smoke.cjs --log-level=warning && node .tmp/smoke.cjs",
     "test:panels": "esbuild tests/panelPack.regression.test.ts --bundle --platform=node --format=cjs --outfile=.tmp/panels.cjs --log-level=warning && node .tmp/panels.cjs",
     "test:hardware": "esbuild tests/drawerHardware.regression.test.ts --bundle --platform=node --format=cjs --outfile=.tmp/hardware.cjs --log-level=warning && node .tmp/hardware.cjs",
@@ -18,7 +18,8 @@
     "test:gcode": "esbuild tests/gcode.post.test.ts --bundle --platform=node --format=esm --outfile=.tmp/gcode-post.mjs --log-level=warning && node .tmp/gcode-post.mjs",
     "test:users": "esbuild tests/users.regression.test.ts --bundle --platform=node --format=cjs --outfile=.tmp/users.cjs --log-level=warning && node .tmp/users.cjs",
     "test:preflight": "esbuild tests/preflight.regression.test.ts --bundle --platform=node --format=cjs --outfile=.tmp/preflight.cjs --log-level=warning && node .tmp/preflight.cjs",
-    "test:edit": "esbuild tests/editCabinet.regression.test.ts --bundle --platform=node --format=cjs --outfile=.tmp/edit.cjs --log-level=warning && node .tmp/edit.cjs"
+    "test:edit": "esbuild tests/editCabinet.regression.test.ts --bundle --platform=node --format=cjs --outfile=.tmp/edit.cjs --log-level=warning && node .tmp/edit.cjs",
+    "test:polyboard": "esbuild tests/polyboard.regression.test.ts --bundle --platform=node --format=cjs --outfile=.tmp/polyboard.cjs --log-level=warning && node .tmp/polyboard.cjs"
   },
   "dependencies": {
     "@types/three": "^0.185.4",

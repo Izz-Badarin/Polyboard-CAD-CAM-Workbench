@@ -57,6 +57,154 @@ function createSyntecAtcProfile(id) {
   };
 }
 
+// src/lib/polyboard.ts
+var DEFAULT_METHOD_ID = "method-standard-flush";
+var NO_FITTING = { type: "none", edgeInsetMm: 37, countRule: "auto" };
+function defaultManufacturingMethods() {
+  return [
+    {
+      id: DEFAULT_METHOD_ID,
+      name: "Standard Flush-Top Overlay",
+      description: "Classic shop standard: sides full height, nail-on/applied back, separate kick box, no fitting bores.",
+      builtin: true,
+      structure: {
+        topPriority: "underpass",
+        bottomPriority: "underpass",
+        backMode: "applied",
+        backGrooveDepthMm: 8,
+        backRearClearanceMm: 12,
+        plinthMode: "separate-box"
+      },
+      edgeRules: "carcassFrontOnly",
+      edgeThicknessMm: 1,
+      fittings: {
+        topSide: { ...NO_FITTING },
+        bottomSide: { ...NO_FITTING },
+        divisionJoin: { ...NO_FITTING },
+        fixedShelfJoin: { ...NO_FITTING },
+        backJoin: { ...NO_FITTING }
+      }
+    },
+    {
+      id: "method-euro-minifix",
+      name: "Euro Cam-Lock (Minifix + Dowel)",
+      description: "Sides overpass top & bottom, 8mm grooved recessed back, \xD815 Minifix cam pockets + \xD88 dowels, levelling legs.",
+      builtin: true,
+      structure: {
+        topPriority: "underpass",
+        bottomPriority: "underpass",
+        backMode: "grooved",
+        backGrooveDepthMm: 8,
+        backRearClearanceMm: 12,
+        plinthMode: "legs"
+      },
+      edgeRules: "visibleSidesAndFront",
+      edgeThicknessMm: 1,
+      fittings: {
+        topSide: { type: "minifix", edgeInsetMm: 37, countRule: "auto" },
+        bottomSide: { type: "minifix", edgeInsetMm: 37, countRule: "auto" },
+        divisionJoin: { type: "dowel", edgeInsetMm: 37, countRule: "2" },
+        fixedShelfJoin: { type: "minifix", edgeInsetMm: 37, countRule: "2" },
+        backJoin: { ...NO_FITTING }
+      }
+    },
+    {
+      id: "method-grooved-kitchen",
+      name: "Heavy Overpass Kitchen",
+      description: "Top & bottom overpass sides for load bearing, grooved 9mm back, Confirmat 7\xD750 joints, 2mm PVC edges.",
+      builtin: true,
+      structure: {
+        topPriority: "overpass",
+        bottomPriority: "overpass",
+        backMode: "grooved",
+        backGrooveDepthMm: 9,
+        backRearClearanceMm: 14,
+        plinthMode: "separate-box"
+      },
+      edgeRules: "allSides",
+      edgeThicknessMm: 2,
+      fittings: {
+        topSide: { type: "confirmat", edgeInsetMm: 37, countRule: "auto" },
+        bottomSide: { type: "confirmat", edgeInsetMm: 37, countRule: "auto" },
+        divisionJoin: { type: "dowel", edgeInsetMm: 37, countRule: "2" },
+        fixedShelfJoin: { type: "cabineo", edgeInsetMm: 37, countRule: "2" },
+        backJoin: { ...NO_FITTING }
+      }
+    },
+    {
+      id: "method-confirmat-nail",
+      name: "Confirmat + Integrated Plinth Sides",
+      description: "Top overpasses sides, applied rear back, notched integrated kick sides, Confirmat screw pilots.",
+      builtin: true,
+      structure: {
+        topPriority: "overpass",
+        bottomPriority: "underpass",
+        backMode: "applied",
+        backGrooveDepthMm: 8,
+        backRearClearanceMm: 10,
+        plinthMode: "integrated-sides"
+      },
+      edgeRules: "carcassFrontOnly",
+      edgeThicknessMm: 0.4,
+      fittings: {
+        topSide: { type: "confirmat", edgeInsetMm: 37, countRule: "auto" },
+        bottomSide: { type: "confirmat", edgeInsetMm: 37, countRule: "auto" },
+        divisionJoin: { type: "confirmat", edgeInsetMm: 37, countRule: "2" },
+        fixedShelfJoin: { type: "dowel", edgeInsetMm: 37, countRule: "2" },
+        backJoin: { ...NO_FITTING }
+      }
+    }
+  ];
+}
+function cleanRule(raw, fb = NO_FITTING) {
+  const validTypes = ["none", "minifix", "dowel", "confirmat", "cabineo"];
+  const validRules = ["auto", "2", "3", "pitch32"];
+  return {
+    type: validTypes.includes(raw?.type) ? raw.type : fb.type,
+    edgeInsetMm: Number.isFinite(raw?.edgeInsetMm) && (raw.edgeInsetMm ?? 0) >= 12 ? Math.min(120, raw.edgeInsetMm) : fb.edgeInsetMm,
+    countRule: validRules.includes(raw?.countRule) ? raw.countRule : fb.countRule,
+    ...Number.isFinite(raw?.pitchMm) && (raw.pitchMm ?? 0) >= 32 ? { pitchMm: Math.round(raw.pitchMm) } : {}
+  };
+}
+function migrateManufacturingMethods(raw) {
+  const builtins = defaultManufacturingMethods();
+  const list = Array.isArray(raw) && raw.length ? raw : builtins;
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  const std = builtins[0];
+  for (const item of list) {
+    if (!item || typeof item !== "object" || typeof item.id !== "string" || !item.id.trim() || seen.has(item.id)) continue;
+    seen.add(item.id);
+    const matchingBuiltin = builtins.find((b) => b.id === item.id) ?? std;
+    const thk = item.edgeThicknessMm === 0.4 || item.edgeThicknessMm === 1 || item.edgeThicknessMm === 2 ? item.edgeThicknessMm : matchingBuiltin.edgeThicknessMm;
+    out.push({
+      id: item.id,
+      name: String(item.name ?? matchingBuiltin.name).trim() || matchingBuiltin.name,
+      description: item.description ? String(item.description) : matchingBuiltin.description,
+      builtin: item.builtin ?? matchingBuiltin.builtin,
+      structure: {
+        topPriority: item.structure?.topPriority === "overpass" ? "overpass" : "underpass",
+        bottomPriority: item.structure?.bottomPriority === "overpass" ? "overpass" : "underpass",
+        backMode: item.structure?.backMode === "grooved" || item.structure?.backMode === "rabbeted" || item.structure?.backMode === "inset" ? item.structure.backMode : "applied",
+        backGrooveDepthMm: Number.isFinite(item.structure?.backGrooveDepthMm) ? Math.max(4, Math.min(14, Number(item.structure.backGrooveDepthMm))) : matchingBuiltin.structure.backGrooveDepthMm,
+        backRearClearanceMm: Number.isFinite(item.structure?.backRearClearanceMm) ? Math.max(0, Math.min(40, Number(item.structure.backRearClearanceMm))) : matchingBuiltin.structure.backRearClearanceMm,
+        plinthMode: item.structure?.plinthMode === "integrated-sides" || item.structure?.plinthMode === "legs" ? item.structure.plinthMode : "separate-box"
+      },
+      edgeRules: item.edgeRules === "visibleSidesAndFront" || item.edgeRules === "allSides" ? item.edgeRules : "carcassFrontOnly",
+      edgeThicknessMm: thk,
+      fittings: {
+        topSide: cleanRule(item.fittings?.topSide, matchingBuiltin.fittings.topSide),
+        bottomSide: cleanRule(item.fittings?.bottomSide, matchingBuiltin.fittings.bottomSide),
+        divisionJoin: cleanRule(item.fittings?.divisionJoin, matchingBuiltin.fittings.divisionJoin),
+        fixedShelfJoin: cleanRule(item.fittings?.fixedShelfJoin, matchingBuiltin.fittings.fixedShelfJoin),
+        backJoin: cleanRule(item.fittings?.backJoin, matchingBuiltin.fittings.backJoin)
+      }
+    });
+  }
+  if (!out.some((m) => m.id === DEFAULT_METHOD_ID)) out.unshift(std);
+  return out;
+}
+
 // src/lib/defaults.ts
 var uid = () => Math.random().toString(36).slice(2, 10);
 var DEFAULT_PLY_ID = "ply-default";
@@ -313,6 +461,9 @@ function migrateSettings(raw) {
   base.plyMaterials = lib;
   base.defaultPlyId = lib.some((m) => m.id === base.defaultPlyId) ? base.defaultPlyId : lib[0].id;
   base.bomWastePct = wastePctOf(base);
+  base.manufacturingMethods = migrateManufacturingMethods(raw?.manufacturingMethods);
+  base.activeMethodId = base.manufacturingMethods.some((m) => m.id === raw?.activeMethodId) ? raw.activeMethodId : DEFAULT_METHOD_ID;
+  if (!raw?.colorEdge || raw.colorEdge === "#f5b33c") base.colorEdge = "#0284c7";
   return base;
 }
 var DEFAULT_SETTINGS = {
@@ -380,7 +531,7 @@ var DEFAULT_SETTINGS = {
   colorBack: "#a08a6a",
   colorKick: "#b78a58",
   // matches plywood by default
-  colorEdge: "#f5b33c",
+  colorEdge: "#0284c7",
   opacityPlywood: 1,
   opacityMdf: 1,
   opacityBack: 1,
@@ -445,7 +596,9 @@ var DEFAULT_SETTINGS = {
     showToolEnvelope: true,
     showTabMarkers: true
   },
-  toolpathValidationRecords: []
+  toolpathValidationRecords: [],
+  manufacturingMethods: defaultManufacturingMethods(),
+  activeMethodId: DEFAULT_METHOD_ID
 };
 function wastePctOf(S) {
   const v = Number(S?.bomWastePct);
@@ -1110,14 +1263,14 @@ function generateToolpaths(part, toolInput, drillToolDiameter) {
     }
   });
   part.grooves.forEach((groove, index) => {
-    const grooveTool = atcTooling ? groove.kind === "slot" ? t4CutTool ?? cutTool : t3ClearTool ?? cutTool : cutTool;
+    const grooveTool = atcTooling ? groove.kind === "slot" ? t4CutTool ?? cutTool : groove.kind === "back-groove" && groove.width < (t3ClearTool?.diameter ?? 6) ? t4CutTool ?? cutTool : t3ClearTool ?? cutTool : cutTool;
     const grooveRadius = grooveTool.diameter / 2;
     paths.push(...pathsForGroove(part, index, grooveRadius, stepoverPercent(grooveTool)).map((path) => ({
       ...path,
       toolNumber: grooveTool.toolNumber,
       toolDiameter: grooveTool.diameter,
       ...atcTooling && groove.kind === "slot" ? { depth: ATC_DRAWER_SLOT_DEPTH } : {},
-      ...atcTooling && groove.kind !== "slot" ? { depth: ATC_T3_LINEAR_CLEAR_DEPTH } : {}
+      ...atcTooling && groove.kind !== "slot" ? { depth: Math.min(part.thickness, ATC_T3_LINEAR_CLEAR_DEPTH) } : {}
     })));
   });
   return paths;

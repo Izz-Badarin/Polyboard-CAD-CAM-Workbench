@@ -200,11 +200,18 @@ export function DrillTab({
 
   const toggleHide = (k: HoleKind) => setHide((hs) => (hs.includes(k) ? hs.filter((x) => x !== k) : [...hs, k]));
   const kindsPresent = (cur?.holes.map((h) => h.kind) ?? []) as HoleKind[];
-  /** L/R mirroring hint — slide-hole patterns are mirrored between the pair */
+  /** L/R mirroring hint — vertical dividers mirror front datum opposite Side panel L */
   const sideHint = (() => {
-    if (!cur || !cur.holes.some((h) => h.kind === "slide")) return null;
-    if (/left|\bL\b|panel L/i.test(cur.name)) return "LEFT panel — drill as shown · RIGHT is mirrored";
-    if (/right|\bR\b|panel R/i.test(cur.name)) return "RIGHT panel — drill as shown · LEFT is mirrored";
+    if (!cur) return null;
+    if (/vertical divider|sub col divider/i.test(cur.name)) {
+      const frontLeft = !!cur.band.left && !cur.band.right;
+      return frontLeft
+        ? "VERTICAL DIVIDER — FRONT edge on LEFT (opposite Side panel L) · shelf holes Y-centered"
+        : "VERTICAL DIVIDER — FRONT edge on RIGHT · shelf holes Y-centered";
+    }
+    if (!cur.holes.some((h) => h.kind === "slide")) return null;
+    if (/left|\bL\b|panel L/i.test(cur.name)) return "LEFT panel — FRONT edge on RIGHT · RIGHT is mirrored";
+    if (/right|\bR\b|panel R/i.test(cur.name)) return "RIGHT panel — FRONT edge on LEFT · LEFT is mirrored";
     return "L/R pair — the opposite panel is mirrored";
   })();
   const addCutout = () => {
@@ -252,11 +259,11 @@ export function DrillTab({
     <div className="card p-5 anim-rise">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h2 className="card-h"><Crosshair size={17} className="text-amber-600 dark:text-amber-400" /> Drilling Operations</h2>
+          <h2 className="card-h"><Crosshair size={17} className="text-sky-600 dark:text-sky-400" /> Drilling Operations</h2>
           <p className="hint mt-1">
             Shelf pins Ø{settings.holeDiameter}mm ({settings.shelfHolesPerSide}/side at {settings.shelfHoleCenter}mm offset) · rail-bracket
             pilots Ø{settings.bitDiameter}mm (2 per rail) · drawer slide patterns on mirrored L/R sides · {settings.grooveWidth}mm drawer
-            grooves · {settings.slotWidth}mm linear slots. Glass doors appear as <b className="text-cyan-700 dark:text-cyan-300">dashed REFERENCE entries</b>
+            grooves · {settings.slotWidth}mm linear slots. Glass doors appear as <b className="text-teal-700 dark:text-teal-300">dashed REFERENCE entries</b>
             (not drilled). Datum dimensions measure every hole from the panel edges — hover a hole for its exact position.
           </p>
         </div>
@@ -266,10 +273,11 @@ export function DrillTab({
       </div>
 
       <div className="flex gap-2.5 mt-4 flex-wrap">
-        <Stat label="Total holes" value={String(holeOps.length)} tone="#f5b33c" />
-        <Stat label="Shelf pins" value={String(count("shelf"))} tone="#f5b33c" />
-        <Stat label="Slide holes" value={String(count("slide"))} tone="#38bdf8" />
-        <Stat label="Grooves" value={String(ops.filter((o) => o.type === "groove").length)} tone="#f0abfc" />
+        <Stat label="Total holes" value={String(holeOps.length)} tone="#0284c7" />
+        <Stat label="Shelf pins" value={String(count("shelf"))} tone="#38bdf8" />
+        <Stat label="Slide holes" value={String(count("slide"))} tone="#2dd4bf" />
+        <Stat label="Fittings" value={String(count("fitting"))} tone="#fb923c" />
+        <Stat label="Grooves" value={String(ops.filter((o) => o.type === "groove").length)} tone="#a78bfa" />
         <Stat label="Panel cutouts" value={String(allParts(dCabinets, dSettings, grain, panels, rotation).reduce((total, part) => total + (part.cutouts?.length ?? 0) * part.qty, 0))} tone="#fb923c" />
       </div>
 
@@ -1098,6 +1106,18 @@ function PartDrillPreview({ part, dimMode, grid32 }: { part: Part; dimMode: "cha
     else if (ys.length > 1 && Math.max(...ys) > effH - 60) frontEdge = "top";
     else if (xs.length > 1 && Math.max(...xs) > effW - 60) frontEdge = "right";
   }
+  if (!frontEdge && part.holes.length > 0) {
+    let baseEdge: Part["drawerSlideFrontEdge"] | null = null;
+    if (/vertical divider|sub col divider/i.test(part.name)) {
+      baseEdge = part.band.left && !part.band.right ? "left" : "right";
+    } else if (/side panel L/i.test(part.name)) {
+      baseEdge = "right";
+    } else if (/side panel R/i.test(part.name)) {
+      baseEdge = "left";
+    }
+    for (let turn = 0; baseEdge && turn < rot / 90; turn++) baseEdge = rotateEdge(baseEdge);
+    if (baseEdge) frontEdge = baseEdge;
+  }
 
   // unique hole column (x) and row (y) positions — used to build dimension chains
   const cols = [...new Set(holesM.map((hl) => hl.X))].sort((a, b) => a - b);
@@ -1237,7 +1257,7 @@ function PartDrillPreview({ part, dimMode, grid32 }: { part: Part; dimMode: "cha
           ? { left: 6, bottom: 6 }
           : { left: 6, top: 6 };
 
-  const frontMarkerColor = isDark ? "#f5b33c" : "#b45309";
+  const frontMarkerColor = isDark ? "#38bdf8" : "#0284c7";
   return (
     <div className="relative w-full overflow-hidden rounded-lg border border-slate-200 dark:border-transparent bg-slate-50 dark:bg-[#0a0f18] p-1" style={{ touchAction: "none" }}>
       {/* dimension symbol key — movable anywhere + snap-to-corner button */}

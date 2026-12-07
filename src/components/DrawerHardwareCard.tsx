@@ -70,6 +70,8 @@ export function DrawerHardwareCard({
   const list = listOf(settings);
   const [openId, setOpenId] = useState<string>(settings.defaultDrawerProfileId ?? DOMICILE_PROFILE_ID);
   const [peek, setPeek] = useState("");
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [armedDeleteId, setArmedDeleteId] = useState<string | null>(null);
 
   const commit = (profiles: DrawerSlideProfile[]) =>
     setSettings({ ...settings, drawerProfiles: normalizeDrawerProfiles(profiles) });
@@ -95,7 +97,11 @@ export function DrawerHardwareCard({
   const removeProfile = (id: string) => {
     const rest = list.filter((p) => p.id !== id);
     if (!rest.length) return;
-    if (!confirm("Delete this slide profile? Drawers using it fall back to the project default.")) return;
+    if (armedDeleteId !== id) {
+      setArmedDeleteId(id);
+      return;
+    }
+    setArmedDeleteId(null);
     const defaultDrawerProfileId = settings.defaultDrawerProfileId === id ? rest[0].id : settings.defaultDrawerProfileId;
     setSettings({ ...settings, drawerProfiles: normalizeDrawerProfiles(rest), defaultDrawerProfileId });
   };
@@ -163,7 +169,7 @@ export function DrawerHardwareCard({
       a.click();
       URL.revokeObjectURL(a.href);
     } catch {
-      alert("Export failed.");
+      setNotice({ ok: false, text: "Export failed." });
     }
   };
 
@@ -174,13 +180,13 @@ export function DrawerHardwareCard({
         const raw = JSON.parse(String(fr.result));
         const arr = Array.isArray(raw) ? raw : [raw];
         const incoming = arr.map((p) => ({ ...migrateDrawerProfile(p), verified: false })).filter((p) => p.holePatterns && Object.keys(p.holePatterns).length);
-        if (!incoming.length) { alert("No usable slide profiles found in that file."); return; }
+        if (!incoming.length) { setNotice({ ok: false, text: "No usable slide profiles found in that file." }); return; }
         const have = new Set(list.map((p) => p.id));
         const merged = [...list, ...incoming.map((p) => (have.has(p.id) ? { ...p, id: uid() } : p))];
         commit(merged);
-        alert(`Imported ${incoming.length} slide profile${incoming.length === 1 ? "" : "s"}. Everything imported starts as UNVERIFIED — confirm the numbers before cutting.`);
+        setNotice({ ok: true, text: `Imported ${incoming.length} slide profile${incoming.length === 1 ? "" : "s"} (marked UNVERIFIED until confirmed).` });
       } catch {
-        alert("That file is not a valid drawer-slide profile JSON.");
+        setNotice({ ok: false, text: "That file is not a valid drawer-slide profile JSON." });
       }
     };
     fr.readAsText(file);
@@ -188,9 +194,15 @@ export function DrawerHardwareCard({
 
   return (
     <div className="card p-5">
+      {notice && (
+        <div className={`mb-3 flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-[11.5px] ${notice.ok ? "border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-400/25 dark:bg-sky-400/10 dark:text-sky-200" : "border-red-300 bg-red-50 text-red-800 dark:border-red-400/25 dark:bg-red-400/10 dark:text-red-200"}`}>
+          <span>{notice.text}</span>
+          <button type="button" className="text-[11px] font-semibold underline" onClick={() => setNotice(null)}>Dismiss</button>
+        </div>
+      )}
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
-          <h2 className="card-h"><Wrench size={17} className="text-amber-400" /> Drawer hardware — slide profiles</h2>
+          <h2 className="card-h"><Wrench size={17} className="text-sky-600 dark:text-sky-400" /> Drawer hardware — slide profiles</h2>
           <p className="hint mt-1">
             One entry per slide <b>brand + model</b>. Each profile carries its own hole pattern for every slide length, so different
             hardware drills differently at the same depth. Assign a profile in <b>Edit Cabinet</b>; edits here update assigned drawers
@@ -446,8 +458,11 @@ export function DrawerHardwareCard({
                       Make default
                     </Btn>
                     <Btn size="sm" variant="danger" onClick={() => removeProfile(p.id)} disabled={list.length < 2}>
-                      <Trash2 size={12} /> Delete
+                      <Trash2 size={12} /> {armedDeleteId === p.id ? "Confirm delete" : "Delete"}
                     </Btn>
+                    {armedDeleteId === p.id && (
+                      <Btn size="sm" variant="ghost" onClick={() => setArmedDeleteId(null)}>Cancel</Btn>
+                    )}
                   </div>
                 </div>
               )}

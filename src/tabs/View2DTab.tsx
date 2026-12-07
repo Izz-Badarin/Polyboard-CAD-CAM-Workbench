@@ -339,33 +339,35 @@ export function View2DTab({
   };
 
   /* ---- keyboard: arrows nudge the first selected cabinet, Esc clears ---- */
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
-      if (e.key === "Escape") {
-        setSel([]);
-        return;
-      }
-      if (!sel[0]) return;
-      const p = pos.find((q) => q.cab.id === sel[0]);
-      if (!p) return;
-      const step = e.shiftKey ? 50 : 5;
-      const nudge: Record<string, [number, number]> = {
-        ArrowLeft: [-step, 0],
-        ArrowRight: [step, 0],
-        ArrowUp: [0, step],
-        ArrowDown: [0, -step],
-      };
-      const n = nudge[e.key];
-      if (n) {
-        e.preventDefault();
-        moveCab(sel[0], p.x + n[0], p.y + n[1]);
-      }
+  const onKeyRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  onKeyRef.current = (e: KeyboardEvent) => {
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+    if (e.key === "Escape") {
+      setSel([]);
+      return;
+    }
+    if (!sel[0]) return;
+    const p = pos.find((q) => q.cab.id === sel[0]);
+    if (!p) return;
+    const step = e.shiftKey ? 50 : 5;
+    const nudge: Record<string, [number, number]> = {
+      ArrowLeft: [-step, 0],
+      ArrowRight: [step, 0],
+      ArrowUp: [0, step],
+      ArrowDown: [0, -step],
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
+    const n = nudge[e.key];
+    if (n) {
+      e.preventDefault();
+      moveCab(sel[0], p.x + n[0], p.y + n[1]);
+    }
+  };
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => onKeyRef.current(e);
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, []);
 
   /* ---- stick operations: A (= sel[0]) is placed against B (= sel[1]) ---- */
   type Box = { x: number; y: number; w: number; h: number };
@@ -643,9 +645,9 @@ function elevPalette(theme: UiTheme) {
       hatchStripe: "#cbd5e1",
       kickStroke: "#94a3b8",
       carcassFill: "#f8fafc",
-      carcassStroke: "#b45309",
+      carcassStroke: "#0284c7",
       warn: "#c2410c",
-      selB: "#0284c7",
+      selB: "#0f766e",
       badgeText: "#ffffff",
       colDividerFill: "#cbd5e1",
       colDividerStroke: "#64748b",
@@ -660,7 +662,7 @@ function elevPalette(theme: UiTheme) {
       boxFill: "#f1f5f9",
       boxStroke: "#64748b",
       boxText: "#334155",
-      splitStroke: "#b45309",
+      splitStroke: "#0284c7",
       shelfStroke: "#64748b",
       glassFill: "rgba(56,189,248,0.18)",
       glassStroke: "#0284c7",
@@ -674,7 +676,7 @@ function elevPalette(theme: UiTheme) {
       openFill: "#f8fafc",
       openStroke: "#94a3b8",
       subLine: "#0284c7",
-      railColor: "#b45309",
+      railColor: "#0f766e",
       jointBg: "#ffffff",
       jointText: "#475569",
       coverOakFill: "#d6b48c",
@@ -683,17 +685,17 @@ function elevPalette(theme: UiTheme) {
       coverWhiteStroke: "#475569",
       coverPlyFill: "#dfd0ba",
       coverPlyStroke: "#5c4a32",
-      titleColor: "#b45309",
+      titleColor: "#0284c7",
       subLabelColor: "#475569",
-      dimMain: "#b45309",
-      dimHeight: "#0369a1",
-      guideV: "#b45309",
-      guideH: "#0284c7",
+      dimMain: "#0284c7",
+      dimHeight: "#0f766e",
+      guideV: "#0284c7",
+      guideH: "#0f766e",
       panelMdfOak: "#d6b48c",
       panelMdfWhite: "#e2e8f0",
-      panelBack: "#dcfce7",
+      panelBack: "#ccfbf1",
       panelPly: "#f3eadc",
-      panelStroke: "#0e7490",
+      panelStroke: "#0f766e",
       panelDimText: "#0f172a",
       sideTitle: "#0f172a",
       sideSub: "#475569",
@@ -701,17 +703,17 @@ function elevPalette(theme: UiTheme) {
     };
   }
   return {
-    bg: "#0a0f18",
-    grid: "#101a2a",
+    bg: "#080d16",
+    grid: "#101b2d",
     floor: "#3d5878",
-    hatchBg: "#0d1520",
-    hatchStripe: "#1b2740",
+    hatchBg: "#0d1624",
+    hatchStripe: "#1b2942",
     kickStroke: "#2c3c55",
-    carcassFill: "#14202f",
-    carcassStroke: "#f5b33c",
+    carcassFill: "#121f30",
+    carcassStroke: "#38bdf8",
     warn: "#fb923c",
-    selB: "#22d3ee",
-    badgeText: "#0a0f18",
+    selB: "#2dd4bf",
+    badgeText: "#080d16",
     colDividerFill: "#243449",
     colDividerStroke: "#4a6a94",
     mdfBackFill: "#6b4a2c",
@@ -725,10 +727,10 @@ function elevPalette(theme: UiTheme) {
     boxFill: "#12202f",
     boxStroke: "#456b93",
     boxText: "#7fa0c4",
-    splitStroke: "#f5b33c",
+    splitStroke: "#38bdf8",
     shelfStroke: "#3f6c99",
-    glassFill: "rgba(140,190,230,0.25)",
-    glassStroke: "#9cc3e8",
+    glassFill: "rgba(56,189,248,0.22)",
+    glassStroke: "#7dd3fc",
     doorFill: "#22364e",
     doorOverlayFill: "rgba(34,54,78,0.55)",
     doorStroke: "#7ea3cc",
@@ -738,9 +740,9 @@ function elevPalette(theme: UiTheme) {
     fixedStroke: "#4a6a94",
     openFill: "#0e1a2a",
     openStroke: "#33507a",
-    subLine: "#22d3ee",
-    railColor: "#d4af37",
-    jointBg: "#0a0f18",
+    subLine: "#2dd4bf",
+    railColor: "#38bdf8",
+    jointBg: "#080d16",
     jointText: "#6d8fae",
     coverOakFill: "#6b4a2c",
     coverOakStroke: "#a97b48",
@@ -748,21 +750,21 @@ function elevPalette(theme: UiTheme) {
     coverWhiteStroke: "#6b8bb0",
     coverPlyFill: "#5a4a36",
     coverPlyStroke: "#8a7a5a",
-    titleColor: "#f5b33c",
+    titleColor: "#38bdf8",
     subLabelColor: "#6d7f96",
-    dimMain: "#f5b33c",
-    dimHeight: "#7dd3fc",
-    guideV: "#f5b33c",
-    guideH: "#22d3ee",
+    dimMain: "#38bdf8",
+    dimHeight: "#2dd4bf",
+    guideV: "#38bdf8",
+    guideH: "#2dd4bf",
     panelMdfOak: "#4a3620",
     panelMdfWhite: "#2c3f58",
-    panelBack: "#33402f",
+    panelBack: "#1e3a3a",
     panelPly: "#5a4a36",
-    panelStroke: "#22d3ee",
-    panelDimText: "#bfe8f7",
+    panelStroke: "#2dd4bf",
+    panelDimText: "#ccfbf1",
     sideTitle: "#9dc0e4",
     sideSub: "#5f7a98",
-    backStrip: "#0c141f",
+    backStrip: "#0b131e",
   };
 }
 

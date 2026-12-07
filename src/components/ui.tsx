@@ -32,14 +32,14 @@ export function Btn({
   ariaControls?: string;
 }) {
   const base =
-    "inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_6px_14px_-8px_rgba(15,23,42,0.35)] dark:hover:shadow-[0_8px_18px_-10px_rgba(15,23,42,0.8)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/70 focus-visible:ring-offset-2 focus-visible:ring-offset-ink-950 disabled:opacity-40 disabled:pointer-events-none select-none";
+    "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_6px_14px_-8px_rgba(15,23,42,0.35)] dark:hover:shadow-[0_8px_18px_-10px_rgba(15,23,42,0.8)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70 focus-visible:ring-offset-2 focus-visible:ring-offset-ink-950 disabled:opacity-40 disabled:pointer-events-none select-none";
   const sizes = { sm: "px-2.5 py-1.5 text-[12px]", md: "px-4 py-2 text-[13px]" };
   const variants = {
-    default: "bg-ink-900 dark:bg-ink-700 text-ink-100 hover:bg-ink-800 dark:hover:bg-ink-600 border border-slate-200 dark:border-white/[0.06]",
+    default: "bg-ink-900 dark:bg-ink-700 text-ink-100 hover:bg-ink-800 dark:hover:bg-ink-600 border border-slate-200 dark:border-white/[0.08]",
     primary:
-      "bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 font-semibold shadow-[0_2px_10px_-3px_rgba(217,119,6,0.45)] hover:brightness-105",
-    ok: "bg-gradient-to-b from-emerald-500 to-emerald-600 dark:from-emerald-400 dark:to-emerald-600 text-white dark:text-emerald-950 font-semibold hover:brightness-105 shadow-[0_2px_10px_-4px_rgba(16,185,129,0.45)]",
-    warn: "bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950 font-semibold hover:brightness-105",
+      "bg-gradient-to-b from-sky-500 to-sky-700 dark:from-sky-400 dark:to-sky-500 text-white dark:text-slate-950 font-semibold shadow-[0_2px_10px_-3px_rgba(2,132,199,0.45)] hover:brightness-105",
+    ok: "bg-gradient-to-b from-teal-500 to-teal-700 dark:from-teal-400 dark:to-teal-500 text-white dark:text-slate-950 font-semibold hover:brightness-105 shadow-[0_2px_10px_-4px_rgba(15,118,110,0.45)]",
+    warn: "bg-gradient-to-b from-orange-500 to-amber-600 text-white font-semibold hover:brightness-105",
     danger: "bg-red-50 dark:bg-ink-700 text-red-700 dark:text-red-300 border border-red-300 dark:border-red-500/30 hover:bg-red-100 dark:hover:bg-red-500/15",
     ghost: "text-ink-300 hover:text-ink-100 hover:bg-slate-900/[0.05] dark:hover:bg-white/5",
   };
@@ -185,11 +185,12 @@ export function Num({
   );
 }
 
-export function Chip({ children, tone = "slate", className }: { children: ReactNode; tone?: "slate" | "amber" | "green" | "red" | "cyan"; className?: string }) {
+export function Chip({ children, tone = "slate", className }: { children: ReactNode; tone?: "slate" | "amber" | "green" | "red" | "cyan" | "cobalt"; className?: string }) {
   const tones = {
     slate: "bg-slate-100 dark:bg-white/[0.05] text-ink-200 border-slate-200 dark:border-white/[0.07]",
     amber: "bg-amber-50 dark:bg-amber-400/10 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-400/25",
-    green: "bg-emerald-50 dark:bg-emerald-400/10 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-400/25",
+    cobalt: "bg-sky-50 dark:bg-sky-400/12 text-sky-800 dark:text-sky-300 border-sky-300 dark:border-sky-400/25",
+    green: "bg-teal-50 dark:bg-teal-400/10 text-teal-800 dark:text-teal-300 border-teal-300 dark:border-teal-400/25",
     red: "bg-red-50 dark:bg-red-400/10 text-red-700 dark:text-red-300 border-red-300 dark:border-red-400/25",
     cyan: "bg-sky-50 dark:bg-cyan-400/10 text-sky-800 dark:text-cyan-300 border-sky-300 dark:border-cyan-400/25",
   };
@@ -211,15 +212,19 @@ export function Empty({ title, sub, icon }: { title: string; sub?: string; icon?
 }
 
 const LIGHT_STAT_TONES: Record<string, string> = {
+  "#0284c7": "#0369a1",
+  "#38bdf8": "#0284c7",
+  "#2dd4bf": "#0f766e",
+  "#0f766e": "#0f766e",
+  "#c2590b": "#c2410c",
   "#f5b33c": "#b45309",
   "#fbbf24": "#b45309",
   "#fb923c": "#c2410c",
   "#94a3b8": "#475569",
-  "#6ee7b7": "#047857",
+  "#6ee7b7": "#0f766e",
   "#fb7185": "#be123c",
   "#f0abfc": "#a21caf",
   "#7dd3fc": "#0369a1",
-  "#38bdf8": "#0369a1",
   "#67e8f9": "#0e7490",
   "#a3e635": "#4d7c0f",
 };

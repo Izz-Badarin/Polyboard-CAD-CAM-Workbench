@@ -1,4 +1,4 @@
-import type { Banding, Cabinet, CabinetType, ColumnSpec, CoverPanel, CutoutGeometry, DrawerLengthParameters, DrawerSlideProfile, DrawerSpec, DoorSpec, MdfFinish, PanelItem, Part, RowSpec, Settings } from "../types";
+import type { Banding, Cabinet, CabinetType, ColumnSpec, CoverPanel, CutoutGeometry, DrawerLengthParameters, DrawerSlideProfile, DrawerSpec, DoorSpec, MdfFinish, PanelItem, Part, ProjectInfo, RowSpec, Settings } from "../types";
 import {
   DOOR_GAP_BETWEEN_DOUBLE,
   DRAWER_HEIGHT_INCREMENT,
@@ -21,6 +21,15 @@ import {
   validateDrawerProfile,
   shelfGap,
 } from "./defaults";
+import {
+  applyJointFittings,
+  applyPanelOverrideToPart,
+  generateRoomParts,
+  methodDefaultBand,
+  methodUsesCustomGeometry,
+  resolveCabinetMethod,
+  solveCarcassJoints,
+} from "./polyboard";
 export { doorHingeCount } from "./defaults";
 
 /** per-part override map: canonicalPartId -> true means "exclude from nesting + DXF" (persisted per user) */
@@ -53,6 +62,13 @@ export const backThkOf = (c: Cabinet, S: Settings): number =>
 
 export const carcassDepth = (c: Cabinet, S: Settings) =>
   Math.max(40, c.depth - (c.hasFronts !== false ? frontThk(c, S) : 0) - (c.hasBack !== false ? backThkOf(c, S) : 0));
+
+/** Effective carcass side/top/bottom depth honoring the resolved Polyboard back mounting mode. */
+export function effectiveCarcassDepth(c: Cabinet, S: Settings): number {
+  const method = resolveCabinetMethod(c, S);
+  if (method.structure.backMode === "applied") return carcassDepth(c, S);
+  return Math.max(40, c.depth - (c.hasFronts !== false ? frontThk(c, S) : 0));
+}
 
 /** thickness of the front material actually used on this cabinet (glass / aluminum
  *  front = Settings.glassThk, default 19mm) */
@@ -489,6 +505,7 @@ export function generateCabinetParts(cab: Cabinet, S: Settings): Part[] {
   const T = S.bodyThk;
   const parts: Part[] = [];
   const cabinetPly = plyMaterialOf(S, cab);
+  const method = resolveCabinetMethod(cab, S);
   const mk: MkFn = (p) => {
     const partPly = p.material === "plywood" ? plyMaterialById(S, p.matId ?? cabinetPly.id) : null;
     const part: Part = {
@@ -502,6 +519,7 @@ export function generateCabinetParts(cab: Cabinet, S: Settings): Part[] {
       shape: "rect",
       outline: [],
       note: "",
+      edgeThicknessMm: method.edgeThicknessMm,
       ...p,
       // every plywood part carries the cabinet's plywood material id (same
       // thickness — the material only differs in name/color) so the cut list,
@@ -514,8 +532,15 @@ export function generateCabinetParts(cab: Cabinet, S: Settings): Part[] {
       w: Math.max(5, Math.round(p.w * 10) / 10),
       h: Math.max(5, Math.round(p.h * 10) / 10),
     };
-    parts.push(part);
-    return part;
+    const axis =
+      part.panelKey?.startsWith("side-") || part.panelKey?.startsWith("upright:")
+        ? "depth-w"
+        : part.panelKey === "top" || part.panelKey === "bottom" || part.panelKey?.startsWith("shelf:") || part.panelKey?.startsWith("row:")
+          ? "depth-h"
+          : "none";
+    const resolved = applyPanelOverrideToPart(part, cab, method, axis);
+    parts.push(resolved);
+    return resolved;
   };
 
   if (isCorner(cab.type)) buildCorner(cab, S, mk, T);
@@ -605,29 +630,34 @@ function buildBody(cab: Cabinet, S: Settings, mk: MkFn, T: number) {
   // "back follows material") so 3D colour and nesting grouping match the carcass
   const cabinetPly = plyMaterialOf(S, cab);
   const W = cab.width;
-  const D = carcassDepth(cab, S); // depth minus front + back thickness
-  const insideW = W - 2 * T;
+  const method = resolveCabinetMethod(cab, S);
+  const customMethod = methodUsesCustomGeometry(method);
+  const joint = solveCarcassJoints(cab, S, method, BH, frontThk(cab, S), backThkOf(cab, S));
+  const D = joint.depthMm;
+  const insideW = joint.insideW;
   const notch = isNotched(cab.type);
-  const outline = sidePanelOutline(cab, BH, D);
+  const outline = sidePanelOutline(cab, joint.sideH, D);
 
   // ---- side panels: always separate LEFT + RIGHT (mirrored) ----
   const sideL = mk({
+    panelKey: "side-L",
     name: "Side panel L",
     w: D,
-    h: BH,
+    h: joint.sideH,
     material: "plywood",
     thickness: T,
-    band: { right: true },
-    note: notch ? `${cab.type} notched · banding: front` : "banding: front",
+    band: methodDefaultBand("side-L", method, { right: true }),
+    note: `${notch ? `${cab.type} notched · ` : ""}${customMethod ? `${joint.topOver || joint.bottomOver ? "underpass · " : ""}` : ""}banding: front`,
   });
   const sideR = mk({
+    panelKey: "side-R",
     name: "Side panel R",
     w: D,
-    h: BH,
+    h: joint.sideH,
     material: "plywood",
     thickness: T,
-    band: { left: true },
-    note: notch ? `${cab.type} notched · mirrored · banding: front` : "mirrored · banding: front",
+    band: methodDefaultBand("side-R", method, { left: true }),
+    note: `${notch ? `${cab.type} notched · ` : ""}mirrored · banding: front`,
   });
   if (notch) {
     sideL.shape = "poly";
@@ -637,11 +667,7 @@ function buildBody(cab: Cabinet, S: Settings, mk: MkFn, T: number) {
   }
 
   // ---- linear slot (glass panel / track): full carcass height, `slotFromFront`
-  // mm back from the FRONT edge. Feature coordinate origin:
-  //   LEFT panel  — x = 0 at the BACK edge  (so x = D − slotFromFront is front)
-  //   RIGHT panel — x = 0 at the FRONT edge (mirrored — x = slotFromFront is front)
-  // The RIGHT slot is therefore stored MIRRORED (same mirroring drillRight uses
-  // for shelf/slide holes) so both panels read "slotFromFront from the front".
+  // mm back from the FRONT edge.
   const slot = cab.slot ?? "none";
   const slotFromFront = cab.slotFromFront != null && cab.slotFromFront > 0 ? cab.slotFromFront : S.slotFromFront;
   if (slot !== "none" && !notch) {
@@ -660,17 +686,50 @@ function buildBody(cab: Cabinet, S: Settings, mk: MkFn, T: number) {
   }
 
   // ---- carcass ----
-  // tops / bottoms keep grain along the span (no auto-rotation — rotating them
-  // would lock their grain 90° off and waste sheets in nesting)
-  mk({ name: "Top", w: insideW, h: D, material: "plywood", thickness: T, band: { top: true }, note: "banding: front", noRotate: true });
-  mk({ name: "Bottom", w: insideW, h: D, material: "plywood", thickness: T, band: { top: true }, note: "banding: front", noRotate: true });
-  // toe kick — plywood, NO edge banding; can be excluded from nesting / cut list.
-  // Front board = inner width × kick height. The 2 side boards run FULL depth
-  // (from the back to the recess line = carcass depth − kickDepth) × kick height.
-  // The kick ALWAYS comes from the project default plywood (e.g. the white board).
-  if (kick > 0 && S.kickInNesting !== false) {
-    mk({ name: "Toe kick front", w: insideW, h: S.kickHeight, material: "plywood", thickness: T, matId: defaultPlyId(S) });
+  const topPart = mk({
+    panelKey: "top",
+    name: "Top",
+    w: joint.topW,
+    h: D,
+    material: "plywood",
+    thickness: T,
+    band: methodDefaultBand("top", method, { top: true }),
+    note: joint.topOver ? "overpassing · banding: front" : "banding: front",
+    noRotate: true,
+  });
+  const bottomPart = mk({
+    panelKey: "bottom",
+    name: "Bottom",
+    w: joint.bottomW,
+    h: D,
+    material: "plywood",
+    thickness: T,
+    band: methodDefaultBand("bottom", method, { top: true }),
+    note: joint.bottomOver ? "overpassing · banding: front" : "banding: front",
+    noRotate: true,
+  });
+
+  // Back groove / rabbet channel on sides, top, bottom when grooved or rabbeted back is active
+  if (cab.hasBack !== false && !notch && (joint.backMode === "grooved" || joint.backMode === "rabbeted")) {
+    const gx1 = joint.backInsetFromRear;
+    const gx2 = gx1 + joint.grooveWidthMm;
+    if (gx2 < D - 12) {
+      sideL.grooves.push({ x1: gx1, y1: 0, x2: gx2, y2: sideL.h, width: joint.grooveWidthMm, kind: "back-groove" });
+      sideR.grooves.push({ x1: D - gx2, y1: 0, x2: D - gx1, y2: sideR.h, width: joint.grooveWidthMm, kind: "back-groove" });
+      topPart.grooves.push({ x1: 0, y1: gx1, x2: topPart.w, y2: gx2, width: joint.grooveWidthMm, kind: "back-groove" });
+      bottomPart.grooves.push({ x1: 0, y1: gx1, x2: bottomPart.w, y2: gx2, width: joint.grooveWidthMm, kind: "back-groove" });
+      const bgLabel = ` · back ${joint.backMode} ${Math.round(joint.grooveWidthMm * 10) / 10}mm @ ${Math.round(gx1)}mm from rear`;
+      sideL.note += bgLabel;
+      sideR.note += bgLabel;
+    }
+  }
+
+  // toe kick — separate-box emits kick front + 2 sides (when kickInNesting); legs mode uses hardware feet;
+  // integrated-sides still keeps legacy behavior unless custom
+  if (kick > 0 && S.kickInNesting !== false && joint.plinthMode === "separate-box") {
+    mk({ panelKey: "kick-front", name: "Toe kick front", w: insideW, h: S.kickHeight, material: "plywood", thickness: T, matId: defaultPlyId(S) });
     mk({
+      panelKey: "kick-side",
       name: "Toe kick side",
       w: Math.max(20, D - S.kickDepth),
       h: S.kickHeight,
@@ -683,32 +742,30 @@ function buildBody(cab: Cabinet, S: Settings, mk: MkFn, T: number) {
   }
 
   // ---- back panel ----
-  // Always ONE continuous back panel for the whole cabinet unit (no subdivisions).
-  // Back follows cabinet plywood material (matId) so 3D color + nesting grouping matches carcass (Phase #3)
   if (cab.hasBack !== false) {
-    // plywood back (per-cabinet override): cut from the cabinet's OWN board at
-    // full carcass thickness → nests together with the carcass parts on the same
-    // sheet; otherwise the thin veneer back sheet (Settings.backThk) that follows
-    // the cabinet plywood material (matId) so 3D color + grouping match (Phase #3)
     const plyBack = cab.backMaterial === "plywood";
     const backT = plyBack ? T : S.backThk;
+    const modeNote =
+      joint.backMode === "grooved"
+        ? ` · grooved (+${joint.grooveDepthMm}mm dado)`
+        : joint.backMode === "rabbeted"
+          ? ` · rabbeted (+${joint.grooveDepthMm}mm)`
+          : joint.backMode === "inset"
+            ? " · inset"
+            : "";
     mk({
+      panelKey: "back",
       name: "Back",
-      // oriented LONG side along the grain (Length): tall backs span the sheet
-      // length, wide backs stay wide — either way the locked grain runs along
-      // the length and the part fits the 2440×1220 board whenever possible
-      w: Math.max(W - 2, BH - 2),
-      h: Math.min(W - 2, BH - 2),
+      w: joint.backW,
+      h: joint.backH,
       material: plyBack ? "plywood" : "back",
       thickness: backT,
       matId: cabinetPly.id,
-      // oak rule: a back cut from a grain-visible plywood locks its grain like
-      // every other grain part (white/solid boards stay free to rotate)
       grain: cabinetPly.solid !== true,
       noRotate: true,
       note: plyBack
-        ? `full cabinet back · PLYWOOD ${backT}mm · follows ${cabinetPly.name}${cabinetPly.solid !== true ? " · grain locked" : ""}`
-        : `full cabinet back · follows ${cabinetPly.name} · ${S.backThk}mm${cabinetPly.solid !== true ? " · grain locked" : ""}`,
+        ? `full cabinet back · PLYWOOD ${backT}mm · follows ${cabinetPly.name}${cabinetPly.solid !== true ? " · grain locked" : ""}${modeNote}`
+        : `full cabinet back · follows ${cabinetPly.name} · ${S.backThk}mm${cabinetPly.solid !== true ? " · grain locked" : ""}${modeNote}`,
     });
   }
 
@@ -721,27 +778,31 @@ function buildBody(cab: Cabinet, S: Settings, mk: MkFn, T: number) {
     // row section = horizontal divider, same size as top/bottom, one below every row above the first
     if (ri > 0)
       mk({
+        panelKey: `row:${row.id}`,
         name: `Row section R${ri}/R${ri + 1}`,
         w: insideW,
         h: D,
         material: "plywood",
         thickness: T,
-        band: { top: true },
+        band: methodDefaultBand("splitter", method, { top: true }),
         note: "row divider · banding: front",
         noRotate: true,
       });
 
     // vertical dividers between columns (side-panel depth, height − deduction)
+    const oppositeL = method.structure.dividerOppositeSideL !== false;
     lays.forEach((lay, ci) => {
       if (lay.last) return;
+      const dvBand = oppositeL ? { left: true } : { right: true };
       const dv = mk({
+        panelKey: `upright:${row.id}:${lay.col.id}`,
         name: `Vertical divider R${ri + 1}C${ci + 1}`,
         w: D,
         h: Math.max(20, row.h - S.dividerDeduct),
         material: "plywood",
         thickness: T,
-        band: { right: true },
-        note: `side depth × row − ${S.dividerDeduct}mm · banding: front`,
+        band: methodDefaultBand("divider", method, dvBand),
+        note: `side depth × row − ${S.dividerDeduct}mm · banding: front${oppositeL ? " (opposite Side L)" : ""}`,
       });
       lay.divider = dv;
     });
@@ -759,11 +820,25 @@ function buildBody(cab: Cabinet, S: Settings, mk: MkFn, T: number) {
         rowY: y0,
         fullH: BH,
         suppressDoor: fullDoorCols.has(ci),
+        depthMm: D,
+        sideYOffset: joint.sideYOffset,
+        centerDividerY: method.structure.dividerCenterY !== false,
+        shortDividerThresholdMm: method.structure.shortDividerThresholdMm ?? 330,
+        dividerRowH: row.h,
+        dividerRowY: y0,
       });
     });
 
     y0 += row.h;
   });
+
+  // ---- Polyboard structural hardware fitting link bores (only when type !== "none") ----
+  if (!notch) {
+    applyJointFittings(topPart, sideL, "left", "top", joint.topOver, method.fittings.topSide, T, false);
+    applyJointFittings(topPart, sideR, "right", "top", joint.topOver, method.fittings.topSide, T, true);
+    applyJointFittings(bottomPart, sideL, "left", "bottom", joint.bottomOver, method.fittings.bottomSide, T, false);
+    applyJointFittings(bottomPart, sideR, "right", "bottom", joint.bottomOver, method.fittings.bottomSide, T, true);
+  }
 }
 
 /**
@@ -882,16 +957,19 @@ function buildStackedBody(cab: Cabinet, S: Settings, mk: MkFn, T: number) {
           note: `box ${bi + 1} row divider · banding: front`,
           noRotate: true,
         });
+      const stackMethod = resolveCabinetMethod(cab, S);
+      const stackOppositeL = stackMethod.structure.dividerOppositeSideL !== false;
       lays.forEach((lay, ci) => {
         if (lay.last) return;
+        const dvBand = stackOppositeL ? { left: true } : { right: true };
         const dv = mk({
           name: `Vertical divider R${i + 1}C${ci + 1}${bTag}`,
           w: D,
           h: Math.max(20, r.h - S.dividerDeduct),
           material: "plywood",
           thickness: T,
-          band: { right: true },
-          note: `side depth × row − ${S.dividerDeduct}mm · banding: front`,
+          band: methodDefaultBand("divider", stackMethod, dvBand),
+          note: `side depth × row − ${S.dividerDeduct}mm · banding: front${stackOppositeL ? " (opposite Side L)" : ""}`,
         });
         lay.divider = dv;
       });
@@ -909,6 +987,10 @@ function buildStackedBody(cab: Cabinet, S: Settings, mk: MkFn, T: number) {
           fullH,
           suppressDoor: fullDoorCols.has(ci),
           suppressAllDoors: cabDoor ? true : undefined,
+          centerDividerY: stackMethod.structure.dividerCenterY !== false,
+          shortDividerThresholdMm: stackMethod.structure.shortDividerThresholdMm ?? 330,
+          dividerRowH: r.h,
+          dividerRowY: y0,
         });
       });
       y0 += r.h;
@@ -928,27 +1010,29 @@ function buildColumn(
   rowH: number,
   y0: number,
   tag: string,
-  sides: { L: Part; R: Part; first: boolean; last: boolean; dividerL?: Part | null; dividerR?: Part | null; rowY?: number; fullH?: number; suppressDoor?: boolean; suppressAllDoors?: boolean },
+  sides: { L: Part; R: Part; first: boolean; last: boolean; dividerL?: Part | null; dividerR?: Part | null; rowY?: number; fullH?: number; suppressDoor?: boolean; suppressAllDoors?: boolean; depthMm?: number; sideYOffset?: number; centerDividerY?: boolean; shortDividerThresholdMm?: number; dividerRowH?: number; dividerRowY?: number },
 ) {
   const T = S.bodyThk;
   const col = lay.col;
-  const D = carcassDepth(cab, S);
+  const D = sides.depthMm ?? effectiveCarcassDepth(cab, S);
+  const ySideOff = sides.sideYOffset ?? 0;
+  const centerDivY = sides.centerDividerY !== false;
+  const shortDivThreshold = sides.shortDividerThresholdMm ?? 330;
   const hasDr = columnHasDrawers(col);
   const rowY = sides.rowY ?? 0;
+  const divBaseH = sides.dividerRowH ?? rowH;
+  const divBaseY = sides.dividerRowY ?? rowY;
 
-  /* ---- column → row split: this column is divided into stacked sub-rows ----
-   * Each sub-row can itself hold columns (row → column), giving unlimited
-   * row/column nesting in either order.
-   */
+  /* ---- column → row split: this column is divided into stacked sub-rows ---- */
   const nested = col.rows ?? [];
   if (nested.length > 0) {
     const total = nested.reduce((a, r) => a + r.h, 0) || 1;
     let sy = y0;
     nested.forEach((sub, si) => {
       const subH = (sub.h / total) * rowH; // normalise to the column opening
-      // horizontal shelf-divider between stacked sub-rows
       if (si > 0)
         mk({
+          panelKey: `subrow:${col.id}:${si}`,
           name: `Sub row divider${tag}.${si}`,
           w: lay.w,
           h: D,
@@ -960,18 +1044,18 @@ function buildColumn(
           noRotate: true,
         });
 
-      // lay out the columns inside this sub-row across the parent column's width
       const subLays = columnLayoutIn(lay.w, sub.columns, S);
       subLays.forEach((sl, sci) => {
         if (!sl.last)
           mk({
+            panelKey: `subcol:${col.id}:${si}:${sci}`,
             name: `Sub col divider${tag}.${si + 1}C${sci + 1}`,
             w: D,
             h: Math.max(20, subH - S.dividerDeduct),
             material: "plywood",
             thickness: T,
-            band: { right: true },
-            note: "row → column divider · banding: front",
+            band: { left: true },
+            note: "row → column divider · banding: front (opposite Side L)",
             grain: true,
           });
         const subFaceW = subLays.length === 1 ? lay.w : sl.w + T;
@@ -983,35 +1067,59 @@ function buildColumn(
           dividerL: sides.dividerL,
           dividerR: sides.dividerR,
           rowY: sy,
+          depthMm: D,
+          sideYOffset: ySideOff,
+          centerDividerY: centerDivY,
+          shortDividerThresholdMm: shortDivThreshold,
+          dividerRowH: divBaseH,
+          dividerRowY: divBaseY,
         });
       });
       sy += subH;
     });
-    return; // the nested rows fully describe this column
+    return;
   }
   /** drill both faces bounding this column: outer side panels and/or inner dividers.
-   * Hinge holes are NEVER drilled in plywood — the Ø35 cup is bored in the door only. */
-  const drillLeft = (x: number, y: number, dia: number, kind: "shelf" | "slide") => {
+   * Vertical dividers deduct `S.dividerDeduct` (33mm = top + bottom thickness), so
+   * they sit centered inside rowH (+divYOff from rowY) and match Side panel L elevations
+   * when hole Y subtracts divYOff. When a divider front edge mirrors opposite Side L
+   * (`band.left`), both faces place front-referenced holes at the left datum (`D - x`). */
+  const drillLeft = (x: number, y: number, dia: number, kind: "shelf" | "slide", forcedY?: number) => {
     const part = sides.first ? sides.L : sides.dividerL;
     if (!part) return;
-    part.holes.push({ x, y: sides.first ? y : clamp(y - rowY, 8, part.h - 8), dia, depth: 12, kind });
-    if (kind === "slide") part.drawerSlideFrontEdge = "right";
+    const divYOff = !sides.first && centerDivY ? Math.max(0, (divBaseH - part.h) / 2) : 0;
+    const rawY = !sides.first && forcedY !== undefined
+      ? forcedY
+      : sides.first
+        ? y - ySideOff
+        : y - divBaseY - divYOff;
+    const flipX = !sides.first && !!part.band.left && !part.band.right;
+    const holeX = flipX ? D - x : x;
+    part.holes.push({ x: holeX, y: clamp(rawY, 8, part.h - 8), dia, depth: 12, kind });
+    if (kind === "slide") part.drawerSlideFrontEdge = flipX ? "left" : "right";
   };
-  const drillRight = (x: number, y: number, dia: number, kind: "shelf" | "slide") => {
+  const drillRight = (x: number, y: number, dia: number, kind: "shelf" | "slide", forcedY?: number) => {
     const part = sides.last ? sides.R : sides.dividerR;
     if (!part) return;
-    part.holes.push({ x: D - x, y: sides.last ? y : clamp(y - rowY, 8, part.h - 8), dia, depth: 12, kind });
-    if (kind === "slide") part.drawerSlideFrontEdge = "left";
+    const divYOff = !sides.last && centerDivY ? Math.max(0, (divBaseH - part.h) / 2) : 0;
+    const rawY = !sides.last && forcedY !== undefined
+      ? forcedY
+      : sides.last
+        ? y - ySideOff
+        : y - divBaseY - divYOff;
+    const flipX = sides.last || (!!part.band.left && !part.band.right);
+    const holeX = flipX ? D - x : x;
+    part.holes.push({ x: holeX, y: clamp(rawY, 8, part.h - 8), dia, depth: 12, kind });
+    if (kind === "slide") part.drawerSlideFrontEdge = flipX ? "left" : "right";
   };
 
-  /* ---- drawer bank placement (bottom / top / custom) — shelves fill the zone
-   * that is left over: ABOVE the bank for bottom & custom, BELOW it for top. ---- */
+  /* ---- drawer bank placement ---- */
   const bank = hasDr ? drawerBank(col, rowH, S) : { y: 0, h: 0 };
   const aboveBank = col.drawerAlign !== "top";
-  const shelfZoneY = y0 + (aboveBank ? bank.y + bank.h : 0); // shelves start above / below the bank
+  const shelfZoneY = y0 + (aboveBank ? bank.y + bank.h : 0);
   const shelfZoneH = Math.max(0, aboveBank ? rowH - bank.y - bank.h : bank.y);
 
-  /* ---- shelves (allowed together with drawers — placed on top) ---- */
+  /* ---- shelves ---- */
   if (col.shelves > 0 && shelfZoneH > 20) {
     const manual = col.shelfMode === "manual" && (col.shelfPositions?.length ?? 0) > 0;
     const positions: number[] = manual
@@ -1019,6 +1127,7 @@ function buildColumn(
       : Array.from({ length: col.shelves }, (_, k) => shelfZoneH * (k + 1) / (col.shelves + 1));
     const gap = manual ? 0 : shelfGap(shelfZoneH, col.shelves, S);
     mk({
+      panelKey: `shelf:${col.id}`,
       name: `Shelf${tag}`,
       w: lay.w - S.shelfIncrease,
       h: D - S.shelfFrontSetback,
@@ -1033,13 +1142,30 @@ function buildColumn(
       noRotate: true,
     });
     const n = Math.max(1, Math.round(S.shelfHolesPerSide));
+    const leftDivShortCenter =
+      !sides.first &&
+      !!sides.dividerL &&
+      sides.dividerL.h < shortDivThreshold &&
+      col.shelves === 1 &&
+      !hasDr &&
+      col.shelfMode !== "manual";
+    const rightDivShortCenter =
+      !sides.last &&
+      !!sides.dividerR &&
+      sides.dividerR.h < shortDivThreshold &&
+      col.shelves === 1 &&
+      !hasDr &&
+      col.shelfMode !== "manual";
     for (let k = 0; k < col.shelves; k++) {
       const sy = shelfZoneY + positions[k];
       for (let j = 0; j < n; j++) {
-        const yy = clamp(sy + (j - (n - 1) / 2) * S.shelfHoleSpacing, S.bodyThk + 4, sides.L.h - S.bodyThk - 4);
+        const offsetJ = (j - (n - 1) / 2) * S.shelfHoleSpacing;
+        const yy = clamp(sy + offsetJ, S.bodyThk + 4, ySideOff + sides.L.h - S.bodyThk - 4);
+        const yyLeftDiv = leftDivShortCenter && sides.dividerL ? sides.dividerL.h / 2 + offsetJ : undefined;
+        const yyRightDiv = rightDivShortCenter && sides.dividerR ? sides.dividerR.h / 2 + offsetJ : undefined;
         [S.shelfHoleCenter, D - S.shelfHoleCenter].forEach((x) => {
-          drillLeft(x, yy, S.holeDiameter, "shelf");
-          drillRight(x, yy, S.holeDiameter, "shelf");
+          drillLeft(x, yy, S.holeDiameter, "shelf", yyLeftDiv);
+          drillRight(x, yy, S.holeDiameter, "shelf", yyRightDiv);
         });
       }
     }
@@ -1193,7 +1319,7 @@ function buildColumn(
   // that column would otherwise duplicate it (one door per box).
   const suppressed = sides.suppressAllDoors === true || (!!sides.suppressDoor && col.door && !col.door.full);
   if (col.door && !col.fixed && (!hasDr || allHidden) && !suppressed)
-    genDoor(S, mk, col.door, faceW, col.door.full && sides.fullH ? sides.fullH : rowH, tag);
+    genDoor(S, mk, col.door, faceW, col.door.full && sides.fullH ? sides.fullH : rowH, tag, col.id);
 
   // NOTE: hinge hardware produces NO holes in the plywood side panels — the
   // universal 35mm hinge cup is bored in the DOOR part itself (see genDoor).
@@ -1640,7 +1766,7 @@ export function glassDoorRefs(cabs: Cabinet[], S: Settings): Part[] {
   return out;
 }
 
-function genDoor(S: Settings, mk: MkFn, door: DoorSpec, faceW: number, rowH: number, tag: string) {
+function genDoor(S: Settings, mk: MkFn, door: DoorSpec, faceW: number, rowH: number, tag: string, colId = "cab") {
   if (door.material === "glass") return; // aluminum + glass — purchased, nothing to cut
   const { w: dw, h: dh, count } = doorDims(faceW, rowH, door, S);
   const { mat, thk } = doorMaterial(door, S);
@@ -1669,6 +1795,7 @@ function genDoor(S: Settings, mk: MkFn, door: DoorSpec, faceW: number, rowH: num
         : `Door${tag}${count === 2 ? (j === 0 ? " L" : " R") : ""}`;
     const holes = cupYs.map((y) => ({ x: cupX(j), y, dia: S.hingeCupDiameter, depth: S.hingeCupDepth, kind: "hinge" as const }));
     mk({
+      panelKey: `door:${colId}:${j}`,
       name: nm,
       w: dw,
       h: dh,
@@ -2009,6 +2136,28 @@ export function allPartsMerged(
     }
     return q;
   });
+}
+
+/**
+ * Full project parts list including optional Room Elements (fillers, countertops, continuous plinths).
+ * Keeps existing 2–8 arg `allPartsMerged` untouched for legacy regressions.
+ */
+export function allProjectPartsMerged(
+  cabs: Cabinet[],
+  S: Settings,
+  project?: ProjectInfo | null,
+  ov: GrainOverrides = {},
+  panels: PanelItem[] = [],
+  rot: RotationOverrides = {},
+  skip: SkipNestOverrides = {},
+  size: SizeOverrides = {},
+  cutList: CutListOverrides = {},
+): Part[] {
+  const base = allPartsMerged(cabs, S, ov, panels, rot, skip, size, cutList);
+  if (!project?.room) return base;
+  const roomParts = generateRoomParts(project, cabs, S).map(rotatePartOnce);
+  const extra = mergePieces(applyGrain(applyManualRotation(roomParts, rot), S, ov));
+  return [...base, ...extra];
 }
 
 /* ================= drilling ================= */

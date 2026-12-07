@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Cabinet, PanelItem, Settings } from "../types";
+import type { Cabinet, PanelItem, RoomConfig, Settings } from "../types";
 import { CabinetViewer } from "../three/scene";
 import { useDebounced } from "../lib/useDebounced";
 import { useUiTheme } from "../lib/theme";
@@ -13,6 +13,7 @@ export interface ThreeZoneSelection {
   colId?: string;
   colIdx?: number;
   partTag?: string;
+  panelKey?: string;
 }
 
 export function ThreeCanvas({
@@ -26,8 +27,10 @@ export function ThreeCanvas({
   explodeAmount,
   followLayout = false,
   panels = [],
+  room = null,
   quality = "default",
   selectedCabinetId = null,
+  selectedPanelKey = null,
   selectionLocked = false,
   onReady,
   onCabinetClick,
@@ -46,8 +49,10 @@ export function ThreeCanvas({
   explodeAmount?: number;
   followLayout?: boolean;
   panels?: PanelItem[];
+  room?: RoomConfig | null;
   quality?: "default" | "light";
   selectedCabinetId?: string | null;
+  selectedPanelKey?: string | null;
   selectionLocked?: boolean;
   onReady?: (v: CabinetViewer) => void;
   onCabinetClick?: (cab: Cabinet | null) => void;
@@ -115,8 +120,10 @@ export function ThreeCanvas({
     for (const h of hits) {
       let obj: THREE.Object3D | null = h.object;
       const partTag = (h.object.userData?.tag as string | undefined) ?? undefined;
+      let panelKey = (h.object.userData?.panelKey as string | undefined) ?? undefined;
       let zoneMeta: any = null;
       while (obj) {
+        if (!panelKey && obj.userData?.panelKey) panelKey = obj.userData.panelKey as string;
         if (!zoneMeta && obj.userData?.zone) zoneMeta = obj.userData.zone;
         if (obj.userData?.cabId && obj.userData?.cab) {
           foundCab = obj.userData.cab as Cabinet;
@@ -127,6 +134,7 @@ export function ThreeCanvas({
             colId: zoneMeta?.colId,
             colIdx: zoneMeta?.colIdx,
             partTag,
+            panelKey,
           };
           break;
         }
@@ -144,19 +152,27 @@ export function ThreeCanvas({
   const dSpacing = useDebounced(spacing, 60);
   const dFollow = useDebounced(followLayout, 60);
   const dPanels = useDebounced(panels, 60);
+  const dRoom = useDebounced(room ?? null, 60);
 
   useEffect(() => {
     const v = viewerRef.current;
     if (!v) return;
-    v.setData(dCabinets, dSettings, { spacing: dSpacing, showDims, followLayout: dFollow, panels: dPanels, onContextLost: setContextLost });
-    v.setSelectedCabinet(selectedCabinetId);
+    v.setData(dCabinets, dSettings, {
+      spacing: dSpacing,
+      showDims,
+      followLayout: dFollow,
+      panels: dPanels,
+      room: dRoom,
+      onContextLost: setContextLost,
+    });
+    v.setSelectedPanel(selectedCabinetId, selectedPanelKey ?? null);
     v.setExploded(explodedRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dCabinets, dSettings, dSpacing, dFollow, dPanels]);
+  }, [dCabinets, dSettings, dSpacing, dFollow, dPanels, dRoom]);
 
   useEffect(() => {
-    viewerRef.current?.setSelectedCabinet(selectedCabinetId);
-  }, [selectedCabinetId]);
+    viewerRef.current?.setSelectedPanel(selectedCabinetId, selectedPanelKey ?? null);
+  }, [selectedCabinetId, selectedPanelKey]);
 
   useEffect(() => {
     viewerRef.current?.setShowDims(showDims);

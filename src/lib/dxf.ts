@@ -10,6 +10,7 @@ const LAYERS: [string, number][] = [
   ["CLAMP_HOLES", 6],
   ["SHELF_HOLES", 2],
   ["HINGE_HOLES", 3],
+  ["FITTING_HOLES", 3],
   ["SLIDE_HOLES", 4],
   ["DRAWER_GROOVE", 5],
   ["SLOT", 6],
@@ -21,7 +22,13 @@ const LAYERS: [string, number][] = [
 export const DXF_GRID_ROWS = 5;
 
 const holeLayer = (kind: string) =>
-  kind === "shelf" ? "SHELF_HOLES" : kind === "hinge" ? "HINGE_HOLES" : "SLIDE_HOLES";
+  kind === "shelf"
+    ? "SHELF_HOLES"
+    : kind === "hinge"
+      ? "HINGE_HOLES"
+      : kind === "fitting"
+        ? "FITTING_HOLES"
+        : "SLIDE_HOLES";
 
 /**
  * Drawer BOX parts (sides / box front-back / bottoms — but NOT the visible MDF
@@ -78,7 +85,7 @@ export function buildDxfForSheet(sheet: Sheet, labels: boolean, opts?: { bandMar
     // grooves — drawn as a closed RECTANGLE pocket (not a single line).
     // Slide grooves → DRAWER_GROOVE layer · full-height slots → SLOT layer.
     part.grooves.forEach((gr) => {
-      const layer = gr.kind === "slot" ? "SLOT" : "DRAWER_GROOVE";
+      const layer = gr.kind === "slot" || gr.kind === "back-groove" ? "SLOT" : "DRAWER_GROOVE";
       // rectangle pocket: (x1,y1)-(x2,y2) is the groove bounding box
       const corners: [number, number][] = [
         [gr.x1, gr.y1],

@@ -36,6 +36,43 @@ export interface ZoneSelection {
   boxIdx?: number;
   rowId?: string;
   colId?: string;
+  panelKey?: string | null;
+}
+
+interface TreePanelEntry {
+  panelKey: string;
+  label: string;
+  zone?: { rowId?: string; colId?: string; boxIdx?: number };
+}
+
+function collectCabinetPanelKeys(cab: Cabinet): TreePanelEntry[] {
+  const out: TreePanelEntry[] = [
+    { panelKey: "side-L", label: "Left Side" },
+    { panelKey: "side-R", label: "Right Side" },
+    { panelKey: "top", label: "Top Panel" },
+    { panelKey: "bottom", label: "Bottom Panel" },
+  ];
+  if (cab.hasBack !== false) out.push({ panelKey: "back", label: "Back Panel" });
+  cab.rows.forEach((row, ri) => {
+    if (ri > 0) {
+      out.push({ panelKey: `row:${row.id}`, label: `Division Shelf R${ri}/${ri + 1}`, zone: { rowId: row.id, boxIdx: row.box ?? 0 } });
+    }
+    row.columns.forEach((col, ci) => {
+      if (ci > 0) {
+        out.push({ panelKey: `upright:${row.id}:${col.id}`, label: `Upright R${ri + 1} C${ci}/${ci + 1}`, zone: { rowId: row.id, colId: col.id } });
+      }
+      for (let si = 0; si < col.shelves; si++) {
+        out.push({ panelKey: `shelf:${col.id}:${si}`, label: `Shelf R${ri + 1}·C${ci + 1} #${si + 1}`, zone: { rowId: row.id, colId: col.id } });
+      }
+      if (col.door && !col.fixed) {
+        const count = col.door.type === "double" || col.door.type === "sliding" ? 2 : 1;
+        for (let dj = 0; dj < count; dj++) {
+          out.push({ panelKey: `door:${col.id}:${dj}`, label: `Door R${ri + 1}·C${ci + 1}${count > 1 ? ` #${dj + 1}` : ""}`, zone: { rowId: row.id, colId: col.id } });
+        }
+      }
+    });
+  });
+  return out;
 }
 
 function summarizeColumn(col: ColumnSpec): string {
@@ -64,6 +101,7 @@ export function ProjectExplorer({
   onDeleteCabinet,
   onOpenProjectManager,
   onOpenSettings,
+  onOpenRoom,
   onAddFromCatalog,
   onOpenWizard,
 }: {
@@ -82,12 +120,14 @@ export function ProjectExplorer({
   onDeleteCabinet: (id: string) => void;
   onOpenProjectManager: () => void;
   onOpenSettings: () => void;
+  onOpenRoom?: () => void;
   onAddFromCatalog: (payload: CatalogDragPayload) => void;
   onOpenWizard: () => void;
 }) {
   const [mode, setMode] = useState<"tree" | "catalog">("tree");
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [panelsExpanded, setPanelsExpanded] = useState<Record<string, boolean>>({});
   const [category, setCategory] = useState<CatalogCategory | "all">("all");
 
   // Inline Quick-Size Bar overrides (null/blank = use each preset's natural dimension)
@@ -96,6 +136,7 @@ export function ProjectExplorer({
   const [quickD, setQuickD] = useState<number | null>(null);
   const [quickKitchen, setQuickKitchen] = useState<boolean | null>(null);
   const [quickKick, setQuickKick] = useState<boolean | null>(null);
+  const [snapFlush, setSnapFlush] = useState<boolean>(true);
 
   const computedHealth = useMemo(() => {
     if (externalHealth) return externalHealth;
@@ -134,6 +175,7 @@ export function ProjectExplorer({
     depth: quickD ?? undefined,
     isKitchen: quickKitchen ?? undefined,
     hasToeKick: quickKick ?? undefined,
+    snapFlush,
   });
 
   const hasQuickOverride =
@@ -165,7 +207,7 @@ export function ProjectExplorer({
             setMode("catalog");
           }}
           title="Open Kitchen & Wardrobe Catalog"
-          className="rounded-lg p-1.5 text-amber-700 dark:text-amber-300 transition-colors hover:bg-amber-500/12"
+          className="rounded-lg p-1.5 text-sky-700 dark:text-sky-300 transition-colors hover:bg-sky-500/12"
         >
           <LayoutGrid size={16} />
         </button>
@@ -227,7 +269,7 @@ export function ProjectExplorer({
           onClick={() => setMode("tree")}
           className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11.5px] font-medium transition-colors ${
             mode === "tree"
-              ? "bg-white dark:bg-ink-800 text-amber-800 dark:text-amber-200 border border-amber-500/40 shadow-xs"
+              ? "bg-white dark:bg-ink-800 text-sky-800 dark:text-sky-200 border border-sky-500/40 shadow-xs"
               : "text-ink-400 hover:text-ink-100"
           }`}
         >
@@ -239,7 +281,7 @@ export function ProjectExplorer({
           onClick={() => setMode("catalog")}
           className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11.5px] font-medium transition-colors ${
             mode === "catalog"
-              ? "bg-white dark:bg-ink-800 text-amber-800 dark:text-amber-200 border border-amber-500/40 shadow-xs"
+              ? "bg-white dark:bg-ink-800 text-sky-800 dark:text-sky-200 border border-sky-500/40 shadow-xs"
               : "text-ink-400 hover:text-ink-100"
           }`}
         >
@@ -269,7 +311,7 @@ export function ProjectExplorer({
             <button
               type="button"
               onClick={() => setMode("catalog")}
-              className="text-[11px] font-semibold text-amber-700 hover:text-amber-800 dark:text-amber-300 dark:hover:text-amber-200"
+              className="text-[11px] font-semibold text-sky-700 hover:text-sky-800 dark:text-sky-300 dark:hover:text-sky-200"
             >
               + From Catalog
             </button>
@@ -284,7 +326,7 @@ export function ProjectExplorer({
                 <button
                   type="button"
                   onClick={() => setMode("catalog")}
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-ink-800 px-2.5 py-1 text-[11px] font-medium text-amber-700 dark:text-amber-300 hover:bg-slate-100 dark:hover:bg-ink-700"
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-ink-800 px-2.5 py-1 text-[11px] font-medium text-sky-700 dark:text-sky-300 hover:bg-slate-100 dark:hover:bg-ink-700"
                 >
                   <LayoutGrid size={12} /> Browse Catalog
                 </button>
@@ -311,7 +353,7 @@ export function ProjectExplorer({
                 key={cab.id}
                 className={`rounded-lg border transition-colors ${
                   isSelected
-                    ? "border-amber-500/45 bg-amber-50 dark:border-amber-400/35 dark:bg-amber-400/[0.06]"
+                    ? "border-sky-500/45 bg-sky-50 dark:border-sky-400/35 dark:bg-sky-400/[0.06]"
                     : "border-transparent hover:border-slate-200 dark:hover:border-white/[0.06] hover:bg-slate-50 dark:hover:bg-white/[0.02]"
                 }`}
               >
@@ -331,12 +373,12 @@ export function ProjectExplorer({
                     className="flex min-w-0 flex-1 flex-col text-left"
                   >
                     <div className="flex items-center gap-1.5">
-                      <Box size={12} className={isSelected ? "text-amber-700 dark:text-amber-300 shrink-0" : "text-ink-400 shrink-0"} />
-                      <span className={`truncate text-[12.5px] font-medium ${isSelected ? "text-amber-900 dark:text-amber-100" : "text-ink-100"}`}>
+                      <Box size={12} className={isSelected ? "text-sky-700 dark:text-sky-300 shrink-0" : "text-ink-400 shrink-0"} />
+                      <span className={`truncate text-[12.5px] font-medium ${isSelected ? "text-sky-900 dark:text-sky-100" : "text-ink-100"}`}>
                         {cab.name}
                       </span>
                       {cab.qty > 1 && (
-                        <span className="font-mono text-[10.5px] tabular-nums text-amber-700 dark:text-amber-300">×{cab.qty}</span>
+                        <span className="font-mono text-[10.5px] tabular-nums text-sky-700 dark:text-sky-300">×{cab.qty}</span>
                       )}
                     </div>
                     <div className="mt-0.5 flex items-center gap-1.5 pl-4 font-mono text-[10.5px] tabular-nums text-ink-400">
@@ -345,7 +387,7 @@ export function ProjectExplorer({
                         <span className="text-red-700 dark:text-red-300">· {health.err} err</span>
                       )}
                       {health && health.err === 0 && health.warn > 0 && (
-                        <span className="text-amber-700 dark:text-amber-300">· {health.warn} warn</span>
+                        <span className="text-orange-700 dark:text-orange-300">· {health.warn} warn</span>
                       )}
                     </div>
                   </button>
@@ -381,10 +423,10 @@ export function ProjectExplorer({
                       <div key={row.id} className="space-y-0.5">
                         <button
                           type="button"
-                          onClick={() => onSelectZone({ cabinetId: cab.id, boxIdx: row.box ?? 0, rowId: row.id })}
+                          onClick={() => onSelectZone({ cabinetId: cab.id, boxIdx: row.box ?? 0, rowId: row.id, panelKey: null })}
                           className={`flex w-full items-center justify-between rounded px-1.5 py-0.5 text-left text-[11px] transition-colors ${
-                            selectedZone?.cabinetId === cab.id && selectedZone?.rowId === row.id && !selectedZone?.colId
-                              ? "bg-amber-500/15 text-amber-800 dark:text-amber-200 font-medium"
+                            selectedZone?.cabinetId === cab.id && selectedZone?.rowId === row.id && !selectedZone?.colId && !selectedZone?.panelKey
+                              ? "bg-sky-500/15 text-sky-800 dark:text-sky-200 font-medium"
                               : "text-ink-300 hover:bg-slate-100 dark:hover:bg-white/[0.04] hover:text-ink-100"
                           }`}
                         >
@@ -397,17 +439,18 @@ export function ProjectExplorer({
                           const activeCol =
                             selectedZone?.cabinetId === cab.id &&
                             selectedZone?.rowId === row.id &&
-                            selectedZone?.colId === col.id;
+                            selectedZone?.colId === col.id &&
+                            !selectedZone?.panelKey;
                           return (
                             <button
                               key={col.id}
                               type="button"
                               onClick={() =>
-                                onSelectZone({ cabinetId: cab.id, boxIdx: row.box ?? 0, rowId: row.id, colId: col.id })
+                                onSelectZone({ cabinetId: cab.id, boxIdx: row.box ?? 0, rowId: row.id, colId: col.id, panelKey: null })
                               }
                               className={`flex w-full items-center justify-between rounded pl-4 pr-1.5 py-0.5 text-left text-[10.5px] transition-colors ${
                                 activeCol
-                                  ? "bg-amber-500/15 text-amber-800 dark:text-amber-200 font-medium"
+                                  ? "bg-sky-500/15 text-sky-800 dark:text-sky-200 font-medium"
                                   : "text-ink-400 hover:bg-slate-100 dark:hover:bg-white/[0.04] hover:text-ink-200"
                               }`}
                             >
@@ -419,17 +462,87 @@ export function ProjectExplorer({
                         })}
                       </div>
                     ))}
+
+                    {/* Expandable Panels Tree */}
+                    {(() => {
+                      const cabPanels = collectCabinetPanelKeys(cab);
+                      const pOpen = panelsExpanded[cab.id] ?? (selectedZone?.cabinetId === cab.id && !!selectedZone?.panelKey);
+                      return (
+                        <div className="pt-1 border-t border-slate-200/70 dark:border-white/[0.04]">
+                          <button
+                            type="button"
+                            onClick={() => setPanelsExpanded((prev) => ({ ...prev, [cab.id]: !pOpen }))}
+                            className="flex w-full items-center justify-between rounded px-1.5 py-0.5 text-[10.5px] font-medium text-ink-400 hover:text-ink-200"
+                          >
+                            <span className="flex items-center gap-1">
+                              {pOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+                              Panels ({cabPanels.length})
+                            </span>
+                          </button>
+                          {pOpen && (
+                            <div className="mt-0.5 space-y-0.5 pl-3">
+                              {cabPanels.map((pe) => {
+                                const isActivePanel =
+                                  selectedZone?.cabinetId === cab.id && selectedZone?.panelKey === pe.panelKey;
+                                const hasOverride = !!cab.panelOverrides?.[pe.panelKey];
+                                return (
+                                  <button
+                                    key={pe.panelKey}
+                                    type="button"
+                                    onClick={() =>
+                                      onSelectZone({
+                                        cabinetId: cab.id,
+                                        boxIdx: pe.zone?.boxIdx,
+                                        rowId: pe.zone?.rowId,
+                                        colId: pe.zone?.colId,
+                                        panelKey: pe.panelKey,
+                                      })
+                                    }
+                                    className={`flex w-full items-center justify-between rounded px-1.5 py-0.5 text-left text-[10.5px] transition-colors ${
+                                      isActivePanel
+                                        ? "bg-orange-500/15 text-orange-800 dark:text-orange-200 font-semibold"
+                                        : "text-ink-400 hover:bg-slate-100 dark:hover:bg-white/[0.04] hover:text-ink-200"
+                                    }`}
+                                  >
+                                    <span className="truncate">{pe.label}</span>
+                                    {hasOverride && (
+                                      <span className="font-mono text-[9px] text-orange-600 dark:text-orange-300">mod</span>
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
             );
           })}
 
+          {onOpenRoom && project.room && (
+            <button
+              type="button"
+              onClick={onOpenRoom}
+              className="mt-2 flex w-full items-center justify-between rounded-lg border border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-ink-950/50 px-2.5 py-1.5 text-left text-[11.5px] text-ink-200 hover:border-sky-500/40 hover:text-ink-100"
+            >
+              <span className="flex items-center gap-1.5">
+                <LayoutGrid size={12} className="text-sky-600 dark:text-sky-400" />
+                Room ({project.room.preset})
+              </span>
+              <span className="font-mono text-[10.5px] tabular-nums text-ink-400">
+                {project.room.fillers.length}F
+              </span>
+            </button>
+          )}
+
           {panels.length > 0 && (
             <button
               type="button"
               onClick={onOpenProjectManager}
-              className="mt-2 flex w-full items-center justify-between rounded-lg border border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-ink-950/50 px-2.5 py-1.5 text-left text-[11.5px] text-ink-200 hover:border-amber-500/40 hover:text-ink-100"
+              className="mt-2 flex w-full items-center justify-between rounded-lg border border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-ink-950/50 px-2.5 py-1.5 text-left text-[11.5px] text-ink-200 hover:border-sky-500/40 hover:text-ink-100"
             >
               <span className="flex items-center gap-1.5">
                 <Layers size={12} className="text-sky-700 dark:text-cyan-300" />
@@ -449,7 +562,7 @@ export function ProjectExplorer({
                 <button
                   type="button"
                   onClick={resetQuickBar}
-                  className="inline-flex items-center gap-1 text-amber-700 hover:text-amber-800 dark:text-amber-300 dark:hover:text-amber-200"
+                  className="inline-flex items-center gap-1 text-sky-700 hover:text-sky-800 dark:text-sky-300 dark:hover:text-sky-200"
                 >
                   <RotateCcw size={10} /> Reset
                 </button>
@@ -491,7 +604,7 @@ export function ProjectExplorer({
                   onClick={() => setQuickW(quickW === wChip ? null : wChip)}
                   className={`rounded border px-1.5 py-0.5 font-mono text-[10px] tabular-nums transition-colors ${
                     quickW === wChip
-                      ? "border-amber-500/70 bg-amber-glow text-slate-950 font-semibold"
+                      ? "border-sky-500/70 bg-amber-glow text-white dark:text-slate-950 font-semibold"
                       : "border-slate-300 dark:border-white/[0.08] bg-white dark:bg-ink-900 text-ink-300 dark:text-ink-400 hover:text-ink-100"
                   }`}
                 >
@@ -508,7 +621,7 @@ export function ProjectExplorer({
                   checked={quickKitchen ?? true}
                   onChange={(e) => setQuickKitchen(e.target.checked)}
                 />
-                <span>Kitchen Mode</span>
+                <span>Kitchen</span>
               </label>
               <label className="flex items-center gap-1 cursor-pointer">
                 <input
@@ -517,7 +630,16 @@ export function ProjectExplorer({
                   checked={quickKick ?? true}
                   onChange={(e) => setQuickKick(e.target.checked)}
                 />
-                <span>Toe Kick</span>
+                <span>Kick</span>
+              </label>
+              <label className="flex items-center gap-1 cursor-pointer" title="Automatically place inserted units flush against the rightmost unit in the run">
+                <input
+                  type="checkbox"
+                  className="chk !h-3 !w-3"
+                  checked={snapFlush}
+                  onChange={(e) => setSnapFlush(e.target.checked)}
+                />
+                <span className="text-sky-700 dark:text-sky-300 font-medium">Snap flush</span>
               </label>
             </div>
           </div>
@@ -531,7 +653,7 @@ export function ProjectExplorer({
                 onClick={() => setCategory(c.id)}
                 className={`whitespace-nowrap rounded-md px-2 py-1 text-[10.5px] font-medium transition-colors ${
                   category === c.id
-                    ? "bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-500/40"
+                    ? "bg-sky-500/15 text-sky-800 dark:text-sky-200 border border-sky-500/40"
                     : "text-ink-400 hover:text-ink-100"
                 }`}
               >
@@ -558,7 +680,7 @@ export function ProjectExplorer({
                     e.dataTransfer.setData(CATALOG_DRAG_MIME, JSON.stringify(payload));
                     e.dataTransfer.effectAllowed = "copy";
                   }}
-                  className="group flex items-center gap-2 rounded-lg border border-slate-200 dark:border-white/[0.07] bg-slate-50/75 dark:bg-ink-950/60 p-2 transition-colors hover:border-amber-500/45 hover:bg-white dark:hover:bg-ink-900/90 cursor-grab active:cursor-grabbing"
+                  className="group flex items-center gap-2 rounded-lg border border-slate-200 dark:border-white/[0.07] bg-slate-50/75 dark:bg-ink-950/60 p-2 transition-colors hover:border-sky-500/45 hover:bg-white dark:hover:bg-ink-900/90 cursor-grab active:cursor-grabbing"
                 >
                   <GripVertical size={12} className="text-ink-500 group-hover:text-ink-300 shrink-0" />
                   <CatalogThumb kind={preset.preview} className="h-10 w-8" />
@@ -573,7 +695,7 @@ export function ProjectExplorer({
                     type="button"
                     onClick={() => onAddFromCatalog(payload)}
                     title={`Insert ${preset.name} (${wShown}×${hShown}×${dShown} mm)`}
-                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-amber-500/40 bg-amber-500/12 text-amber-800 dark:text-amber-200 transition-colors hover:bg-amber-glow hover:text-slate-950"
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-sky-500/40 bg-sky-500/12 text-sky-800 dark:text-sky-200 transition-colors hover:bg-amber-glow hover:text-white dark:hover:text-slate-950"
                   >
                     <Plus size={13} />
                   </button>
@@ -596,7 +718,7 @@ export function ProjectExplorer({
           onClick={onOpenProjectManager}
           className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-ink-200 transition-colors hover:bg-slate-100 dark:hover:bg-white/[0.05] hover:text-ink-100"
         >
-          <FolderKanban size={14} className="text-amber-700 dark:text-amber-300" />
+          <FolderKanban size={14} className="text-sky-700 dark:text-sky-300" />
           <span>Project, Library & Panels</span>
         </button>
         <button

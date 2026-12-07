@@ -1278,9 +1278,9 @@ const yield0 = () => new Promise<void>((r) => setTimeout(r, 0));
 /* ---- category colors ---- */
 export function partColor(p: Part): string {
   if (p.name.startsWith("Door") || p.name.startsWith("Drawer front") || p.name.startsWith("Kitchen drawer front") || p.name.startsWith("Fixed") || p.name.startsWith("Sliding") || p.name.startsWith("Glass")) return "#7dd3fc";
-  if (p.name.includes("drawer") || p.name.includes("Drawer")) return "#f0abfc";
+  if (p.name.includes("drawer") || p.name.includes("Drawer")) return "#a78bfa";
   if (p.name.startsWith("Back")) return "#94a3b8";
-  if (p.name.toLowerCase().includes("shelf")) return "#6ee7b7";
-  if (p.name.toLowerCase().includes("kick")) return "#fbbf24";
-  return "#f5b33c";
+  if (p.name.toLowerCase().includes("shelf")) return "#2dd4bf";
+  if (p.name.toLowerCase().includes("kick") || p.name.toLowerCase().includes("plinth") || p.name.toLowerCase().includes("filler")) return "#fb923c";
+  return "#38bdf8";
 }

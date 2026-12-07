@@ -78,6 +78,106 @@ function createSyntecAtcProfile(id) {
   };
 }
 
+// src/lib/polyboard.ts
+var DEFAULT_METHOD_ID = "method-standard-flush";
+var NO_FITTING = { type: "none", edgeInsetMm: 37, countRule: "auto" };
+function defaultManufacturingMethods() {
+  return [
+    {
+      id: DEFAULT_METHOD_ID,
+      name: "Standard Flush-Top Overlay",
+      description: "Classic shop standard: sides full height, nail-on/applied back, separate kick box, no fitting bores.",
+      builtin: true,
+      structure: {
+        topPriority: "underpass",
+        bottomPriority: "underpass",
+        backMode: "applied",
+        backGrooveDepthMm: 8,
+        backRearClearanceMm: 12,
+        plinthMode: "separate-box"
+      },
+      edgeRules: "carcassFrontOnly",
+      edgeThicknessMm: 1,
+      fittings: {
+        topSide: { ...NO_FITTING },
+        bottomSide: { ...NO_FITTING },
+        divisionJoin: { ...NO_FITTING },
+        fixedShelfJoin: { ...NO_FITTING },
+        backJoin: { ...NO_FITTING }
+      }
+    },
+    {
+      id: "method-euro-minifix",
+      name: "Euro Cam-Lock (Minifix + Dowel)",
+      description: "Sides overpass top & bottom, 8mm grooved recessed back, \xD815 Minifix cam pockets + \xD88 dowels, levelling legs.",
+      builtin: true,
+      structure: {
+        topPriority: "underpass",
+        bottomPriority: "underpass",
+        backMode: "grooved",
+        backGrooveDepthMm: 8,
+        backRearClearanceMm: 12,
+        plinthMode: "legs"
+      },
+      edgeRules: "visibleSidesAndFront",
+      edgeThicknessMm: 1,
+      fittings: {
+        topSide: { type: "minifix", edgeInsetMm: 37, countRule: "auto" },
+        bottomSide: { type: "minifix", edgeInsetMm: 37, countRule: "auto" },
+        divisionJoin: { type: "dowel", edgeInsetMm: 37, countRule: "2" },
+        fixedShelfJoin: { type: "minifix", edgeInsetMm: 37, countRule: "2" },
+        backJoin: { ...NO_FITTING }
+      }
+    },
+    {
+      id: "method-grooved-kitchen",
+      name: "Heavy Overpass Kitchen",
+      description: "Top & bottom overpass sides for load bearing, grooved 9mm back, Confirmat 7\xD750 joints, 2mm PVC edges.",
+      builtin: true,
+      structure: {
+        topPriority: "overpass",
+        bottomPriority: "overpass",
+        backMode: "grooved",
+        backGrooveDepthMm: 9,
+        backRearClearanceMm: 14,
+        plinthMode: "separate-box"
+      },
+      edgeRules: "allSides",
+      edgeThicknessMm: 2,
+      fittings: {
+        topSide: { type: "confirmat", edgeInsetMm: 37, countRule: "auto" },
+        bottomSide: { type: "confirmat", edgeInsetMm: 37, countRule: "auto" },
+        divisionJoin: { type: "dowel", edgeInsetMm: 37, countRule: "2" },
+        fixedShelfJoin: { type: "cabineo", edgeInsetMm: 37, countRule: "2" },
+        backJoin: { ...NO_FITTING }
+      }
+    },
+    {
+      id: "method-confirmat-nail",
+      name: "Confirmat + Integrated Plinth Sides",
+      description: "Top overpasses sides, applied rear back, notched integrated kick sides, Confirmat screw pilots.",
+      builtin: true,
+      structure: {
+        topPriority: "overpass",
+        bottomPriority: "underpass",
+        backMode: "applied",
+        backGrooveDepthMm: 8,
+        backRearClearanceMm: 10,
+        plinthMode: "integrated-sides"
+      },
+      edgeRules: "carcassFrontOnly",
+      edgeThicknessMm: 0.4,
+      fittings: {
+        topSide: { type: "confirmat", edgeInsetMm: 37, countRule: "auto" },
+        bottomSide: { type: "confirmat", edgeInsetMm: 37, countRule: "auto" },
+        divisionJoin: { type: "confirmat", edgeInsetMm: 37, countRule: "2" },
+        fixedShelfJoin: { type: "dowel", edgeInsetMm: 37, countRule: "2" },
+        backJoin: { ...NO_FITTING }
+      }
+    }
+  ];
+}
+
 // src/lib/defaults.ts
 var uid = () => Math.random().toString(36).slice(2, 10);
 var DEFAULT_PLY_ID = "ply-default";
@@ -177,7 +277,7 @@ var DEFAULT_SETTINGS = {
   colorBack: "#a08a6a",
   colorKick: "#b78a58",
   // matches plywood by default
-  colorEdge: "#f5b33c",
+  colorEdge: "#0284c7",
   opacityPlywood: 1,
   opacityMdf: 1,
   opacityBack: 1,
@@ -242,7 +342,9 @@ var DEFAULT_SETTINGS = {
     showToolEnvelope: true,
     showTabMarkers: true
   },
-  toolpathValidationRecords: []
+  toolpathValidationRecords: [],
+  manufacturingMethods: defaultManufacturingMethods(),
+  activeMethodId: DEFAULT_METHOD_ID
 };
 var DEFAULT_SLIDE_CM = 50;
 var DRAWER_HOLE_PATTERNS = {

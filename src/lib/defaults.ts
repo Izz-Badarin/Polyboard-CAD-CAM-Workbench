@@ -8,6 +8,7 @@ import {
   ATC_TOOL_LIBRARY,
   createSyntecAtcProfile,
 } from "./atcTools";
+import { DEFAULT_METHOD_ID, defaultManufacturingMethods, migrateManufacturingMethods } from "./polyboard";
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -387,6 +388,12 @@ export function migrateSettings(raw: Partial<Settings> | undefined | null): Sett
   base.defaultPlyId = lib.some((m) => m.id === base.defaultPlyId) ? base.defaultPlyId : lib[0].id;
   // BOM waste % — old saves predate the field
   base.bomWastePct = wastePctOf(base);
+  // Polyboard manufacturing methods
+  base.manufacturingMethods = migrateManufacturingMethods(raw?.manufacturingMethods);
+  base.activeMethodId = base.manufacturingMethods.some((m) => m.id === raw?.activeMethodId)
+    ? raw!.activeMethodId
+    : DEFAULT_METHOD_ID;
+  if (!raw?.colorEdge || raw.colorEdge === "#f5b33c") base.colorEdge = "#0284c7";
   return base;
 }
 
@@ -448,7 +455,7 @@ export const DEFAULT_SETTINGS: Settings = {
   colorMdf: "#d8d4ca",
   colorBack: "#a08a6a",
   colorKick: "#b78a58", // matches plywood by default
-  colorEdge: "#f5b33c",
+  colorEdge: "#0284c7",
   opacityPlywood: 1,
   opacityMdf: 1,
   opacityBack: 1,
@@ -516,6 +523,8 @@ export const DEFAULT_SETTINGS: Settings = {
     showTabMarkers: true,
   },
   toolpathValidationRecords: [],
+  manufacturingMethods: defaultManufacturingMethods(),
+  activeMethodId: DEFAULT_METHOD_ID,
 };
 
 /**
@@ -1126,6 +1135,9 @@ const stripIds = (c: Cabinet) => ({
   fullDoor: c.fullDoor ?? null,
   fullDoorHinges: c.fullDoorHinges ?? null,
   slot: c.slot ?? "none",
+  methodId: c.methodId ?? null,
+  structureOverride: c.structureOverride ?? null,
+  panelOverrides: c.panelOverrides ?? null,
   cutouts: (c.cutouts ?? []).map(({ id: _id, ...cutout }) => cutout),
   covers: (c.covers ?? []).map((cv) => ({
     side: cv.side,
@@ -1267,7 +1279,14 @@ export function migrateCabinet(c: Cabinet): Cabinet {
     rows,
     // drop corrupt placements — a NaN layout/plan would poison 3D camera framing
     layout: finiteLayout(c.layout),
-    plan: c.plan && Number.isFinite(c.plan.x) && Number.isFinite(c.plan.z) ? { x: c.plan.x, z: c.plan.z } : null,
+    plan: c.plan && Number.isFinite(c.plan.x) && Number.isFinite(c.plan.z)
+      ? {
+          x: c.plan.x,
+          z: c.plan.z,
+          ...(Number.isFinite(c.plan.rotDeg) ? { rotDeg: c.plan.rotDeg } : {}),
+          ...(typeof c.plan.wallId === "string" && c.plan.wallId ? { wallId: c.plan.wallId } : {}),
+        }
+      : null,
   };
   if (!Number.isFinite(out.slotFromFront)) delete out.slotFromFront;
   if (out.stack) out.stack = out.stack.map((h) => finite(h, 400));

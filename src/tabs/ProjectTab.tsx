@@ -130,6 +130,7 @@ export function ProjectTab({
   const [panelPackOpen, setPanelPackOpen] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [showLibrary, setShowLibrary] = useState(false);
+  const [clearArmed, setClearArmed] = useState(false);
 
   /** add a cabinet — identical configurations just bump the quantity */
   const addCabinet = (cab: Cabinet) => {
@@ -517,7 +518,7 @@ export function ProjectTab({
       <div className="card p-5">
         <div className="flex items-center justify-between flex-wrap gap-3">
           <h2 className="card-h">
-            <Boxes size={17} className="text-amber-400" /> Cabinets
+            <Boxes size={17} className="text-sky-600 dark:text-sky-400" /> Cabinets
             {panels.length > 0 && <Chip tone="cyan" className="ml-2">{panels.length} panel{panels.length > 1 ? "s" : ""}</Chip>}
           </h2>
           <div className="flex gap-2">
@@ -528,9 +529,18 @@ export function ProjectTab({
             }}>
               <ScanSearch size={14} /> Validate
             </Btn>
-            <Btn size="sm" variant="danger" onClick={() => { if (confirm("Remove all cabinets?")) setCabinets(() => []); }} disabled={!cabinets.length}>
-              <Trash2 size={14} /> Clear
+            <Btn
+              size="sm"
+              variant="danger"
+              onClick={() => {
+                if (clearArmed) { setCabinets(() => []); setClearArmed(false); }
+                else setClearArmed(true);
+              }}
+              disabled={!cabinets.length}
+            >
+              <Trash2 size={14} /> {clearArmed ? "Confirm clear" : "Clear"}
             </Btn>
+            {clearArmed && <Btn size="sm" variant="ghost" onClick={() => setClearArmed(false)}>Cancel</Btn>}
           </div>
         </div>
 
@@ -556,8 +566,8 @@ export function ProjectTab({
 
         <div className="flex gap-2.5 mt-4 flex-wrap">
           <Stat label="Lines" value={String(cabinets.length)} />
-          <Stat label="Units" value={String(stats.units)} tone="#6ee7b7" />
-          <Stat label="Parts" value={String(stats.parts)} tone="#f5b33c" />
+          <Stat label="Units" value={String(stats.units)} tone="#2dd4bf" />
+          <Stat label="Parts" value={String(stats.parts)} tone="#0284c7" />
           <Stat label="Sheet area" value={stats.area.toFixed(2)} unit="m²" tone="#38bdf8" />
         </div>
 
@@ -601,7 +611,7 @@ export function ProjectTab({
               <div
                 key={c.id}
                 onDoubleClick={() => onEdit(c.id)}
-                className="group flex items-center gap-3 rounded-xl border border-slate-200 dark:border-white/[0.06] bg-white dark:bg-ink-800/50 px-4 py-3 hover:border-amber-500/50 dark:hover:border-amber-400/40 hover:bg-slate-50 dark:hover:bg-ink-800 transition-all cursor-pointer"
+                className="group flex items-center gap-3 rounded-xl border border-slate-200 dark:border-white/[0.06] bg-white dark:bg-ink-800/50 px-4 py-3 hover:border-sky-500/50 dark:hover:border-sky-400/40 hover:bg-slate-50 dark:hover:bg-ink-800 transition-all cursor-pointer"
               >
                 <input
                   type="checkbox"
@@ -610,13 +620,13 @@ export function ProjectTab({
                   onClick={(e) => e.stopPropagation()}
                   onChange={() => toggleCabinetSelection(c.id)}
                 />
-                <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg font-mono text-sm font-semibold ${errs ? "bg-red-100 dark:bg-red-400/15 text-red-700 dark:text-red-300" : "bg-amber-100 dark:bg-amber-400/10 text-amber-800 dark:text-amber-300"}`}>
+                <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg font-mono text-sm font-semibold ${errs ? "bg-red-100 dark:bg-red-400/15 text-red-700 dark:text-red-300" : "bg-sky-100 dark:bg-sky-400/15 text-sky-800 dark:text-sky-300"}`}>
                   {String(i + 1).padStart(2, "0")}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <input
-                      className="bg-transparent border-0 outline-none font-semibold text-ink-100 focus:text-amber-700 dark:focus:text-amber-200 min-w-0"
+                      className="bg-transparent border-0 outline-none font-semibold text-ink-100 focus:text-sky-700 dark:focus:text-sky-300 min-w-0"
                       value={c.name}
                       onClick={(e) => e.stopPropagation()}
                       onChange={(e) => setCabinets((cs) => cs.map((x) => (x.id === c.id ? { ...x, name: e.target.value } : x)))}
@@ -629,7 +639,7 @@ export function ProjectTab({
                   <div className="mt-1 flex items-center gap-3 text-[12px] text-ink-300 font-mono">
                     <span className="inline-flex items-center gap-1"><Ruler size={12} /> {c.width}×{c.height}×{c.depth}</span>
                     <span>{c.rows.length} sect.</span>
-                    <span className="text-amber-700 dark:text-amber-300/90 font-medium">{pc} parts</span>
+                    <span className="text-sky-700 dark:text-sky-300/90 font-medium">{pc} parts</span>
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>

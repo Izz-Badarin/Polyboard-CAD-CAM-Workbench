@@ -1,11 +1,10 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import type { Cabinet, ColumnSpec, CoverPanel, DoorSpec, PanelItem, PlywoodMaterial, Settings } from "../types";
+import type { Cabinet, ColumnSpec, CoverPanel, DoorSpec, PanelItem, PlywoodMaterial, RoomConfig, Settings } from "../types";
 import {
   backThkOf,
   boxHeight,
-  carcassDepth,
   columnFaceWidth,
   columnLayout,
   columnLayoutIn,
@@ -15,6 +14,8 @@ import {
   drawerBank,
   drawerBoxDims,
   drawerSettingsFor,
+  effectiveCarcassDepth,
+  frontThk,
   hasKick,
   isCorner,
   isNotched,
@@ -24,6 +25,7 @@ import {
   stackOn,
   stackedHeights,
 } from "../lib/model";
+import { computeAutoCountertopRuns, resolveCabinetMethod, solveCarcassJoints } from "../lib/polyboard";
 import { DEFAULT_DRAWER_PROFILE_ID, DEFAULT_MACHINE_PROFILE_ID, DEFAULT_SLIDE_HOLE_PATTERNS, defaultDrawerProfiles, defaultMachineProfiles, plyMaterialById, plyMaterialOf } from "../lib/defaults";
 import { modelBounds } from "./bounds";
 
@@ -85,7 +87,7 @@ const DEFAULT_SETTINGS_FALLBACK: Settings = {
   glassColor: "#bcd8e8", glassOpacity: 0.32, frameColor: "#c9ccd4",
   sheetMargin: 10, partClearance: 4.1, maxSheets: 50, timeBudget: 5, sheetFullThreshold: 0.9,
   grainLock: false, nestFrom: "bottom left", nestDirection: "Y", minOffcut: 300, railShelfMinGap: 250,
-  colorPlywood: "#b78a58", colorMdf: "#d8d4ca", colorBack: "#a08a6a", colorKick: "#b78a58", colorEdge: "#f5b33c",
+  colorPlywood: "#b78a58", colorMdf: "#d8d4ca", colorBack: "#a08a6a", colorKick: "#b78a58", colorEdge: "#0284c7",
   opacityPlywood: 1, opacityMdf: 1, opacityBack: 1, opacityKick: 1,
   hiddenFrontDeduct: 57, hiddenFrontInset: 50, kickInNesting: true, clampHoles: true,
   plyMaterials: [
@@ -238,11 +240,12 @@ function plyBoxMat(ply: PlywoodMaterial): THREE.MeshStandardMaterial {
 
 type Tag = "carcass" | "door" | "drawer" | "shelf" | "back" | "handle" | "kick" | "panel";
 
-function box(w: number, h: number, d: number, mat: THREE.Material, tag: Tag, cast = true): THREE.Mesh {
+function box(w: number, h: number, d: number, mat: THREE.Material, tag: Tag, cast = true, panelKey?: string): THREE.Mesh {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   m.castShadow = cast;
   m.receiveShadow = true;
   m.userData.tag = tag;
+  if (panelKey) m.userData.panelKey = panelKey;
   return m;
 }
 
@@ -250,7 +253,7 @@ function box(w: number, h: number, d: number, mat: THREE.Material, tag: Tag, cas
 
 function textSprite(text: string, color?: string): THREE.Sprite {
   const isLight = activeViewerTheme === "light";
-  const resolvedColor = color ?? (isLight ? "#b45309" : "#f5b33c");
+  const resolvedColor = color ?? (isLight ? "#0369a1" : "#38bdf8");
   const pad = 26;
   const font = "600 58px 'JetBrains Mono', monospace";
   const cv = document.createElement("canvas");
@@ -261,8 +264,8 @@ function textSprite(text: string, color?: string): THREE.Sprite {
   cv.height = 104;
   const ctx = cv.getContext("2d")!;
   ctx.font = font;
-  ctx.fillStyle = isLight ? "rgba(255,255,255,0.94)" : "rgba(7,11,18,0.85)";
-  ctx.strokeStyle = isLight ? "rgba(180,83,9,0.42)" : "rgba(245,179,60,0.45)";
+  ctx.fillStyle = isLight ? "rgba(255,255,255,0.95)" : "rgba(8,13,22,0.88)";
+  ctx.strokeStyle = isLight ? "rgba(2,132,199,0.45)" : "rgba(56,189,248,0.48)";
   ctx.lineWidth = 3;
   ctx.beginPath();
   if (typeof ctx.roundRect === "function") ctx.roundRect(2, 2, cv.width - 4, cv.height - 4, 18);
@@ -284,7 +287,7 @@ function textSprite(text: string, color?: string): THREE.Sprite {
 
 function dimLine(p1: THREE.Vector3, p2: THREE.Vector3, label: string, color?: string): THREE.Group {
   const isLight = activeViewerTheme === "light";
-  const resolvedColor = color ?? (isLight ? "#b45309" : "#f5b33c");
+  const resolvedColor = color ?? (isLight ? "#0369a1" : "#38bdf8");
   const g = new THREE.Group();
   const mat = new THREE.LineBasicMaterial({ color: resolvedColor, transparent: true, opacity: 0.95, depthTest: false });
   const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([p1, p2]), mat);
@@ -349,10 +352,10 @@ export function buildCabinetGroup(cab: Cabinet, S: Settings): BuiltCabinet {
   if (isCorner(cab.type)) buildCorner3D(cab, S, grp, doors, plyMaterialOf(S, cab));
   else if (stackOn(cab)) {
     // stacked boxes — each box is its own mini-carcass (own sides/top/bottom/back)
-    const D = carcassDepth(cab, S);
+    const D = effectiveCarcassDepth(cab, S);
     const heights = stackedHeights(cab);
     const fullH = heights.reduce((a, h) => a + h, 0) - kick;
-    const z0 = -cab.depth + (cab.hasFronts !== false ? S.mdfThk : 0);
+    const z0 = -cab.depth + (cab.hasFronts !== false ? frontThk(cab, S) : 0);
     let yBase = kick;
     heights.forEach((bh, bi) => {
       const bKick = bi === 0 ? kick : 0;
@@ -374,10 +377,10 @@ export function buildCabinetGroup(cab: Cabinet, S: Settings): BuiltCabinet {
     grp.add(wgF);
     buildFullDoors3D(cab, S, cab.width, D, fullH, wgF, doors, T);
   } else {
-    const D = carcassDepth(cab, S);
+    const D = effectiveCarcassDepth(cab, S);
     const wg = new THREE.Group();
-    // overall depth = back panel + carcass + front, so the carcass starts after the back
-    wg.position.set(0, kick, -cab.depth + (cab.hasFronts !== false ? S.mdfThk : 0));
+    // overall depth = back panel + carcass + front, so the carcass starts after the back (or flush rear when grooved)
+    wg.position.set(0, kick, -cab.depth + (cab.hasFronts !== false ? frontThk(cab, S) : 0));
     grp.add(wg);
     buildWing3D(cab, S, cab.width, D, BH, wg, doors, drawers, T, plyMaterialOf(S, cab), { fullH: BH });
   }
@@ -480,28 +483,38 @@ function buildWing3D(
     if (c.door && c.door.full) fullDoorCols.add(ci);
   }));
 
+  const method = resolveCabinetMethod(cab, S);
+  const joint = solveCarcassJoints(cab, S, method, BH, frontThk(cab, S), backThkOf(cab, S));
+  const panelPly = (key: string) => {
+    const ovMat = cab.panelOverrides?.[key]?.matId;
+    return ovMat ? plyMaterialById(S, ovMat) : ply;
+  };
+  const sideYMid = joint.sideYOffset + joint.sideH / 2;
+
   // carcass — side panels (notched polygon for L / C)
-  const mkSide = (xPos: number) => {
+  const mkSide = (xPos: number, key: "side-L" | "side-R") => {
+    const pMat = panelPly(key);
     if (isNotched(cab.type)) {
-      const pts = sidePanelOutline(cab, BH);
+      const pts = sidePanelOutline(cab, joint.sideH, d);
       const shape = new THREE.Shape(pts.map(([px, py]) => new THREE.Vector2(px, py)));
       const geo = new THREE.ExtrudeGeometry(shape, { depth: T, bevelEnabled: false });
-      const m = new THREE.Mesh(geo, woodMat(d, BH, ply));
+      const m = new THREE.Mesh(geo, woodMat(d, joint.sideH, pMat));
       m.rotation.y = -Math.PI / 2; // shape-x → +z (depth), extrusion → −x
-      m.position.set(xPos + T, 0, 0);
+      m.position.set(xPos + T, joint.sideYOffset, 0);
       m.castShadow = true;
       m.receiveShadow = true;
       m.userData.tag = "carcass";
+      m.userData.panelKey = key;
       wg.add(m);
       return m;
     }
-    const s = box(T, BH, d, woodMat(BH, d, ply, true), "carcass");
-    s.position.set(xPos + T / 2, BH / 2, d / 2);
+    const s = box(T, joint.sideH, d, woodMat(joint.sideH, d, pMat, true), "carcass", true, key);
+    s.position.set(xPos + T / 2, sideYMid, d / 2);
     wg.add(s);
     return s;
   };
-  mkSide(0);
-  mkSide(w - T);
+  mkSide(0, "side-L");
+  mkSide(w - T, "side-R");
 
   // linear slot — dark groove strip on the inner face of the chosen side panel(s)
   const slotV = cab.slot ?? "none";
@@ -510,49 +523,68 @@ function buildWing3D(
     const slotFromFront = cab.slotFromFront != null && cab.slotFromFront > 0 ? cab.slotFromFront : S.slotFromFront;
     const zc = d - Math.max(sw, slotFromFront);
     if (slotV === "left" || slotV === "both") {
-      const st = box(3, BH, sw, mats.slot, "carcass");
-      st.position.set(T + 1.5, BH / 2, zc);
+      const st = box(3, joint.sideH, sw, mats.slot, "carcass");
+      st.position.set(T + 1.5, sideYMid, zc);
       wg.add(st);
     }
     if (slotV === "right" || slotV === "both") {
-      const st = box(3, BH, sw, mats.slot, "carcass");
-      st.position.set(w - T - 1.5, BH / 2, zc);
+      const st = box(3, joint.sideH, sw, mats.slot, "carcass");
+      st.position.set(w - T - 1.5, sideYMid, zc);
       wg.add(st);
     }
   }
 
-  const bottom = box(w - 2 * T, T, d, woodMat(w, d, ply, false, true), "carcass");
+  // bottom & top panels honoring Overpass / Underpass joint priority
+  const bottom = box(joint.bottomW, T, d, woodMat(joint.bottomW, d, panelPly("bottom"), false, true), "carcass", true, "bottom");
   bottom.position.set(w / 2, T / 2, d / 2);
   wg.add(bottom);
-  const top = bottom.clone();
-  top.position.y = BH - T / 2;
+  const top = box(joint.topW, T, d, woodMat(joint.topW, d, panelPly("top"), false, true), "carcass", true, "top");
+  top.position.set(w / 2, BH - T / 2, d / 2);
   wg.add(top);
+
   if (cab.hasBack !== false) {
-    // the back follows the cabinet's plywood material (colour + opacity + grain
-    // along its LONG SIDE) — same pipeline as the carcass, matching the cut-list
-    // part (Back · matId = cabinet plywood, grain locked, long side along the
-    // sheet length). tall backs run the grain vertically, wide backs keep it
-    // along the span. When the user switches this cabinet's back to plywood the
-    // back is drawn at the FULL carcass thickness (backThkOf) to match the part.
     const backT = backThkOf(cab, S);
-    const back = box(w - 2, BH - 2, backT, woodMat(w, BH, ply, BH > w, BH <= w), "back", false);
-    back.position.set(w / 2, BH / 2, -backT / 2);
-    wg.add(back);
+    const bMat = panelPly("back");
+    if (joint.backMode === "applied") {
+      const back = box(w - 2, BH - 2, backT, woodMat(w, BH, bMat, BH > w, BH <= w), "back", false, "back");
+      back.position.set(w / 2, BH / 2, -backT / 2);
+      wg.add(back);
+    } else {
+      const backSpanW = Math.max(20, joint.insideW + (joint.backMode === "inset" ? -1 : joint.grooveDepthMm * 2 - 1));
+      const backSpanH = Math.max(20, BH - 2 * T + (joint.backMode === "inset" ? -1 : joint.grooveDepthMm * 2 - 1));
+      const back = box(backSpanW, backSpanH, backT, woodMat(backSpanW, backSpanH, bMat, backSpanH > backSpanW, backSpanH <= backSpanW), "back", false, "back");
+      back.position.set(w / 2, BH / 2, joint.backInsetFromRear + backT / 2);
+      wg.add(back);
+    }
   }
 
-  // toe kick box — front board recessed by kickDepth; the 2 side boards run the
-  // FULL carcass depth (back → recess line) to match the cut-list parts exactly.
+  // toe kick box or adjustable levelling legs
   const kick = kickH(cab, S);
   if (kick > 0 && !o?.skipKick) {
-    const front = box(w - 2 * T, kick - 4, T, mats.kick, "kick", false);
-    front.position.set(w / 2, -kick / 2 - 1, d - S.kickDepth - T / 2);
-    wg.add(front);
-    const sideDepth = Math.max(20, d - S.kickDepth);
-    [-1, 1].forEach((s) => {
-      const side = box(T, kick - 4, sideDepth, mats.kick, "kick", false);
-      side.position.set(w / 2 + s * (w / 2 - T * 1.5), -kick / 2 - 1, sideDepth / 2);
-      wg.add(side);
-    });
+    if (joint.plinthMode === "legs") {
+      const legMat = new THREE.MeshStandardMaterial({ color: "#1e293b", roughness: 0.5, metalness: 0.4 });
+      const legPositions = w >= 850 ? [45, w / 2, w - 45] : [45, w - 45];
+      const legZs = [45, Math.max(60, d - S.kickDepth - 25)];
+      for (const lx of legPositions) {
+        for (const lz of legZs) {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(16, 18, kick, 12), legMat);
+          leg.position.set(lx, -kick / 2, lz);
+          leg.castShadow = true;
+          leg.userData.tag = "kick";
+          wg.add(leg);
+        }
+      }
+    } else {
+      const front = box(w - 2 * T, kick - 4, T, mats.kick, "kick", false, "kick-front");
+      front.position.set(w / 2, -kick / 2 - 1, d - S.kickDepth - T / 2);
+      wg.add(front);
+      const sideDepth = Math.max(20, d - S.kickDepth);
+      [-1, 1].forEach((s) => {
+        const side = box(T, kick - 4, sideDepth, mats.kick, "kick", false, "kick-side");
+        side.position.set(w / 2 + s * (w / 2 - T * 1.5), -kick / 2 - 1, sideDepth / 2);
+        wg.add(side);
+      });
+    }
   }
 
   // rows & columns
@@ -562,14 +594,13 @@ function buildWing3D(
     if (o?.boxIndex !== undefined && (r.box ?? 0) !== o.boxIndex) return;
     const rowTop = y0 + r.h;
     const lays = columnLayout(cab, r, S);
-    // row section (horizontal divider) — same size as top/bottom, always present
     if (rowIdx++ > 0) {
-      const sec = box(w - 2 * T, T, d, woodMat(w, d, ply, false, true), "carcass");
+      const sec = box(w - 2 * T, T, d, woodMat(w, d, panelPly(`row:${r.id}`), false, true), "carcass", true, `row:${r.id}`);
       sec.position.set(w / 2, y0 - T / 2, d / 2);
       wg.add(sec);
     }
     lays.forEach((lay, ci) => {
-      const colX = T + lay.x; // left edge of the clear opening
+      const colX = T + lay.x;
       const cw = lay.w;
       const faceW = lays.length === 1 ? w : columnFaceWidth(cab, lay, S);
       const faceCx = lays.length === 1 ? w / 2 : colX + cw / 2;
@@ -585,15 +616,14 @@ function buildWing3D(
       };
       wg.add(colGroup);
 
-      // vertical divider on the right of this column (height − deduction)
       if (!lay.last) {
         const dh = Math.max(20, r.h - S.dividerDeduct);
-        const dv = box(T, dh, d, woodMat(T, dh, ply), "carcass");
+        const upKey = `upright:${r.id}:${col.id}`;
+        const dv = box(T, dh, d, woodMat(T, dh, panelPly(upKey)), "carcass", true, upKey);
         dv.position.set(colX + cw + T / 2, y0 + dh / 2, d / 2);
         wg.add(dv);
       }
 
-      // shelves / splitters are handled inside buildColumn3D (it also recurses for nested rows)
       buildColumn3D(cab, S, col, faceW, faceCx, cw, d, y0, r.h, colGroup, doors, drawersAcc, T, gap, ply, o?.fullH, o?.skipFullDoors, fullDoorCols.has(ci));
     });
     y0 = rowTop;
@@ -665,10 +695,13 @@ function buildColumn3D(
       const positions: number[] = manual
         ? (col.shelfPositions ?? []).slice(0, shelvesAbove).map((y) => Math.min(Math.max(y, 4), shH - 4))
         : Array.from({ length: shelvesAbove }, (_, k) => shH * (k + 1) / (shelvesAbove + 1));
+      const shKey = `shelf:${col.id}`;
+      const shOvMat = cab.panelOverrides?.[shKey]?.matId;
+      const shPly = shOvMat ? plyMaterialById(S, shOvMat) : ply;
       for (let k = 0; k < shelvesAbove; k++) {
         const sy2 = shY + positions[k];
         const sd = d - S.shelfFrontSetback - 6;
-        const sh = box(clearW - 6, T, sd, woodMat(clearW, d, ply, false, true), "shelf");
+        const sh = box(clearW - 6, T, sd, woodMat(clearW, d, shPly, false, true), "shelf", true, shKey);
         sh.position.set(faceCx, sy2, sd / 2 + 2);
         wg.add(sh);
       }
@@ -844,8 +877,8 @@ function buildColumn3D(
     const suppressed3D = !!suppressDoor && col.door && !col.door.full;
     const drawDoor = cab.hasFronts !== false && col.door && !col.fixed && (col.drawers.length === 0 || allHidden3D) && !(skipFullDoors && col.door?.full) && !suppressed3D;
     if (drawDoor && col.door) {
-      if (col.door.full && fullH) buildDoor3D(S, faceW, faceCx, d, 0, fullH, col.door, wg, doors, T, gap, ply);
-      else buildDoor3D(S, faceW, faceCx, d, y0, rowH, col.door, wg, doors, T, gap, ply);
+      if (col.door.full && fullH) buildDoor3D(S, faceW, faceCx, d, 0, fullH, col.door, wg, doors, T, gap, ply, col.id);
+      else buildDoor3D(S, faceW, faceCx, d, y0, rowH, col.door, wg, doors, T, gap, ply, col.id);
     }
 
     // fixed panel
@@ -872,6 +905,7 @@ function buildDoor3D(
   T: number,
   gap: number,
   ply: PlywoodMaterial,
+  colId = "cab",
 ) {
   const baseX = faceCx - w / 2;
   const { w: dw, h: dh, count } = doorDims(w, rowH, door, S);
@@ -913,6 +947,7 @@ function buildDoor3D(
       panel.position.set(cx, y0 + gap, d + thk / 2 + gap + (j === 1 ? thk + 5 : 0));
       const p = box(dw, dh, thk, doorMat, "door");
       p.position.set(0, dh / 2, 0);
+      p.userData.panelKey = `door:${colId}:${j}`;
       if (door.material === "glass") addGlassFrame(p);
       panel.add(p);
       const hb = handle(26, "v");
@@ -934,6 +969,7 @@ function buildDoor3D(
     pivot.position.set(baseX + (hingeLeft ? x1 : x1 + dw), y0 + (door.style === "inset" ? S.bodyThk + gap : gap), zFront);
     const dp = box(dw, dh, thk, doorMat, "door");
     dp.position.set(hingeLeft ? dw / 2 : -dw / 2, dh / 2, 0);
+    dp.userData.panelKey = `door:${colId}:${j}`;
     if (door.material === "glass") addGlassFrame(dp);
     pivot.add(dp);
     if (door.hasHandle) {
@@ -998,7 +1034,7 @@ function buildFullDoors3D(
       if (!(col.drawers.length === 0 || allHidden3D)) return;
       const faceW = lays.length === 1 ? w : columnFaceWidth(cab, lay, S);
       const faceCx = lays.length === 1 ? w / 2 : T + lay.x + lay.w / 2;
-      buildDoor3D(S, faceW, faceCx, d, 0, fullH, col.door, wg, doors, T, gap, ply);
+      buildDoor3D(S, faceW, faceCx, d, 0, fullH, col.door, wg, doors, T, gap, ply, col.id);
     });
   });
 }
@@ -1233,6 +1269,8 @@ export interface ViewerOptions {
   followLayout?: boolean;
   /** raw project panels — standing boxes on the floor (auto-flow after the row) */
   panels?: PanelItem[];
+  /** Multi-wall Room Mode architectural walls, countertops & fillers */
+  room?: RoomConfig | null;
   onContextLost?: (lost: boolean) => void;
 }
 
@@ -1251,8 +1289,10 @@ export class CabinetViewer {
   private container: HTMLElement;
   private built: BuiltCabinet[] = [];
   private builtWrap = new THREE.Group();
+  private roomGroup = new THREE.Group();
   private selectionGroup = new THREE.Group();
   private selectedCabId: string | null = null;
+  private selectedPanelKey: string | null = null;
   private contactShadow: THREE.Mesh;
   private envTex: THREE.Texture | null = null;
   private camTransition: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
@@ -1421,6 +1461,7 @@ export class CabinetViewer {
     this.scene.add(this.gridDark);
 
     this.scene.add(this.builtWrap);
+    this.scene.add(this.roomGroup);
     this.scene.add(this.selectionGroup);
 
     this.ro = new ResizeObserver(() => this.resize());
@@ -1620,6 +1661,9 @@ export class CabinetViewer {
           x += cab.width + spacing;
         }
         bc.group.position.z = (Number.isFinite(cab.plan?.z) ? cab.plan!.z : 0) / 1000;
+        if (cab.plan?.rotDeg && Number.isFinite(cab.plan.rotDeg)) {
+          bc.group.rotation.y = -THREE.MathUtils.degToRad(cab.plan.rotDeg);
+        }
         bc.dims.visible = opts.showDims;
         this.builtWrap.add(bc.group);
         this.built.push(bc);
@@ -1647,6 +1691,13 @@ export class CabinetViewer {
         this.panelGroups.push(grp);
         this.applyVis(grp);
       });
+    }
+
+    // Room Mode architectural walls, continuous countertops, cutouts & fillers (non-modelBounds helper group)
+    this.roomGroup.children.forEach((c) => disposeObject(c));
+    this.roomGroup.clear();
+    if (opts.room) {
+      buildRoom3D(opts.room, cabs, S, this.roomGroup, this.theme);
     }
 
     const bbox = _tmpBox.setFromObject(this.builtWrap);
@@ -1684,19 +1735,46 @@ export class CabinetViewer {
     this.requestRender();
   }
 
+  setSelectedPanel(cabId: string | null, panelKey: string | null) {
+    if (this.selectedCabId === cabId && this.selectedPanelKey === panelKey) return;
+    this.selectedCabId = cabId;
+    this.selectedPanelKey = panelKey;
+    this.refreshSelectionHighlight();
+    this.requestRender();
+  }
+
   private refreshSelectionHighlight() {
     this.selectionGroup.children.forEach((child) => disposeObject(child));
     this.selectionGroup.clear();
-    if (!this.selectedCabId || this.built.length <= 1) return;
-    const selColor = this.theme === "light" ? "#d97706" : "#f5b33c";
+    if (!this.selectedCabId) return;
+    const isLight = this.theme === "light";
+    const selColor = isLight ? "#0284c7" : "#38bdf8";
+    const panelColor = isLight ? "#c2590b" : "#fb923c";
+
     this.built.forEach((b) => {
       if (b.group.userData?.cabId !== this.selectedCabId) return;
-      const box3 = new THREE.Box3().setFromObject(b.group);
-      if (box3.isEmpty()) return;
-      const helper = new THREE.Box3Helper(box3, new THREE.Color(selColor));
-      (helper.material as THREE.LineBasicMaterial).transparent = true;
-      (helper.material as THREE.LineBasicMaterial).opacity = 0.85;
-      this.selectionGroup.add(helper);
+      if (this.built.length > 1) {
+        const box3 = new THREE.Box3().setFromObject(b.group);
+        if (!box3.isEmpty()) {
+          const helper = new THREE.Box3Helper(box3, new THREE.Color(selColor));
+          (helper.material as THREE.LineBasicMaterial).transparent = true;
+          (helper.material as THREE.LineBasicMaterial).opacity = 0.85;
+          this.selectionGroup.add(helper);
+        }
+      }
+      if (this.selectedPanelKey) {
+        b.group.updateWorldMatrix(true, true);
+        b.group.traverse((obj) => {
+          if (obj.userData?.panelKey !== this.selectedPanelKey) return;
+          const pBox = new THREE.Box3().setFromObject(obj);
+          if (pBox.isEmpty()) return;
+          pBox.expandByScalar(0.004);
+          const pHelp = new THREE.Box3Helper(pBox, new THREE.Color(panelColor));
+          (pHelp.material as THREE.LineBasicMaterial).transparent = true;
+          (pHelp.material as THREE.LineBasicMaterial).opacity = 0.98;
+          this.selectionGroup.add(pHelp);
+        });
+      }
     });
   }
 
@@ -1867,6 +1945,8 @@ export class CabinetViewer {
     this.built.forEach((b) => disposeObject(b.group));
     this.panelGroups.forEach((g) => disposeObject(g));
     this.panelGroups = [];
+    this.roomGroup.children.forEach((c) => disposeObject(c));
+    this.roomGroup.clear();
     this.selectionGroup.children.forEach((c) => disposeObject(c));
     this.selectionGroup.clear();
     disposeObject(this.contactShadow);
@@ -1875,6 +1955,74 @@ export class CabinetViewer {
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
+}
+
+function buildRoom3D(room: RoomConfig, cabs: Cabinet[], S: Settings, root: THREE.Group, theme: "light" | "dark") {
+  const grp = new THREE.Group();
+  grp.scale.setScalar(0.001);
+
+  if (room.showWallsIn3D) {
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: theme === "light" ? "#e2e8f0" : "#1e293b",
+      roughness: 0.9,
+      metalness: 0.02,
+      transparent: true,
+      opacity: 0.65,
+    });
+    for (const w of room.walls ?? []) {
+      const dx = w.x2 - w.x1;
+      const dy = w.y2 - w.y1;
+      const len = Math.hypot(dx, dy);
+      if (len < 20) continue;
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(len, w.height, w.thickness), wallMat);
+      wall.position.set((w.x1 + w.x2) / 2, w.height / 2, (w.y1 + w.y2) / 2 - w.thickness / 2 - 4);
+      wall.rotation.y = -Math.atan2(dy, dx);
+      wall.receiveShadow = true;
+      grp.add(wall);
+    }
+  }
+
+  for (const f of room.fillers ?? []) {
+    const mat = f.mat === "mdf"
+      ? new THREE.MeshStandardMaterial({ color: S.colorMdf, roughness: 0.6 })
+      : new THREE.MeshStandardMaterial({ color: plyMaterialById(S, f.matId ?? null).color, roughness: 0.72 });
+    const fm = new THREE.Mesh(new THREE.BoxGeometry(f.width, f.height, f.depth), mat);
+    fm.position.set(f.x + f.width / 2, f.y + f.height / 2, f.z + f.depth / 2);
+    fm.castShadow = true;
+    fm.receiveShadow = true;
+    grp.add(fm);
+  }
+
+  if (room.showCountertopIn3D && room.countertop.enabled) {
+    const slabs = computeAutoCountertopRuns(cabs, room);
+    const ctMat = new THREE.MeshStandardMaterial({
+      color: room.countertop.color || "#cbd5e1",
+      roughness: 0.38,
+      metalness: 0.08,
+    });
+    const cutMat = new THREE.MeshBasicMaterial({ color: "#0284c7", transparent: true, opacity: 0.55 });
+    for (const slab of slabs) {
+      const top = new THREE.Mesh(new THREE.BoxGeometry(slab.width, slab.thickness, slab.depth), ctMat);
+      top.position.set(slab.x + slab.width / 2, slab.y + slab.thickness / 2, slab.z + slab.depth / 2);
+      top.castShadow = true;
+      top.receiveShadow = true;
+      grp.add(top);
+
+      if (slab.backsplashH > 0) {
+        const bs = new THREE.Mesh(new THREE.BoxGeometry(slab.width, slab.backsplashH, 18), ctMat);
+        bs.position.set(slab.x + slab.width / 2, slab.y + slab.thickness + slab.backsplashH / 2, slab.z + 9);
+        grp.add(bs);
+      }
+
+      for (const co of slab.cutouts) {
+        const cm = new THREE.Mesh(new THREE.BoxGeometry(co.width, 4, co.depth), cutMat);
+        cm.position.set(slab.x + co.x + co.width / 2, slab.y + slab.thickness + 2, slab.z + co.z + co.depth / 2);
+        grp.add(cm);
+      }
+    }
+  }
+
+  root.add(grp);
 }
 
 function disposeObject(root: THREE.Object3D) {

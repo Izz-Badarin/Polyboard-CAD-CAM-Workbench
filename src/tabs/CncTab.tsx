@@ -1330,10 +1330,10 @@ function SheetCncSimulation({
         <span><i className="mr-1 inline-block w-3 border-t-2 border-orange-400" />Orange profile cut</span>
         <span><i className="mr-1 inline-block w-3 border-t-2 border-red-500" />Red holes / slots{ screwHolesEnabled ? " / clamp holes" : ""}</span>
         <span><i className="mr-1 inline-block w-3 border-t-2 border-dashed border-green-500" />Green dashed air move</span>
-        <span><i className="mr-1 inline-block h-3 w-4 rounded border border-amber-500 dark:border-amber-400 text-center align-middle font-mono leading-[10px] text-amber-700 dark:text-amber-300">01</i>Profile cut order</span>
+        <span><i className="mr-1 inline-block h-3 w-4 rounded border border-sky-500 dark:border-sky-400 text-center align-middle font-mono leading-[10px] text-sky-700 dark:text-sky-300">01</i>Profile cut order</span>
       </div>
       {fullSheetOpen && createPortal(
-        <div className="fixed inset-0 z-[120] flex flex-col bg-slate-900/50 dark:bg-[#070b12]/95 p-3 backdrop-blur-sm sm:p-5"
+        <div className="fixed inset-0 z-[120] flex flex-col bg-slate-900/75 dark:bg-[#070b12]/95 p-3 sm:p-5"
           role="dialog" aria-modal="true" aria-label={`Magnified CNC sheet ${sheet.index + 1}`}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0a0f18] p-2.5">
             <div className="text-sm font-semibold text-ink-100">

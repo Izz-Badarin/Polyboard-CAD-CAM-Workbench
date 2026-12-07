@@ -78,6 +78,342 @@ function createSyntecAtcProfile(id) {
   };
 }
 
+// src/lib/polyboard.ts
+var DEFAULT_METHOD_ID = "method-standard-flush";
+var NO_FITTING = { type: "none", edgeInsetMm: 37, countRule: "auto" };
+function defaultManufacturingMethods() {
+  return [
+    {
+      id: DEFAULT_METHOD_ID,
+      name: "Standard Flush-Top Overlay",
+      description: "Classic shop standard: sides full height, nail-on/applied back, separate kick box, no fitting bores.",
+      builtin: true,
+      structure: {
+        topPriority: "underpass",
+        bottomPriority: "underpass",
+        backMode: "applied",
+        backGrooveDepthMm: 8,
+        backRearClearanceMm: 12,
+        plinthMode: "separate-box"
+      },
+      edgeRules: "carcassFrontOnly",
+      edgeThicknessMm: 1,
+      fittings: {
+        topSide: { ...NO_FITTING },
+        bottomSide: { ...NO_FITTING },
+        divisionJoin: { ...NO_FITTING },
+        fixedShelfJoin: { ...NO_FITTING },
+        backJoin: { ...NO_FITTING }
+      }
+    },
+    {
+      id: "method-euro-minifix",
+      name: "Euro Cam-Lock (Minifix + Dowel)",
+      description: "Sides overpass top & bottom, 8mm grooved recessed back, \xD815 Minifix cam pockets + \xD88 dowels, levelling legs.",
+      builtin: true,
+      structure: {
+        topPriority: "underpass",
+        bottomPriority: "underpass",
+        backMode: "grooved",
+        backGrooveDepthMm: 8,
+        backRearClearanceMm: 12,
+        plinthMode: "legs"
+      },
+      edgeRules: "visibleSidesAndFront",
+      edgeThicknessMm: 1,
+      fittings: {
+        topSide: { type: "minifix", edgeInsetMm: 37, countRule: "auto" },
+        bottomSide: { type: "minifix", edgeInsetMm: 37, countRule: "auto" },
+        divisionJoin: { type: "dowel", edgeInsetMm: 37, countRule: "2" },
+        fixedShelfJoin: { type: "minifix", edgeInsetMm: 37, countRule: "2" },
+        backJoin: { ...NO_FITTING }
+      }
+    },
+    {
+      id: "method-grooved-kitchen",
+      name: "Heavy Overpass Kitchen",
+      description: "Top & bottom overpass sides for load bearing, grooved 9mm back, Confirmat 7\xD750 joints, 2mm PVC edges.",
+      builtin: true,
+      structure: {
+        topPriority: "overpass",
+        bottomPriority: "overpass",
+        backMode: "grooved",
+        backGrooveDepthMm: 9,
+        backRearClearanceMm: 14,
+        plinthMode: "separate-box"
+      },
+      edgeRules: "allSides",
+      edgeThicknessMm: 2,
+      fittings: {
+        topSide: { type: "confirmat", edgeInsetMm: 37, countRule: "auto" },
+        bottomSide: { type: "confirmat", edgeInsetMm: 37, countRule: "auto" },
+        divisionJoin: { type: "dowel", edgeInsetMm: 37, countRule: "2" },
+        fixedShelfJoin: { type: "cabineo", edgeInsetMm: 37, countRule: "2" },
+        backJoin: { ...NO_FITTING }
+      }
+    },
+    {
+      id: "method-confirmat-nail",
+      name: "Confirmat + Integrated Plinth Sides",
+      description: "Top overpasses sides, applied rear back, notched integrated kick sides, Confirmat screw pilots.",
+      builtin: true,
+      structure: {
+        topPriority: "overpass",
+        bottomPriority: "underpass",
+        backMode: "applied",
+        backGrooveDepthMm: 8,
+        backRearClearanceMm: 10,
+        plinthMode: "integrated-sides"
+      },
+      edgeRules: "carcassFrontOnly",
+      edgeThicknessMm: 0.4,
+      fittings: {
+        topSide: { type: "confirmat", edgeInsetMm: 37, countRule: "auto" },
+        bottomSide: { type: "confirmat", edgeInsetMm: 37, countRule: "auto" },
+        divisionJoin: { type: "confirmat", edgeInsetMm: 37, countRule: "2" },
+        fixedShelfJoin: { type: "dowel", edgeInsetMm: 37, countRule: "2" },
+        backJoin: { ...NO_FITTING }
+      }
+    }
+  ];
+}
+function cleanRule(raw, fb = NO_FITTING) {
+  const validTypes = ["none", "minifix", "dowel", "confirmat", "cabineo"];
+  const validRules = ["auto", "2", "3", "pitch32"];
+  return {
+    type: validTypes.includes(raw?.type) ? raw.type : fb.type,
+    edgeInsetMm: Number.isFinite(raw?.edgeInsetMm) && (raw.edgeInsetMm ?? 0) >= 12 ? Math.min(120, raw.edgeInsetMm) : fb.edgeInsetMm,
+    countRule: validRules.includes(raw?.countRule) ? raw.countRule : fb.countRule,
+    ...Number.isFinite(raw?.pitchMm) && (raw.pitchMm ?? 0) >= 32 ? { pitchMm: Math.round(raw.pitchMm) } : {}
+  };
+}
+function migrateManufacturingMethods(raw) {
+  const builtins = defaultManufacturingMethods();
+  const list = Array.isArray(raw) && raw.length ? raw : builtins;
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  const std = builtins[0];
+  for (const item of list) {
+    if (!item || typeof item !== "object" || typeof item.id !== "string" || !item.id.trim() || seen.has(item.id)) continue;
+    seen.add(item.id);
+    const matchingBuiltin = builtins.find((b) => b.id === item.id) ?? std;
+    const thk = item.edgeThicknessMm === 0.4 || item.edgeThicknessMm === 1 || item.edgeThicknessMm === 2 ? item.edgeThicknessMm : matchingBuiltin.edgeThicknessMm;
+    out.push({
+      id: item.id,
+      name: String(item.name ?? matchingBuiltin.name).trim() || matchingBuiltin.name,
+      description: item.description ? String(item.description) : matchingBuiltin.description,
+      builtin: item.builtin ?? matchingBuiltin.builtin,
+      structure: {
+        topPriority: item.structure?.topPriority === "overpass" ? "overpass" : "underpass",
+        bottomPriority: item.structure?.bottomPriority === "overpass" ? "overpass" : "underpass",
+        backMode: item.structure?.backMode === "grooved" || item.structure?.backMode === "rabbeted" || item.structure?.backMode === "inset" ? item.structure.backMode : "applied",
+        backGrooveDepthMm: Number.isFinite(item.structure?.backGrooveDepthMm) ? Math.max(4, Math.min(14, Number(item.structure.backGrooveDepthMm))) : matchingBuiltin.structure.backGrooveDepthMm,
+        backRearClearanceMm: Number.isFinite(item.structure?.backRearClearanceMm) ? Math.max(0, Math.min(40, Number(item.structure.backRearClearanceMm))) : matchingBuiltin.structure.backRearClearanceMm,
+        plinthMode: item.structure?.plinthMode === "integrated-sides" || item.structure?.plinthMode === "legs" ? item.structure.plinthMode : "separate-box"
+      },
+      edgeRules: item.edgeRules === "visibleSidesAndFront" || item.edgeRules === "allSides" ? item.edgeRules : "carcassFrontOnly",
+      edgeThicknessMm: thk,
+      fittings: {
+        topSide: cleanRule(item.fittings?.topSide, matchingBuiltin.fittings.topSide),
+        bottomSide: cleanRule(item.fittings?.bottomSide, matchingBuiltin.fittings.bottomSide),
+        divisionJoin: cleanRule(item.fittings?.divisionJoin, matchingBuiltin.fittings.divisionJoin),
+        fixedShelfJoin: cleanRule(item.fittings?.fixedShelfJoin, matchingBuiltin.fittings.fixedShelfJoin),
+        backJoin: cleanRule(item.fittings?.backJoin, matchingBuiltin.fittings.backJoin)
+      }
+    });
+  }
+  if (!out.some((m) => m.id === DEFAULT_METHOD_ID)) out.unshift(std);
+  return out;
+}
+function resolveCabinetMethod(cab2, S) {
+  const list = S.manufacturingMethods?.length ? S.manufacturingMethods : defaultManufacturingMethods();
+  const base = list.find((m) => m.id === cab2.methodId) ?? list.find((m) => m.id === S.activeMethodId) ?? list[0];
+  const ov = cab2.panelOverrides;
+  const topPriority = ov?.["top"]?.priority ?? cab2.structureOverride?.topPriority ?? base.structure.topPriority;
+  const bottomPriority = ov?.["bottom"]?.priority ?? cab2.structureOverride?.bottomPriority ?? base.structure.bottomPriority;
+  return {
+    ...base,
+    structure: {
+      ...base.structure,
+      ...cab2.structureOverride ?? {},
+      topPriority,
+      bottomPriority
+    }
+  };
+}
+function methodUsesCustomGeometry(method) {
+  const s = method.structure;
+  return s.topPriority !== "underpass" || s.bottomPriority !== "underpass" || s.backMode !== "applied" || s.plinthMode !== "separate-box";
+}
+function solveCarcassJoints(cab2, S, method, boxH, frontThkVal, backThkVal) {
+  const T = S.bodyThk;
+  const W = cab2.width;
+  const insideW = Math.max(40, W - 2 * T);
+  const topOver = method.structure.topPriority === "overpass";
+  const bottomOver = method.structure.bottomPriority === "overpass";
+  const backMode = method.structure.backMode;
+  const plinthMode = method.structure.plinthMode;
+  const frontDeduction = cab2.hasFronts !== false ? frontThkVal : 0;
+  const appliedBackDeduction = backMode === "applied" && cab2.hasBack !== false ? backThkVal : 0;
+  const depthMm = Math.max(40, cab2.depth - frontDeduction - appliedBackDeduction);
+  const sideH = Math.max(40, boxH - (topOver ? T : 0) - (bottomOver ? T : 0));
+  const sideYOffset = bottomOver ? T : 0;
+  const topW = topOver ? W : insideW;
+  const bottomW = bottomOver ? W : insideW;
+  const grooveDepthMm = Math.max(4, Math.min(T - 4, method.structure.backGrooveDepthMm));
+  const grooveWidthMm = Math.max(4, backThkVal + 0.5);
+  const innerClearH = Math.max(40, boxH - 2 * T);
+  let backW = Math.max(W - 2, boxH - 2);
+  let backH = Math.min(W - 2, boxH - 2);
+  let backInsetFromRear = 0;
+  if (backMode === "grooved") {
+    const rawW = insideW + 2 * grooveDepthMm - 1;
+    const rawH = innerClearH + 2 * grooveDepthMm - 1;
+    backW = Math.max(rawW, rawH);
+    backH = Math.min(rawW, rawH);
+    backInsetFromRear = Math.min(method.structure.backRearClearanceMm, Math.max(0, depthMm - grooveWidthMm - 8));
+  } else if (backMode === "rabbeted") {
+    const rawW = insideW + 2 * grooveDepthMm - 1;
+    const rawH = innerClearH + 2 * grooveDepthMm - 1;
+    backW = Math.max(rawW, rawH);
+    backH = Math.min(rawW, rawH);
+    backInsetFromRear = 0;
+  } else if (backMode === "inset") {
+    const rawW = Math.max(20, insideW - 1);
+    const rawH = Math.max(20, innerClearH - 1);
+    backW = Math.max(rawW, rawH);
+    backH = Math.min(rawW, rawH);
+    backInsetFromRear = Math.min(method.structure.backRearClearanceMm, Math.max(0, depthMm - backThkVal - 8));
+  }
+  return {
+    topOver,
+    bottomOver,
+    sideH,
+    sideYOffset,
+    topW,
+    bottomW,
+    insideW,
+    depthMm,
+    backMode,
+    plinthMode,
+    backW,
+    backH,
+    backInsetFromRear,
+    grooveDepthMm,
+    grooveWidthMm
+  };
+}
+function methodDefaultBand(role, method, legacyBand) {
+  if (method.edgeRules === "allSides") {
+    return { top: true, bottom: true, left: true, right: true };
+  }
+  if (method.edgeRules === "visibleSidesAndFront") {
+    if (role === "side-L" || role === "side-R") return { top: true, bottom: true, left: true, right: true };
+    if (role === "top" || role === "bottom") return { top: true, bottom: false, left: true, right: true };
+  }
+  return { ...legacyBand };
+}
+function applyPanelOverrideToPart(part, cab2, method, axis = "none") {
+  const key = part.panelKey;
+  const ov = key ? cab2.panelOverrides?.[key] : void 0;
+  let next = {
+    ...part,
+    edgeThicknessMm: ov?.edgeThicknessMm ?? part.edgeThicknessMm ?? method.edgeThicknessMm
+  };
+  if (!ov) return next;
+  if (ov.band) next = { ...next, band: { ...ov.band } };
+  if (ov.matId !== void 0 && next.material === "plywood") {
+    next = { ...next, matId: ov.matId ?? void 0 };
+  }
+  if (ov.grainLock !== void 0 && ov.grainLock !== null) {
+    next = { ...next, grain: ov.grainLock };
+  }
+  const frontIn = Number.isFinite(ov.frontInsetMm) ? Math.max(0, Math.min(200, ov.frontInsetMm)) : 0;
+  const rearIn = Number.isFinite(ov.rearInsetMm) ? Math.max(0, Math.min(200, ov.rearInsetMm)) : 0;
+  if ((frontIn > 0 || rearIn > 0) && axis !== "none") {
+    if (axis === "depth-w") next = { ...next, w: Math.max(40, Math.round((next.w - frontIn - rearIn) * 10) / 10) };
+    else if (axis === "depth-h") next = { ...next, h: Math.max(40, Math.round((next.h - frontIn - rearIn) * 10) / 10) };
+  }
+  const tags = [];
+  if (ov.band) tags.push("custom banding");
+  if (frontIn > 0) tags.push(`front -${frontIn}mm`);
+  if (rearIn > 0) tags.push(`rear -${rearIn}mm`);
+  if (tags.length) next = { ...next, note: next.note ? `${next.note} \xB7 ${tags.join(" \xB7 ")}` : tags.join(" \xB7 ") };
+  return next;
+}
+function fittingPositions(spanMm, rule) {
+  if (rule.type === "none" || spanMm < 90) return [];
+  const inset = Math.max(24, Math.min(rule.edgeInsetMm || 37, spanMm / 3));
+  if (rule.countRule === "2") return [inset, spanMm - inset];
+  if (rule.countRule === "3") return [inset, spanMm / 2, spanMm - inset];
+  if (rule.countRule === "pitch32") {
+    const pitch = Math.max(32, rule.pitchMm ?? 128);
+    const out = [];
+    for (let x = inset; x <= spanMm - inset + 0.5; x += pitch) out.push(Math.round(x * 10) / 10);
+    if (out.length < 2) return [inset, spanMm - inset];
+    return out;
+  }
+  return spanMm >= 450 ? [inset, spanMm / 2, spanMm - inset] : [inset, spanMm - inset];
+}
+function pushSafeFittingHole(part, x, y, dia, depth) {
+  const rad = dia / 2;
+  if (x - rad < 2 || x + rad > part.w - 2 || y - rad < 2 || y + rad > part.h - 2) return false;
+  const maxDepth = Math.max(4, Math.min(depth, part.thickness));
+  for (const existing of part.holes) {
+    if (Math.hypot(existing.x - x, existing.y - y) < (existing.dia + dia) / 2 + 1.5) return false;
+  }
+  for (const gr of part.grooves) {
+    const nx = Math.max(Math.min(gr.x1, gr.x2), Math.min(x, Math.max(gr.x1, gr.x2)));
+    const ny = Math.max(Math.min(gr.y1, gr.y2), Math.min(y, Math.max(gr.y1, gr.y2)));
+    if (Math.hypot(x - nx, y - ny) < rad + 1) return false;
+  }
+  const hole = { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, dia, depth: maxDepth, kind: "fitting" };
+  part.holes.push(hole);
+  return true;
+}
+function applyJointFittings(receivingSpan, sidePart, edgeSide, joinPos, overpassingSpan, rule, bodyThk, sideInvertedX) {
+  if (rule.type === "none") return;
+  const positions = fittingPositions(Math.min(receivingSpan.h, sidePart.w), rule);
+  if (!positions.length) return;
+  const ySide = joinPos === "top" ? sidePart.h - bodyThk / 2 : bodyThk / 2;
+  const xSpanJointCenter = edgeSide === "left" ? bodyThk / 2 : receivingSpan.w - bodyThk / 2;
+  const xCamCenter = edgeSide === "left" ? 34 : receivingSpan.w - 34;
+  for (const depthPos of positions) {
+    const sx = sideInvertedX ? sidePart.w - depthPos : depthPos;
+    if (rule.type === "minifix") {
+      if (overpassingSpan) {
+        const yCam = joinPos === "top" ? sidePart.h - 34 : 34;
+        pushSafeFittingHole(sidePart, sx, yCam, 15, Math.min(13, bodyThk - 2));
+        pushSafeFittingHole(receivingSpan, xSpanJointCenter, depthPos, 5, Math.min(11, bodyThk - 2));
+      } else {
+        pushSafeFittingHole(receivingSpan, xCamCenter, depthPos, 15, Math.min(13, bodyThk - 2));
+        pushSafeFittingHole(sidePart, sx, ySide, 8, Math.min(12, bodyThk - 2));
+        if (depthPos + 32 < receivingSpan.h - 28) {
+          pushSafeFittingHole(receivingSpan, xSpanJointCenter, depthPos + 32, 8, Math.min(12, bodyThk - 2));
+          pushSafeFittingHole(sidePart, sideInvertedX ? sidePart.w - (depthPos + 32) : depthPos + 32, ySide, 8, Math.min(12, bodyThk - 2));
+        }
+      }
+    } else if (rule.type === "dowel") {
+      pushSafeFittingHole(sidePart, sx, ySide, 8, Math.min(12, bodyThk - 2));
+      pushSafeFittingHole(receivingSpan, xSpanJointCenter, depthPos, 8, Math.min(12, bodyThk - 2));
+    } else if (rule.type === "confirmat") {
+      if (overpassingSpan) {
+        pushSafeFittingHole(receivingSpan, xSpanJointCenter, depthPos, 5, bodyThk);
+      } else {
+        pushSafeFittingHole(sidePart, sx, ySide, 5, bodyThk);
+      }
+    } else if (rule.type === "cabineo") {
+      const yCab = joinPos === "top" ? sidePart.h - 14 : 14;
+      if (overpassingSpan) {
+        pushSafeFittingHole(sidePart, sx, yCab, 15, Math.min(12, bodyThk - 2));
+      } else {
+        const xCab = edgeSide === "left" ? 14 : receivingSpan.w - 14;
+        pushSafeFittingHole(receivingSpan, xCab, depthPos, 15, Math.min(12, bodyThk - 2));
+      }
+    }
+  }
+}
+
 // src/lib/defaults.ts
 var uid = () => Math.random().toString(36).slice(2, 10);
 var DEFAULT_PLY_ID = "ply-default";
@@ -350,6 +686,9 @@ function migrateSettings(raw) {
   base.plyMaterials = lib;
   base.defaultPlyId = lib.some((m) => m.id === base.defaultPlyId) ? base.defaultPlyId : lib[0].id;
   base.bomWastePct = wastePctOf(base);
+  base.manufacturingMethods = migrateManufacturingMethods(raw?.manufacturingMethods);
+  base.activeMethodId = base.manufacturingMethods.some((m) => m.id === raw?.activeMethodId) ? raw.activeMethodId : DEFAULT_METHOD_ID;
+  if (!raw?.colorEdge || raw.colorEdge === "#f5b33c") base.colorEdge = "#0284c7";
   return base;
 }
 var DEFAULT_SETTINGS = {
@@ -417,7 +756,7 @@ var DEFAULT_SETTINGS = {
   colorBack: "#a08a6a",
   colorKick: "#b78a58",
   // matches plywood by default
-  colorEdge: "#f5b33c",
+  colorEdge: "#0284c7",
   opacityPlywood: 1,
   opacityMdf: 1,
   opacityBack: 1,
@@ -482,7 +821,9 @@ var DEFAULT_SETTINGS = {
     showToolEnvelope: true,
     showTabMarkers: true
   },
-  toolpathValidationRecords: []
+  toolpathValidationRecords: [],
+  manufacturingMethods: defaultManufacturingMethods(),
+  activeMethodId: DEFAULT_METHOD_ID
 };
 function wastePctOf(S) {
   const v = Number(S?.bomWastePct);
@@ -1135,6 +1476,11 @@ var hasKick = (c, S) => {
 var kickH = (c, S) => hasKick(c) ? S.kickHeight : 0;
 var backThkOf = (c, S) => c.hasBack !== false && c.backMaterial === "plywood" ? S.bodyThk : S.backThk;
 var carcassDepth = (c, S) => Math.max(40, c.depth - (c.hasFronts !== false ? frontThk(c, S) : 0) - (c.hasBack !== false ? backThkOf(c, S) : 0));
+function effectiveCarcassDepth(c, S) {
+  const method = resolveCabinetMethod(c, S);
+  if (method.structure.backMode === "applied") return carcassDepth(c, S);
+  return Math.max(40, c.depth - (c.hasFronts !== false ? frontThk(c, S) : 0));
+}
 function frontThk(c, S) {
   for (const r of c.rows) for (const col of r.columns) if (col.door) {
     const d = col.door;
@@ -1376,6 +1722,7 @@ function generateCabinetParts(cab2, S) {
   const T = S.bodyThk;
   const parts = [];
   const cabinetPly = plyMaterialOf(S, cab2);
+  const method = resolveCabinetMethod(cab2, S);
   const mk = (p) => {
     const partPly = p.material === "plywood" ? plyMaterialById(S, p.matId ?? cabinetPly.id) : null;
     const part = {
@@ -1389,6 +1736,7 @@ function generateCabinetParts(cab2, S) {
       shape: "rect",
       outline: [],
       note: "",
+      edgeThicknessMm: method.edgeThicknessMm,
       ...p,
       // every plywood part carries the cabinet's plywood material id (same
       // thickness — the material only differs in name/color) so the cut list,
@@ -1399,8 +1747,10 @@ function generateCabinetParts(cab2, S) {
       w: Math.max(5, Math.round(p.w * 10) / 10),
       h: Math.max(5, Math.round(p.h * 10) / 10)
     };
-    parts.push(part);
-    return part;
+    const axis = part.panelKey?.startsWith("side-") || part.panelKey?.startsWith("upright:") ? "depth-w" : part.panelKey === "top" || part.panelKey === "bottom" || part.panelKey?.startsWith("shelf:") || part.panelKey?.startsWith("row:") ? "depth-h" : "none";
+    const resolved = applyPanelOverrideToPart(part, cab2, method, axis);
+    parts.push(resolved);
+    return resolved;
   };
   if (isCorner(cab2.type)) buildCorner(cab2, S, mk, T);
   else if (stackOn(cab2)) buildStackedBody(cab2, S, mk, T);
@@ -1464,27 +1814,32 @@ function buildBody(cab2, S, mk, T) {
   const BH = cab2.height - kick;
   const cabinetPly = plyMaterialOf(S, cab2);
   const W = cab2.width;
-  const D = carcassDepth(cab2, S);
-  const insideW = W - 2 * T;
+  const method = resolveCabinetMethod(cab2, S);
+  const customMethod = methodUsesCustomGeometry(method);
+  const joint = solveCarcassJoints(cab2, S, method, BH, frontThk(cab2, S), backThkOf(cab2, S));
+  const D = joint.depthMm;
+  const insideW = joint.insideW;
   const notch = isNotched(cab2.type);
-  const outline = sidePanelOutline(cab2, BH, D);
+  const outline = sidePanelOutline(cab2, joint.sideH, D);
   const sideL = mk({
+    panelKey: "side-L",
     name: "Side panel L",
     w: D,
-    h: BH,
+    h: joint.sideH,
     material: "plywood",
     thickness: T,
-    band: { right: true },
-    note: notch ? `${cab2.type} notched \xB7 banding: front` : "banding: front"
+    band: methodDefaultBand("side-L", method, { right: true }),
+    note: `${notch ? `${cab2.type} notched \xB7 ` : ""}${customMethod ? `${joint.topOver || joint.bottomOver ? "underpass \xB7 " : ""}` : ""}banding: front`
   });
   const sideR = mk({
+    panelKey: "side-R",
     name: "Side panel R",
     w: D,
-    h: BH,
+    h: joint.sideH,
     material: "plywood",
     thickness: T,
-    band: { left: true },
-    note: notch ? `${cab2.type} notched \xB7 mirrored \xB7 banding: front` : "mirrored \xB7 banding: front"
+    band: methodDefaultBand("side-R", method, { left: true }),
+    note: `${notch ? `${cab2.type} notched \xB7 ` : ""}mirrored \xB7 banding: front`
   });
   if (notch) {
     sideL.shape = "poly";
@@ -1508,11 +1863,45 @@ function buildBody(cab2, S, mk, T) {
       });
     }
   }
-  mk({ name: "Top", w: insideW, h: D, material: "plywood", thickness: T, band: { top: true }, note: "banding: front", noRotate: true });
-  mk({ name: "Bottom", w: insideW, h: D, material: "plywood", thickness: T, band: { top: true }, note: "banding: front", noRotate: true });
-  if (kick > 0 && S.kickInNesting !== false) {
-    mk({ name: "Toe kick front", w: insideW, h: S.kickHeight, material: "plywood", thickness: T, matId: defaultPlyId(S) });
+  const topPart = mk({
+    panelKey: "top",
+    name: "Top",
+    w: joint.topW,
+    h: D,
+    material: "plywood",
+    thickness: T,
+    band: methodDefaultBand("top", method, { top: true }),
+    note: joint.topOver ? "overpassing \xB7 banding: front" : "banding: front",
+    noRotate: true
+  });
+  const bottomPart = mk({
+    panelKey: "bottom",
+    name: "Bottom",
+    w: joint.bottomW,
+    h: D,
+    material: "plywood",
+    thickness: T,
+    band: methodDefaultBand("bottom", method, { top: true }),
+    note: joint.bottomOver ? "overpassing \xB7 banding: front" : "banding: front",
+    noRotate: true
+  });
+  if (cab2.hasBack !== false && !notch && (joint.backMode === "grooved" || joint.backMode === "rabbeted")) {
+    const gx1 = joint.backInsetFromRear;
+    const gx2 = gx1 + joint.grooveWidthMm;
+    if (gx2 < D - 12) {
+      sideL.grooves.push({ x1: gx1, y1: 0, x2: gx2, y2: sideL.h, width: joint.grooveWidthMm, kind: "back-groove" });
+      sideR.grooves.push({ x1: D - gx2, y1: 0, x2: D - gx1, y2: sideR.h, width: joint.grooveWidthMm, kind: "back-groove" });
+      topPart.grooves.push({ x1: 0, y1: gx1, x2: topPart.w, y2: gx2, width: joint.grooveWidthMm, kind: "back-groove" });
+      bottomPart.grooves.push({ x1: 0, y1: gx1, x2: bottomPart.w, y2: gx2, width: joint.grooveWidthMm, kind: "back-groove" });
+      const bgLabel = ` \xB7 back ${joint.backMode} ${Math.round(joint.grooveWidthMm * 10) / 10}mm @ ${Math.round(gx1)}mm from rear`;
+      sideL.note += bgLabel;
+      sideR.note += bgLabel;
+    }
+  }
+  if (kick > 0 && S.kickInNesting !== false && joint.plinthMode === "separate-box") {
+    mk({ panelKey: "kick-front", name: "Toe kick front", w: insideW, h: S.kickHeight, material: "plywood", thickness: T, matId: defaultPlyId(S) });
     mk({
+      panelKey: "kick-side",
       name: "Toe kick side",
       w: Math.max(20, D - S.kickDepth),
       h: S.kickHeight,
@@ -1526,21 +1915,18 @@ function buildBody(cab2, S, mk, T) {
   if (cab2.hasBack !== false) {
     const plyBack = cab2.backMaterial === "plywood";
     const backT = plyBack ? T : S.backThk;
+    const modeNote = joint.backMode === "grooved" ? ` \xB7 grooved (+${joint.grooveDepthMm}mm dado)` : joint.backMode === "rabbeted" ? ` \xB7 rabbeted (+${joint.grooveDepthMm}mm)` : joint.backMode === "inset" ? " \xB7 inset" : "";
     mk({
+      panelKey: "back",
       name: "Back",
-      // oriented LONG side along the grain (Length): tall backs span the sheet
-      // length, wide backs stay wide — either way the locked grain runs along
-      // the length and the part fits the 2440×1220 board whenever possible
-      w: Math.max(W - 2, BH - 2),
-      h: Math.min(W - 2, BH - 2),
+      w: joint.backW,
+      h: joint.backH,
       material: plyBack ? "plywood" : "back",
       thickness: backT,
       matId: cabinetPly.id,
-      // oak rule: a back cut from a grain-visible plywood locks its grain like
-      // every other grain part (white/solid boards stay free to rotate)
       grain: cabinetPly.solid !== true,
       noRotate: true,
-      note: plyBack ? `full cabinet back \xB7 PLYWOOD ${backT}mm \xB7 follows ${cabinetPly.name}${cabinetPly.solid !== true ? " \xB7 grain locked" : ""}` : `full cabinet back \xB7 follows ${cabinetPly.name} \xB7 ${S.backThk}mm${cabinetPly.solid !== true ? " \xB7 grain locked" : ""}`
+      note: plyBack ? `full cabinet back \xB7 PLYWOOD ${backT}mm \xB7 follows ${cabinetPly.name}${cabinetPly.solid !== true ? " \xB7 grain locked" : ""}${modeNote}` : `full cabinet back \xB7 follows ${cabinetPly.name} \xB7 ${S.backThk}mm${cabinetPly.solid !== true ? " \xB7 grain locked" : ""}${modeNote}`
     });
   }
   const fullDoorCols = fullDoorColumns(cab2);
@@ -1549,24 +1935,26 @@ function buildBody(cab2, S, mk, T) {
     const lays = columnLayout(cab2, row2, S);
     if (ri > 0)
       mk({
+        panelKey: `row:${row2.id}`,
         name: `Row section R${ri}/R${ri + 1}`,
         w: insideW,
         h: D,
         material: "plywood",
         thickness: T,
-        band: { top: true },
+        band: methodDefaultBand("splitter", method, { top: true }),
         note: "row divider \xB7 banding: front",
         noRotate: true
       });
     lays.forEach((lay, ci) => {
       if (lay.last) return;
       const dv = mk({
+        panelKey: `upright:${row2.id}:${lay.col.id}`,
         name: `Vertical divider R${ri + 1}C${ci + 1}`,
         w: D,
         h: Math.max(20, row2.h - S.dividerDeduct),
         material: "plywood",
         thickness: T,
-        band: { right: true },
+        band: methodDefaultBand("divider", method, { right: true }),
         note: `side depth \xD7 row \u2212 ${S.dividerDeduct}mm \xB7 banding: front`
       });
       lay.divider = dv;
@@ -1583,11 +1971,19 @@ function buildBody(cab2, S, mk, T) {
         dividerR: lay.divider ?? null,
         rowY: y0,
         fullH: BH,
-        suppressDoor: fullDoorCols.has(ci)
+        suppressDoor: fullDoorCols.has(ci),
+        depthMm: D,
+        sideYOffset: joint.sideYOffset
       });
     });
     y0 += row2.h;
   });
+  if (!notch) {
+    applyJointFittings(topPart, sideL, "left", "top", joint.topOver, method.fittings.topSide, T, false);
+    applyJointFittings(topPart, sideR, "right", "top", joint.topOver, method.fittings.topSide, T, true);
+    applyJointFittings(bottomPart, sideL, "left", "bottom", joint.bottomOver, method.fittings.bottomSide, T, false);
+    applyJointFittings(bottomPart, sideR, "right", "bottom", joint.bottomOver, method.fittings.bottomSide, T, true);
+  }
 }
 function buildStackedBody(cab2, S, mk, T) {
   const kick = kickH(cab2, S);
@@ -1719,7 +2115,8 @@ function buildStackedBody(cab2, S, mk, T) {
 function buildColumn(cab2, S, mk, lay, faceW, rowH, y0, tag, sides) {
   const T = S.bodyThk;
   const col = lay.col;
-  const D = carcassDepth(cab2, S);
+  const D = sides.depthMm ?? effectiveCarcassDepth(cab2, S);
+  const ySideOff = sides.sideYOffset ?? 0;
   const hasDr = columnHasDrawers(col);
   const rowY = sides.rowY ?? 0;
   const nested = col.rows ?? [];
@@ -1730,6 +2127,7 @@ function buildColumn(cab2, S, mk, lay, faceW, rowH, y0, tag, sides) {
       const subH = sub.h / total * rowH;
       if (si > 0)
         mk({
+          panelKey: `subrow:${col.id}:${si}`,
           name: `Sub row divider${tag}.${si}`,
           w: lay.w,
           h: D,
@@ -1744,6 +2142,7 @@ function buildColumn(cab2, S, mk, lay, faceW, rowH, y0, tag, sides) {
       subLays.forEach((sl, sci) => {
         if (!sl.last)
           mk({
+            panelKey: `subcol:${col.id}:${si}:${sci}`,
             name: `Sub col divider${tag}.${si + 1}C${sci + 1}`,
             w: D,
             h: Math.max(20, subH - S.dividerDeduct),
@@ -1761,7 +2160,9 @@ function buildColumn(cab2, S, mk, lay, faceW, rowH, y0, tag, sides) {
           last: sides.last && sl.last,
           dividerL: sides.dividerL,
           dividerR: sides.dividerR,
-          rowY: sy
+          rowY: sy,
+          depthMm: D,
+          sideYOffset: ySideOff
         });
       });
       sy += subH;
@@ -1771,13 +2172,15 @@ function buildColumn(cab2, S, mk, lay, faceW, rowH, y0, tag, sides) {
   const drillLeft = (x, y, dia, kind) => {
     const part = sides.first ? sides.L : sides.dividerL;
     if (!part) return;
-    part.holes.push({ x, y: sides.first ? y : clamp(y - rowY, 8, part.h - 8), dia, depth: 12, kind });
+    const rawY = sides.first ? y - ySideOff : y - rowY;
+    part.holes.push({ x, y: clamp(rawY, 8, part.h - 8), dia, depth: 12, kind });
     if (kind === "slide") part.drawerSlideFrontEdge = "right";
   };
   const drillRight = (x, y, dia, kind) => {
     const part = sides.last ? sides.R : sides.dividerR;
     if (!part) return;
-    part.holes.push({ x: D - x, y: sides.last ? y : clamp(y - rowY, 8, part.h - 8), dia, depth: 12, kind });
+    const rawY = sides.last ? y - ySideOff : y - rowY;
+    part.holes.push({ x: D - x, y: clamp(rawY, 8, part.h - 8), dia, depth: 12, kind });
     if (kind === "slide") part.drawerSlideFrontEdge = "left";
   };
   const bank = hasDr ? drawerBank(col, rowH, S) : { y: 0, h: 0 };
@@ -1789,6 +2192,7 @@ function buildColumn(cab2, S, mk, lay, faceW, rowH, y0, tag, sides) {
     const positions = manual ? (col.shelfPositions ?? []).slice(0, col.shelves).map((y) => clamp(y, 4, shelfZoneH - 4)) : Array.from({ length: col.shelves }, (_, k) => shelfZoneH * (k + 1) / (col.shelves + 1));
     const gap = manual ? 0 : shelfGap(shelfZoneH, col.shelves, S);
     mk({
+      panelKey: `shelf:${col.id}`,
       name: `Shelf${tag}`,
       w: lay.w - S.shelfIncrease,
       h: D - S.shelfFrontSetback,
@@ -1804,7 +2208,7 @@ function buildColumn(cab2, S, mk, lay, faceW, rowH, y0, tag, sides) {
     for (let k = 0; k < col.shelves; k++) {
       const sy = shelfZoneY + positions[k];
       for (let j = 0; j < n; j++) {
-        const yy = clamp(sy + (j - (n - 1) / 2) * S.shelfHoleSpacing, S.bodyThk + 4, sides.L.h - S.bodyThk - 4);
+        const yy = clamp(sy + (j - (n - 1) / 2) * S.shelfHoleSpacing, S.bodyThk + 4, ySideOff + sides.L.h - S.bodyThk - 4);
         [S.shelfHoleCenter, D - S.shelfHoleCenter].forEach((x) => {
           drillLeft(x, yy, S.holeDiameter, "shelf");
           drillRight(x, yy, S.holeDiameter, "shelf");
@@ -1928,7 +2332,7 @@ function buildColumn(cab2, S, mk, lay, faceW, rowH, y0, tag, sides) {
   const allHidden = hasDr && col.drawers.every((d) => d.hidden);
   const suppressed = sides.suppressAllDoors === true || !!sides.suppressDoor && col.door && !col.door.full;
   if (col.door && !col.fixed && (!hasDr || allHidden) && !suppressed)
-    genDoor(S, mk, col.door, faceW, col.door.full && sides.fullH ? sides.fullH : rowH, tag);
+    genDoor(S, mk, col.door, faceW, col.door.full && sides.fullH ? sides.fullH : rowH, tag, col.id);
   if (col.fixed)
     mk({
       name: `Fixed panel${tag}`,
@@ -2161,7 +2565,7 @@ function hingeCupYs(dh, nHinges) {
   for (let k = 0; k < nHinges; k++) ys.push(nHinges === 1 ? dh / 2 : cupIn + k * (dh - 2 * cupIn) / (nHinges - 1));
   return ys;
 }
-function genDoor(S, mk, door, faceW, rowH, tag) {
+function genDoor(S, mk, door, faceW, rowH, tag, colId = "cab") {
   if (door.material === "glass") return;
   const { w: dw, h: dh, count } = doorDims(faceW, rowH, door, S);
   const { mat, thk } = doorMaterial(door, S);
@@ -2181,6 +2585,7 @@ function genDoor(S, mk, door, faceW, rowH, tag) {
     const nm = door.type === "sliding" ? `Sliding door${tag} #${j + 1}` : `Door${tag}${count === 2 ? j === 0 ? " L" : " R" : ""}`;
     const holes = cupYs.map((y) => ({ x: cupX(j), y, dia: S.hingeCupDiameter, depth: S.hingeCupDepth, kind: "hinge" }));
     mk({
+      panelKey: `door:${colId}:${j}`,
       name: nm,
       w: dw,
       h: dh,

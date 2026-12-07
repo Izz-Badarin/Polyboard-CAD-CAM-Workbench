@@ -7,11 +7,11 @@
   --font-display: "Plus Jakarta Sans", "Outfit", "Segoe UI", ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, "Roboto Mono", ui-monospace, monospace;
 
-  /* Crisp Architectural Daylight CAD Palette (default Light Theme) */
-  --color-ink-950: #f4f6f9;
+  /* Crisp Architectural Drafting Steel & Blueprint Cobalt Palette (Light default) */
+  --color-ink-950: #f1f5f9;
   --color-ink-900: #ffffff;
   --color-ink-850: #f8fafc;
-  --color-ink-800: #eff3f7;
+  --color-ink-800: #eef2f6;
   --color-ink-700: #e2e8f0;
   --color-ink-600: #cbd5e1;
   --color-ink-500: #94a3b8;
@@ -20,17 +20,20 @@
   --color-ink-200: #334155;
   --color-ink-100: #0f172a;
 
-  --color-amber-glow: #f5b33c;
+  --color-amber-glow: #0284c7;
+  --color-cad-accent: #0284c7;
+  --color-cad-teal: #0f766e;
+  --color-cad-copper: #c2590b;
 }
 
 :root {
   color-scheme: light;
-  --ui-border: rgba(15, 23, 42, 0.1);
+  --ui-border: rgba(15, 23, 42, 0.11);
   --ui-border-soft: rgba(15, 23, 42, 0.06);
-  --ui-hover: rgba(15, 23, 42, 0.045);
+  --ui-hover: rgba(2, 132, 199, 0.06);
   --ui-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
   --ui-scroll-thumb: #cbd5e1;
-  --ui-scroll-track: #f4f6f9;
+  --ui-scroll-track: #f1f5f9;
   --ui-inp-border: #cbd5e1;
   --ui-inp-hover: #94a3b8;
   --ui-placeholder: #94a3b8;
@@ -39,28 +42,32 @@
 
 .dark {
   color-scheme: dark;
-  --color-ink-950: #070b12;
-  --color-ink-900: #0a111c;
-  --color-ink-850: #0d1520;
-  --color-ink-800: #111b29;
-  --color-ink-700: #182435;
-  --color-ink-600: #223249;
-  --color-ink-500: #33465f;
-  --color-ink-400: #51637d;
-  --color-ink-300: #7d8ea6;
-  --color-ink-200: #aebacd;
-  --color-ink-100: #dbe2ec;
+  --color-ink-950: #080d16;
+  --color-ink-900: #0b121e;
+  --color-ink-850: #0f1826;
+  --color-ink-800: #142033;
+  --color-ink-700: #1a2940;
+  --color-ink-600: #253854;
+  --color-ink-500: #364d6d;
+  --color-ink-400: #556b88;
+  --color-ink-300: #8397b2;
+  --color-ink-200: #b6c4d8;
+  --color-ink-100: #e2e8f0;
+  --color-amber-glow: #38bdf8;
+  --color-cad-accent: #38bdf8;
+  --color-cad-teal: #2dd4bf;
+  --color-cad-copper: #fb923c;
 
-  --ui-border: rgba(255, 255, 255, 0.08);
-  --ui-border-soft: rgba(255, 255, 255, 0.045);
-  --ui-hover: rgba(255, 255, 255, 0.05);
+  --ui-border: rgba(148, 163, 184, 0.13);
+  --ui-border-soft: rgba(148, 163, 184, 0.06);
+  --ui-hover: rgba(56, 189, 248, 0.07);
   --ui-card-shadow: none;
-  --ui-scroll-thumb: #22314a;
-  --ui-scroll-track: #070b12;
-  --ui-inp-border: rgba(34, 50, 73, 0.7);
-  --ui-inp-hover: #33465f;
-  --ui-placeholder: #4a5a73;
-  --ui-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237d8ea6' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --ui-scroll-thumb: #243652;
+  --ui-scroll-track: #080d16;
+  --ui-inp-border: rgba(54, 77, 109, 0.72);
+  --ui-inp-hover: #49668e;
+  --ui-placeholder: #506480;
+  --ui-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238397b2' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
 html,
@@ -109,22 +116,23 @@ body {
   @apply bg-ink-950 text-ink-100 font-sans antialiased;
   letter-spacing: 0.005em;
   background-image:
-    radial-gradient(1100px 460px at 82% -8%, rgba(245, 179, 60, 0.06), transparent 60%),
-    radial-gradient(900px 560px at -10% 108%, rgba(14, 165, 233, 0.045), transparent 55%);
+    radial-gradient(1100px 460px at 82% -8%, rgba(2, 132, 199, 0.065), transparent 60%),
+    radial-gradient(900px 560px at -10% 108%, rgba(15, 118, 110, 0.045), transparent 55%);
   background-attachment: fixed;
 }
 
 .dark body {
   background-image:
-    radial-gradient(1100px 460px at 82% -8%, rgba(245, 179, 60, 0.04), transparent 60%),
-    radial-gradient(900px 560px at -10% 108%, rgba(56, 130, 246, 0.035), transparent 55%);
+    radial-gradient(1100px 460px at 82% -8%, rgba(56, 189, 248, 0.055), transparent 60%),
+    radial-gradient(900px 560px at -10% 108%, rgba(45, 212, 191, 0.04), transparent 55%);
 }
 
 ::selection {
-  background: rgba(245, 179, 60, 0.35);
+  background: rgba(2, 132, 199, 0.25);
   color: #0f172a;
 }
 .dark ::selection {
+  background: rgba(56, 189, 248, 0.3);
   color: #fff;
 }
 
@@ -163,12 +171,12 @@ body {
   border-color: var(--ui-inp-hover);
 }
 .inp:focus {
-  border-color: #d97706;
-  box-shadow: 0 0 0 3px rgba(245, 179, 60, 0.18);
+  border-color: #0284c7;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.16);
 }
 .dark .inp:focus {
-  border-color: #f5b33c;
-  box-shadow: 0 0 0 3px rgba(245, 179, 60, 0.14);
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
 }
 
 select.inp {
@@ -179,8 +187,9 @@ select.inp {
   padding-right: 30px;
 }
 
-input[type="checkbox"].chk {
-  @apply h-4 w-4 rounded border-ink-500 bg-ink-900 accent-amber-600 dark:accent-amber-500 cursor-pointer;
+input[type="checkbox"].chk,
+input[type="radio"].chk {
+  @apply h-4 w-4 rounded border-ink-500 bg-ink-900 accent-sky-600 dark:accent-sky-400 cursor-pointer;
 }
 
 /* ---------- workbench surfaces ---------- */
@@ -212,14 +221,14 @@ input[type="checkbox"].chk {
 
 /* ---------- stage navigation ---------- */
 .stage-btn {
-  @apply relative inline-flex items-center gap-2 whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-[12.5px] font-medium text-ink-300 transition-colors duration-150 hover:text-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/70;
+  @apply relative inline-flex items-center gap-2 whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-[12.5px] font-medium text-ink-300 transition-colors duration-150 hover:text-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70;
 }
 .stage-btn:hover {
   background: var(--ui-hover);
 }
 .stage-btn.active {
-  @apply bg-amber-glow text-slate-950 font-semibold;
-  box-shadow: 0 1px 3px rgba(217, 119, 6, 0.25);
+  @apply bg-sky-600 dark:bg-sky-400 text-white dark:text-slate-950 font-semibold;
+  box-shadow: 0 1px 4px rgba(2, 132, 199, 0.28);
 }
 
 .subview-btn {
@@ -229,16 +238,31 @@ input[type="checkbox"].chk {
   background: var(--ui-hover);
 }
 .subview-btn.active {
-  @apply bg-ink-800 dark:bg-ink-700 text-ink-100 font-semibold;
-  border: 1px solid var(--ui-border);
+  @apply bg-sky-50 dark:bg-sky-400/15 text-sky-800 dark:text-sky-200 font-semibold border border-sky-500/35;
 }
 
 .tab-btn {
-  @apply relative flex items-center gap-2 whitespace-nowrap shrink-0 rounded-lg bg-ink-900 px-3 py-1.5 text-[12px] font-medium text-ink-300 transition-colors duration-150 hover:text-ink-100 hover:border-amber-500/40 hover:bg-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/70;
+  @apply relative flex items-center gap-2 whitespace-nowrap shrink-0 rounded-lg bg-ink-900 px-3 py-1.5 text-[12px] font-medium text-ink-300 transition-colors duration-150 hover:text-ink-100 hover:border-sky-500/40 hover:bg-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70;
   border: 1px solid var(--ui-border);
 }
 .tab-btn.active {
-  @apply text-slate-950 bg-amber-glow font-semibold border-amber-500/70;
+  @apply text-white dark:text-slate-950 bg-sky-600 dark:bg-sky-400 font-semibold border-sky-600 dark:border-sky-400;
+}
+
+/* Blueprint subtle background grid for 2D CAD viewports */
+.blueprint-grid {
+  background-color: #f8fafc;
+  background-image:
+    linear-gradient(to right, rgba(2, 132, 199, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(2, 132, 199, 0.055) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.dark .blueprint-grid {
+  background-color: #09101a;
+  background-image:
+    linear-gradient(to right, rgba(56, 189, 248, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.06) 1px, transparent 1px);
+  background-size: 24px 24px;
 }
 
 /* ---------- misc animations ---------- */

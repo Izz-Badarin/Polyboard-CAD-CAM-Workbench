@@ -79,7 +79,7 @@ export function ViewportDock({
   return (
     <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 flex flex-col items-center">
       {layersOpen && !collapsed && (
-        <div className="pointer-events-auto mb-2 w-full max-w-[680px] rounded-xl border border-slate-200 dark:border-white/[0.1] bg-white/95 dark:bg-[#0a111c]/95 p-3 shadow-xl dark:shadow-2xl backdrop-blur-sm">
+        <div className="pointer-events-auto mb-2 w-full max-w-[680px] rounded-xl border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#0c1523] p-3 shadow-xl dark:shadow-2xl">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-[11px] font-semibold tracking-wider text-ink-200 uppercase">Part Visibility</span>
             <button
@@ -106,9 +106,9 @@ export function ViewportDock({
         </button>
 
         {!collapsed && (
-          <div className="flex max-w-[94vw] flex-wrap items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-white/95 dark:bg-[#0a111c]/95 px-3 py-2 shadow-xl dark:shadow-2xl backdrop-blur-sm">
+          <div className="flex max-w-[94vw] flex-wrap items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#0c1523] px-3 py-2 shadow-xl dark:shadow-2xl">
             <div className="flex items-center gap-1 border-r border-slate-200 dark:border-white/[0.08] pr-2">
-              <Camera size={13} className="mr-0.5 text-amber-600 dark:text-amber-400 shrink-0" />
+              <Camera size={13} className="mr-0.5 text-sky-600 dark:text-sky-400 shrink-0" />
               {presets.map((p) => (
                 <button
                   key={p.id}
@@ -159,9 +159,9 @@ export function ViewportDock({
                 type="button"
                 onClick={onToggleDims}
                 className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                  showDims
-                    ? "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-200"
-                    : "border-slate-200 dark:border-white/[0.08] bg-ink-850 dark:bg-ink-900 text-ink-300 hover:text-ink-100"
+                    showDims
+                      ? "border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-400/40 dark:bg-sky-500/15 dark:text-sky-200"
+                      : "border-slate-200 dark:border-white/[0.08] bg-ink-850 dark:bg-ink-900 text-ink-300 hover:text-ink-100"
                 }`}
               >
                 <Ruler size={12} />
@@ -188,7 +188,7 @@ export function ViewportDock({
                   title={selectionLocked ? "Unlock 3D selection clicks" : "Lock 3D selection while orbiting"}
                   className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
                     selectionLocked
-                      ? "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-200"
+                      ? "border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-400/40 dark:bg-sky-500/15 dark:text-sky-200"
                       : "border-slate-200 dark:border-white/[0.08] bg-ink-850 dark:bg-ink-900 text-ink-300 hover:text-ink-100"
                   }`}
                 >
@@ -204,7 +204,7 @@ export function ViewportDock({
                 title="Toggle exploded assembly"
                 className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
                   explodeAmount > 0.05
-                    ? "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-200"
+                    ? "border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-400/40 dark:bg-sky-500/15 dark:text-sky-200"
                     : "border-slate-200 dark:border-white/[0.08] bg-ink-850 dark:bg-ink-900 text-ink-300 hover:text-ink-100"
                 }`}
               >
@@ -219,7 +219,7 @@ export function ViewportDock({
                 step={2}
                 value={Math.round(explodeAmount * 100)}
                 onChange={(e) => onExplodeChange(Number(e.target.value) / 100)}
-                className="w-20 accent-amber-600 dark:accent-amber-500 cursor-pointer"
+                className="w-20 accent-sky-600 dark:accent-sky-400 cursor-pointer"
               />
               <span className="w-9 text-right font-mono text-[10.5px] tabular-nums text-ink-300">
                 {Math.round(explodeAmount * 100)}%
@@ -230,7 +230,7 @@ export function ViewportDock({
                 onClick={() => setLayersOpen((v) => !v)}
                 className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                   layersOpen
-                    ? "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-200"
+                    ? "border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-400/40 dark:bg-sky-500/15 dark:text-sky-200"
                     : "border-slate-200 dark:border-white/[0.08] bg-ink-850 dark:bg-ink-900 text-ink-300 hover:text-ink-100"
                 }`}
               >

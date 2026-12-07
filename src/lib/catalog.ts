@@ -14,7 +14,7 @@ import {
 
 export const CATALOG_DRAG_MIME = "application/x-cnc-catalog-preset";
 
-export type CatalogCategory = "base" | "wall" | "tall" | "wardrobe";
+export type CatalogCategory = "base" | "wall" | "tall" | "wardrobe" | "media";
 
 export type CatalogPreviewKind =
   | "drawers-2"
@@ -36,7 +36,9 @@ export type CatalogPreviewKind =
   | "wardrobe-rail"
   | "wardrobe-double-rail"
   | "wardrobe-inner-drawers"
-  | "wardrobe-split";
+  | "wardrobe-split"
+  | "bookcase-tower"
+  | "media-console";
 
 export interface CatalogBuildOptions {
   width?: number;
@@ -70,14 +72,16 @@ export interface CatalogDragPayload {
   depth?: number;
   isKitchen?: boolean;
   hasToeKick?: boolean;
+  snapFlush?: boolean;
 }
 
 export const CATALOG_CATEGORIES: { id: CatalogCategory | "all"; label: string }[] = [
   { id: "all", label: "All" },
-  { id: "base", label: "Base & Drawers" },
+  { id: "base", label: "Kitchen Base" },
   { id: "wall", label: "Wall & Glass" },
   { id: "tall", label: "Tall & Towers" },
-  { id: "wardrobe", label: "Wardrobe" },
+  { id: "wardrobe", label: "Wardrobe & Dressing" },
+  { id: "media", label: "TV & Living" },
 ];
 
 export function evenDrawerHeights(totalH: number, count: number): number[] {
@@ -762,10 +766,157 @@ export const CATALOG_PRESETS: CatalogPreset[] = [
         },
       ),
   },
+  {
+    id: "wardrobe-split-shelf-alcove",
+    category: "wardrobe",
+    name: "Split Shelf + 200mm Alcove",
+    subtitle: "4-shelf bay + full-height 200mm side compartment",
+    type: "custom",
+    defaultDims: [750, 1800, 580],
+    quickWidths: [750, 800, 900],
+    defaultKitchen: false,
+    defaultToeKick: false,
+    preview: "wardrobe-split",
+    build: (opts, settings) =>
+      makePresetCabinet(
+        "custom",
+        opts,
+        { w: 750, h: 1800, d: 580, name: "Split Shelf Tower", isKitchen: false, hasToeKick: false, hasFronts: false },
+        settings,
+        (bh) => [
+          rowOf(
+            bh,
+            mkColumn({ width: 0, shelves: 4 }),
+            mkColumn({ width: 200, shelves: 0 }),
+          ),
+        ],
+      ),
+  },
+  {
+    id: "wardrobe-hidden-drawers-tower",
+    category: "wardrobe",
+    name: "Dressing Inner-Drawer Tower",
+    subtitle: "Upper MDF doors + 3 inner drawers + open shoe bay",
+    type: "custom",
+    defaultDims: [690, 1810, 440],
+    quickWidths: [600, 690, 800],
+    defaultKitchen: false,
+    defaultToeKick: false,
+    preview: "wardrobe-inner-drawers",
+    build: (opts, settings) =>
+      makePresetCabinet(
+        "custom",
+        opts,
+        { w: 690, h: 1810, d: 440, name: "Dressing Tower", isKitchen: false, hasToeKick: false, hasFronts: true },
+        settings,
+        (bh, width, slideCm, finish) => {
+          const botH = Math.round(bh * 0.43);
+          const topH = Math.max(300, bh - botH);
+          const drawerBankH = Math.min(480, Math.round(topH * 0.48));
+          const doorType: DoorSpec["type"] = width >= 550 ? "double" : "single";
+          return [
+            rowOf(botH, mkColumn({ shelves: 1 })),
+            rowOf(
+              topH,
+              mkColumn({
+                shelves: 1,
+                splitter: true,
+                door: doorSpec(doorType, "mdf", finish, settings),
+                drawers: drawerList(evenDrawerHeights(drawerBankH, 3), slideCm, { hidden: true, frontMdf: true }),
+              }),
+            ),
+          ];
+        },
+      ),
+  },
+  {
+    id: "tall-bookcase-display",
+    category: "tall",
+    name: "Tall Display Bookcase",
+    subtitle: "Full-height 5-shelf open display tower",
+    type: "custom",
+    defaultDims: [680, 2180, 300],
+    quickWidths: [600, 680, 800],
+    defaultKitchen: false,
+    defaultToeKick: false,
+    preview: "bookcase-tower",
+    build: (opts, settings) =>
+      makePresetCabinet(
+        "custom",
+        opts,
+        { w: 680, h: 2180, d: 300, name: "Bookcase Tower", isKitchen: false, hasToeKick: false, hasFronts: false },
+        settings,
+        (bh) => [rowOf(bh, mkColumn({ shelves: 5 }))],
+      ),
+  },
+
+  /* ================= TV & LIVING ================= */
+  {
+    id: "media-floating-console",
+    category: "media",
+    name: "Floating TV / Media Console",
+    subtitle: "Wall-hung 3-bay drawer media unit",
+    type: "custom",
+    defaultDims: [1600, 360, 440],
+    quickWidths: [1400, 1600, 1800, 2000],
+    defaultKitchen: false,
+    defaultToeKick: false,
+    preview: "media-console",
+    build: (opts, settings) =>
+      makePresetCabinet(
+        "custom",
+        opts,
+        { w: 1600, h: 360, d: 440, name: "TV Console", isKitchen: false, hasToeKick: false, hasFronts: true },
+        settings,
+        (bh, _w, slideCm) => [
+          rowOf(
+            bh,
+            mkColumn({ drawers: drawerList([bh], slideCm, { hidden: false, frontMdf: true }) }),
+            mkColumn({ drawers: drawerList([bh], slideCm, { hidden: false, frontMdf: true }) }),
+            mkColumn({ drawers: drawerList([bh], slideCm, { hidden: false, frontMdf: true }) }),
+          ),
+        ],
+      ),
+  },
 ];
 
 export function findCatalogPreset(id: string): CatalogPreset | undefined {
   return CATALOG_PRESETS.find((p) => p.id === id);
+}
+
+/** Snap a newly inserted cabinet flush along the active run (2D wall elevation + 3D floor plan). */
+export function snapCabinetNextInRun(
+  cab: Cabinet,
+  existingCabinets: Cabinet[],
+  snapFlush = true,
+): { layoutX: number; layoutY: number; planX: number; planZ: number } {
+  const isWallType = cab.type === "wall" || cab.type === "openWall" || cab.type === "cornerWall";
+  const gap = snapFlush ? 0 : 4;
+  let floorRight = 0;
+  let wallRight = 0;
+  let cursor = 0;
+  for (const c of existingCabinets) {
+    const cx = c.plan?.x ?? c.layout?.x ?? cursor;
+    const isWall = c.type === "wall" || c.type === "openWall" || c.type === "cornerWall";
+    const right = cx + c.width;
+    if (isWall) wallRight = Math.max(wallRight, right);
+    else floorRight = Math.max(floorRight, right);
+    cursor = Math.max(cursor + c.width + 4, right + 4);
+  }
+  const hasAnyWall = existingCabinets.some((c) => c.type === "wall" || c.type === "openWall" || c.type === "cornerWall");
+  const hasAnyFloor = existingCabinets.some((c) => !(c.type === "wall" || c.type === "openWall" || c.type === "cornerWall"));
+  const layoutX = Math.round(
+    isWallType
+      ? (hasAnyWall ? wallRight + gap : 0)
+      : (hasAnyFloor ? floorRight + gap : 0),
+  );
+  const layoutY = isWallType ? 1400 : 0;
+  const planX = Math.round(
+    isWallType
+      ? (hasAnyWall ? wallRight + gap : 0)
+      : (hasAnyFloor ? floorRight + gap : 0),
+  );
+  return { layoutX, layoutY, planX, planZ: 0 };
 }
 
 export function buildFromCatalogPreset(

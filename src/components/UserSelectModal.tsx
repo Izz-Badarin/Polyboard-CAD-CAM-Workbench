@@ -57,7 +57,7 @@ export function UserSelectModal({
   const picked = users.find((u) => u.id === pickedId) ?? null;
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-900/45 dark:bg-ink-950/90 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-900/75 dark:bg-ink-950/92 p-4">
       <div className="anim-rise w-full max-w-[440px] rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-ink-900 shadow-2xl dark:shadow-[0_30px_80px_-20px_rgba(0,0,0,0.9)]">
         <div className="flex items-center justify-between border-b border-slate-200 dark:border-white/[0.06] px-5 py-4">
           <div>

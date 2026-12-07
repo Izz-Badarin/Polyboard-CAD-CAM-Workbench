@@ -111,11 +111,11 @@ export function PanelPackDialog({
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true">
-      <div className="absolute inset-0 bg-slate-900/45 dark:bg-ink-950/80 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-slate-900/70 dark:bg-ink-950/88" onClick={onClose} />
       <div className="card anim-rise relative z-10 flex max-h-[88vh] w-full max-w-[1020px] flex-col p-5 shadow-2xl">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="card-h"><Layers size={17} className="text-amber-600 dark:text-amber-400" /> Add Pack of Panels</h2>
+            <h2 className="card-h"><Layers size={17} className="text-sky-600 dark:text-sky-400" /> Add Pack of Panels</h2>
             <p className="hint mt-1">
               Enter the sizes and quantities — every row becomes a standalone cut panel (no cabinet needed).
               Thickness <b>0</b> follows the project thickness for that material.

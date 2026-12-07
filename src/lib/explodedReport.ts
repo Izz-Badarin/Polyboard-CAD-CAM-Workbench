@@ -159,7 +159,7 @@ function explodedCabinetSvg(cab: Cabinet, S: Settings, grain: GrainOverrides, ro
         const hx = rx + 2 + h.x * sc;
         const hy = ry + 2 + (p.h - h.y) * sc;
         const hr = Math.max(0.9, Math.min(4, (h.dia / 2) * sc));
-        const hc = h.kind === "slide" ? "#38bdf8" : h.kind === "hinge" ? "#f87171" : "#f5b33c";
+        const hc = h.kind === "slide" ? "#2dd4bf" : h.kind === "hinge" ? "#f87171" : h.kind === "fitting" ? "#fb923c" : "#0284c7";
         out += `<circle cx="${f2(hx)}" cy="${f2(hy)}" r="${f2(hr)}" fill="${hc}" stroke="#111" stroke-width="0.3"/>`;
       }
     }
@@ -850,7 +850,7 @@ function drillingMapSvg(cab: Cabinet, S: Settings, side: 'L'|'R', grain: GrainOv
   );
   const VW = 420;
   const ox = 40, topPad = 44, gapY = 44;
-  const holeColor = (kind: string) => kind === "slide" ? "#38bdf8" : kind === "hinge" ? "#f87171" : "#f5b33c";
+  const holeColor = (kind: string) => kind === "slide" ? "#2dd4bf" : kind === "hinge" ? "#f87171" : kind === "fitting" ? "#fb923c" : "#0284c7";
   let out = "";
   let y = topPad;
 

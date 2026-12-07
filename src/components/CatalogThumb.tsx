@@ -4,10 +4,10 @@ import { useUiTheme } from "../lib/theme";
 export function CatalogThumb({ kind, className = "h-12 w-10" }: { kind: CatalogPreviewKind; className?: string }) {
   const isDark = useUiTheme() === "dark";
   const glass = kind === "wall-glass";
-  const isTall = kind.startsWith("tall-") || kind.startsWith("wardrobe-");
-  const hasKick = !kind.startsWith("wall-");
+  const isTall = kind.startsWith("tall-") || kind.startsWith("wardrobe-") || kind === "bookcase-tower";
+  const hasKick = !kind.startsWith("wall-") && kind !== "media-console";
   const bodyBottom = hasKick ? 41 : 45;
-  const bodyTop = 3;
+  const bodyTop = kind === "media-console" ? 16 : 3;
   const bodyH = bodyBottom - bodyTop;
 
   const frameFill = isDark ? "#0d1520" : "#ffffff";
@@ -16,9 +16,9 @@ export function CatalogThumb({ kind, className = "h-12 w-10" }: { kind: CatalogP
   const kickStroke = isDark ? "#334155" : "#94a3b8";
   const divStroke = isDark ? "#94a3b8" : "#64748b";
   const dashStroke = isDark ? "#475569" : "#94a3b8";
-  const accentAmber = isDark ? "#f5b33c" : "#d97706";
-  const accentAmberBg = isDark ? "#f5b33c33" : "#f59e0b26";
-  const accentSky = isDark ? "#38bdf8" : "#0284c7";
+  const accentAmber = isDark ? "#38bdf8" : "#0284c7";
+  const accentAmberBg = isDark ? "#38bdf82e" : "#0284c71f";
+  const accentSky = isDark ? "#2dd4bf" : "#0f766e";
   const innerBg = isDark ? "#111b29" : "#f1f5f9";
   const ovenBg = isDark ? "#1e293b" : "#e2e8f0";
   const fridgeBg = isDark ? "#0f172a" : "#eff6ff";
@@ -223,6 +223,24 @@ export function CatalogThumb({ kind, className = "h-12 w-10" }: { kind: CatalogP
           ))}
           {[29, 33, 37].map((y) => (
             <rect key={y} x="22" y={y} width="12" height="3" fill={accentAmberBg} stroke={accentAmber} strokeWidth="0.7" />
+          ))}
+        </>
+      )}
+
+      {kind === "bookcase-tower" && (
+        <>
+          {[10, 17, 24, 31, 38].map((y) => (
+            <line key={y} x1="5" y1={y} x2="35" y2={y} stroke={shelfStroke} strokeWidth="1" />
+          ))}
+        </>
+      )}
+
+      {kind === "media-console" && (
+        <>
+          <line x1="15" y1={bodyTop} x2="15" y2={bodyBottom} stroke={divStroke} strokeWidth="1" />
+          <line x1="25" y1={bodyTop} x2="25" y2={bodyBottom} stroke={divStroke} strokeWidth="1" />
+          {[9.5, 20, 30.5].map((x) => (
+            <line key={x} x1={x - 2.5} y1={bodyTop + bodyH * 0.45} x2={x + 2.5} y2={bodyTop + bodyH * 0.45} stroke={accentAmber} strokeWidth="1.2" strokeLinecap="round" />
           ))}
         </>
       )}

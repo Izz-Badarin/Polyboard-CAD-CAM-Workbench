@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { allPartsMerged, bandingByMaterial, columnFaceWidth, columnLayout, doorDims, effectiveHingeCount, glassDoorRefs, kickH, stackOn, stackedHeights, columnHasDrawers, type CutListOverrides, type RotationOverrides, type SizeOverrides, type SkipNestOverrides } from "../lib/model";
+import { allPartsMerged, allProjectPartsMerged, bandingByMaterial, columnFaceWidth, columnLayout, doorDims, effectiveHingeCount, glassDoorRefs, kickH, stackOn, stackedHeights, columnHasDrawers, type CutListOverrides, type RotationOverrides, type SizeOverrides, type SkipNestOverrides } from "../lib/model";
+import { fittingHardwareBom } from "../lib/polyboard";
 import { nestParts } from "../lib/nesting";
 import { bomOrderQty, plyMaterialById, wastePctOf } from "../lib/defaults";
 import type { Cabinet, Customer, PanelItem, ProjectInfo, Settings } from "../types";
 import { Btn, Chip } from "../components/ui";
-import { bomReportHtml, download, openPrintWindow } from "../lib/export";
+import { bomReportHtml, clientQuoteHtml, download, openPrintWindow, shopDrawingHtml } from "../lib/export";
 import { explodedReportHtml } from "../lib/explodedReport";
 import { captureAllCabinetShots, type CabShots } from "../lib/cabShots";
-import { FileText, FileSpreadsheet, Printer, Camera, Layers, PackageOpen, Loader2 } from "lucide-react";
+import { Compass, FileText, FileSpreadsheet, Printer, Camera, Layers, PackageOpen, Loader2 } from "lucide-react";
 import { bomCostKey, formatBomMoney, normalizeBomCurrency } from "../lib/bomCosting";
 
 interface Props {
@@ -40,6 +41,11 @@ export function BomTab({ cabinets, settings, panels = [], grain = {}, rotation =
   const [autoPhotos, setAutoPhotos] = useState(true);
   const [capturing, setCapturing] = useState<{ done: number; total: number } | null>(null);
   const [currencyDraft, setCurrencyDraft] = useState(project?.bomCurrency ?? "USD");
+  const [quoteMarkupPct, setQuoteMarkupPct] = useState(30);
+  const [quoteDelivery, setQuoteDelivery] = useState(0);
+  const [quoteInstall, setQuoteInstall] = useState(0);
+  const [quoteValidDays, setQuoteValidDays] = useState(14);
+  const [quoteNotes, setQuoteNotes] = useState("");
   const wastePct = wastePctOf(settings);
   const currency = normalizeBomCurrency(project?.bomCurrency);
 
@@ -71,7 +77,7 @@ export function BomTab({ cabinets, settings, panels = [], grain = {}, rotation =
       materials[m] = (materials[m] ?? 0) + (p.w / 1000) * (p.h / 1000) * p.qty;
       if (p.material === "back") backArea[m] = (backArea[m] ?? 0) + (p.w / 1000) * (p.h / 1000) * p.qty;
     };
-    allPartsMerged([], settings, grain, panels, rotation, {}, {}, cutListOverrides).forEach(addArea);
+    allProjectPartsMerged([], settings, project, grain, panels, rotation, {}, {}, cutListOverrides).forEach(addArea);
     cabinets.forEach((cab) => {
       allPartsMerged([cab], settings, grain, [], rotation, {}, {}, cutListOverrides).forEach(addArea);
       // HINGES are counted ONCE, from the door definitions below (loop + full
@@ -125,7 +131,7 @@ export function BomTab({ cabinets, settings, panels = [], grain = {}, rotation =
     // nest-only size overrides are honored exactly like the Nesting tab.
     // (The material-area lines above still count every part — a part cut
     // outside the nesting batch still consumes board.)
-    nestParts(allPartsMerged(cabinets, settings, grain, panels, rotation, skipNest, sizeOverride, cutListOverrides), settings).forEach((g) => {
+    nestParts(allProjectPartsMerged(cabinets, settings, project, grain, panels, rotation, skipNest, sizeOverride, cutListOverrides), settings).forEach((g) => {
       const k = `${g.material}@${g.matId ?? "def"}`;
       sheetCount[k] = (sheetCount[k] ?? 0) + g.sheets.length;
     });
@@ -177,8 +183,11 @@ export function BomTab({ cabinets, settings, panels = [], grain = {}, rotation =
     });
     if (railMm>0) rows.push({category:"Hardware",item:"Hanging rails",qty:Math.round((railMm/1000)*10)/10,unit:"m",note:"ordered per meter · each rail spans the column width · suits/dresses"});
     if (shelfPins>0) rows.push({category:"Hardware",item:"Shelf pins (32mm)",qty:shelfPins,unit:"pcs",note:`${totalShelves} shelves ×4`});
+    fittingHardwareBom(cabinets, settings).forEach((fh) => {
+      rows.push({ category: "Hardware", item: fh.item, qty: fh.qty, unit: fh.unit, note: fh.spec });
+    });
     return rows;
-  }, [cabinets, settings, panels, grain, rotation, skipNest, sizeOverride, cutListOverrides]);
+  }, [cabinets, settings, panels, project, grain, rotation, skipNest, sizeOverride, cutListOverrides]);
 
   const exportCsv = () => {
     const csvCell = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`;
@@ -252,6 +261,27 @@ export function BomTab({ cabinets, settings, panels = [], grain = {}, rotation =
     const unitCost = project?.bomUnitCosts?.[bomCostKey(row.category, row.item, row.unit)];
     return sum + (Number.isFinite(unitCost) ? bomOrderQty(row.qty, row.unit, row.item, wastePct) * unitCost! : 0);
   }, 0);
+  const quoteMarginAmount = bomCostTotal * (Math.max(0, quoteMarkupPct) / 100);
+  const quoteGrandTotal = bomCostTotal + quoteMarginAmount + Math.max(0, quoteDelivery) + Math.max(0, quoteInstall);
+  const exportClientQuote = (print = false) => {
+    const html = clientQuoteHtml(cabinets, settings, {
+      project,
+      customers,
+      panels,
+      grain,
+      rot: rotation,
+      skip: skipNest,
+      size: sizeOverride,
+      cutList: cutListOverrides,
+      markupPct: quoteMarkupPct,
+      deliveryFee: quoteDelivery,
+      installFee: quoteInstall,
+      validDays: quoteValidDays,
+      quoteNotes,
+    });
+    if (print) openPrintWindow(html);
+    else download(`Client-Quote-${(project?.name || "project").replace(/[^\w\-]+/g, "_")}.html`, html, "text/html");
+  };
   const pricedBomLines = bom.filter((row) => Number.isFinite(project?.bomUnitCosts?.[bomCostKey(row.category, row.item, row.unit)])).length;
   const setUnitCost = (key: string, rawValue: string) => {
     const costs = { ...(project?.bomUnitCosts ?? {}) };
@@ -277,14 +307,17 @@ export function BomTab({ cabinets, settings, panels = [], grain = {}, rotation =
       <div className="card p-4">
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
-            <h2 className="card-h"><FileText size={17} className="text-amber-600 dark:text-amber-400" /> Bill of Materials & Hardware</h2>
-            <p className="hint mt-1">Sheet counts from nesting output (M) · slides by real depth pairs/drawer · hinges from the new rule &lt;900→2 … ≥3000→6 incl. glass/full doors (U) · handles removed (L) · glass doors listed HERE only — purchased, never in the DXF. Full multi-page report includes 3D PNG (E1) + dimensioned elevation (D2) for customer approval (O). <span className="text-amber-700 dark:text-amber-300">Net</span> = real quantity · <span className="text-emerald-700 dark:text-emerald-300">Order</span> = net + {wastePct}% waste/loss (Settings → BOM) — what to actually buy.</p>
+            <h2 className="card-h"><FileText size={17} className="text-sky-600 dark:text-sky-400" /> Bill of Materials & Hardware</h2>
+            <p className="hint mt-1">Sheet counts from nesting output (M) · slides by real depth pairs/drawer · hinges from the new rule &lt;900→2 … ≥3000→6 incl. glass/full doors (U) · handles removed (L) · glass doors listed HERE only — purchased, never in the DXF. Full multi-page report includes 3D PNG (E1) + dimensioned elevation (D2) for customer approval (O). <span className="text-sky-700 dark:text-sky-300">Net</span> = real quantity · <span className="text-teal-700 dark:text-teal-300">Order</span> = net + {wastePct}% waste/loss (Settings → BOM) — what to actually buy.</p>
           </div>
           <div className="flex gap-2 flex-wrap">
             <Btn size="sm" onClick={exportCsv}><FileSpreadsheet size={14} /> CSV</Btn>
             <Btn size="sm" variant="ok" onClick={exportHtml}><Printer size={14} /> Simple HTML</Btn>
             <Btn size="sm" variant="warn" onClick={() => fullReport(true)} title="Multi-page customer report — cover, 3D screenshot (E1), front elevation D2, cabinets, BOM, cut list by material, nesting, banding"><FileText size={14} /> Full Report (print)</Btn>
             <Btn size="sm" onClick={() => fullReport(false)} title="Save multi-page BOM report as HTML file"><FileText size={14} /> Save Full Report</Btn>
+            <Btn size="sm" variant="ok" onClick={() => openPrintWindow(shopDrawingHtml(cabinets, settings, project, grain, panels, rotation, sizeOverride, cutListOverrides))} title="Landscape Shop Drawing sheet with dimensioned elevation, Side L vs divider boring datum schedule, and cut list">
+              <Compass size={14} /> Shop Drawing (print)
+            </Btn>
             <Btn size="sm" variant="ok" onClick={() => void explodedReport(true)} title="Exploded per-cabinet report - each cabinet gets its own pages: exploded view, open-door view, drilling map, panel size table and hardware">
               {capturing ? <Loader2 size={14} className="animate-spin" /> : <Layers size={14} />} {capturing ? `Capturing ${capturing.done}/${capturing.total}…` : "Exploded Per-Cab (print)"}
             </Btn>
@@ -293,7 +326,7 @@ export function BomTab({ cabinets, settings, panels = [], grain = {}, rotation =
             </Btn>
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 dark:border-white/10 px-2 py-1 text-[11.5px] text-ink-300" title="Capture ISO / front / left / EXPLODED photos of every cabinet automatically (no screenshots needed) and embed them in the Exploded Report — cabinet only, no panels">
               <input type="checkbox" className="chk" checked={autoPhotos} onChange={(e) => setAutoPhotos(e.target.checked)} />
-              <Camera size={13} className="text-cyan-700 dark:text-cyan-300" /> Auto ISO / front / left / exploded photos
+              <Camera size={13} className="text-sky-700 dark:text-sky-300" /> Auto ISO / front / left / exploded photos
             </label>
           </div>
         </div>
@@ -304,11 +337,11 @@ export function BomTab({ cabinets, settings, panels = [], grain = {}, rotation =
           </div>
         )}
         {!lastScreenshot && (
-          <div className="mt-3 rounded-lg border border-amber-500/30 dark:border-amber-400/20 bg-amber-50 dark:bg-amber-400/[0.05] px-3 py-2 text-[11.5px] text-amber-900 dark:text-amber-200/90">
+          <div className="mt-3 rounded-lg border border-sky-500/30 dark:border-sky-400/20 bg-sky-50 dark:bg-sky-400/[0.05] px-3 py-2 text-[11.5px] text-sky-900 dark:text-sky-200/90">
             <Camera size={12} className="inline mr-1 -mt-0.5" /> No 3D screenshot yet — go to <b>3D View</b> → click <b>PNG</b>. It saves automatically and will be embedded in the Full Report (O).
           </div>
         )}
-        <div className="mt-2 rounded-lg border border-cyan-500/30 dark:border-cyan-400/20 bg-cyan-50 dark:bg-cyan-400/[0.05] px-3 py-2 text-[11.5px] text-cyan-900 dark:text-cyan-200/90">
+        <div className="mt-2 rounded-lg border border-teal-500/30 dark:border-teal-400/20 bg-teal-50 dark:bg-teal-400/[0.05] px-3 py-2 text-[11.5px] text-teal-900 dark:text-teal-200/90">
           <PackageOpen size={12} className="inline mr-1 -mt-0.5" /> <b>Exploded Per-Cabinet Report</b> - every cabinet gets its own pages: big 3D photos (ISO / front / left / <b>exploded</b>), fixed 2D exploded schematic, <b>interactive assemble⇄explode diagram</b>, open-door view (real hinge counts), drilling map, panel size table and hardware.
         </div>
       </div>
@@ -334,6 +367,53 @@ export function BomTab({ cabinets, settings, panels = [], grain = {}, rotation =
           <label className="text-[11px] text-ink-400" htmlFor="bom-currency">Currency</label>
           <input id="bom-currency" className="inp w-20 uppercase" aria-label="Currency code" maxLength={3} value={currencyDraft} onChange={(event) => setCurrencyDraft(event.target.value.toUpperCase())} onBlur={commitCurrency} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
           <strong className="text-lg font-bold text-emerald-700 dark:text-emerald-300">{formatBomMoney(bomCostTotal, currency)}</strong>
+        </div>
+      </div>
+
+      <div className="card space-y-3 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-[13px] font-semibold text-ink-100">Client Quote & Commercial Pricing</h3>
+            <p className="mt-0.5 text-[11px] text-ink-400">Builds a clean client-facing proposal from priced BOM materials + workshop margin + delivery & installation.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Btn size="sm" variant="ok" onClick={() => exportClientQuote(true)}>
+              <Printer size={14} /> Print Client Quote PDF
+            </Btn>
+            <Btn size="sm" onClick={() => exportClientQuote(false)}>
+              <FileText size={14} /> Save Quote HTML
+            </Btn>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <label className="text-[11px] text-ink-300">
+            Workshop markup (%)
+            <input type="number" min={0} step={1} className="inp mt-1 w-full font-mono" value={quoteMarkupPct} onChange={(e) => setQuoteMarkupPct(Math.max(0, Number(e.target.value) || 0))} />
+          </label>
+          <label className="text-[11px] text-ink-300">
+            Delivery fee ({currency})
+            <input type="number" min={0} step={1} className="inp mt-1 w-full font-mono" value={quoteDelivery} onChange={(e) => setQuoteDelivery(Math.max(0, Number(e.target.value) || 0))} />
+          </label>
+          <label className="text-[11px] text-ink-300">
+            Installation fee ({currency})
+            <input type="number" min={0} step={1} className="inp mt-1 w-full font-mono" value={quoteInstall} onChange={(e) => setQuoteInstall(Math.max(0, Number(e.target.value) || 0))} />
+          </label>
+          <label className="text-[11px] text-ink-300">
+            Validity (days)
+            <input type="number" min={1} step={1} className="inp mt-1 w-full font-mono" value={quoteValidDays} onChange={(e) => setQuoteValidDays(Math.max(1, Math.round(Number(e.target.value) || 14)))} />
+          </label>
+        </div>
+        <label className="block text-[11px] text-ink-300">
+          Terms & quote notes (optional)
+          <textarea rows={2} className="inp mt-1 w-full text-[12px]" placeholder="e.g., 50% deposit on sign-off, 14 business day lead time, warranty 2 years…" value={quoteNotes} onChange={(e) => setQuoteNotes(e.target.value)} />
+        </label>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-500/30 dark:border-sky-400/20 bg-sky-50 dark:bg-sky-400/[0.05] px-3 py-2 text-[12px]">
+          <span className="text-ink-300">
+            Base <strong className="font-mono">{formatBomMoney(bomCostTotal, currency)}</strong> · Margin <strong className="font-mono">{formatBomMoney(quoteMarginAmount, currency)}</strong> ({quoteMarkupPct}%) · Delivery/Install <strong className="font-mono">{formatBomMoney(quoteDelivery + quoteInstall, currency)}</strong>
+          </span>
+          <strong className="font-mono text-base font-bold text-sky-700 dark:text-sky-300">
+            Client Total: {formatBomMoney(quoteGrandTotal, currency)}
+          </strong>
         </div>
       </div>
     </div>

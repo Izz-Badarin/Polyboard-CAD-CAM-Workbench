@@ -33169,6 +33169,422 @@ function createSyntecAtcProfile(id) {
   };
 }
 
+// src/lib/polyboard.ts
+var DEFAULT_METHOD_ID = "method-standard-flush";
+var NO_FITTING = { type: "none", edgeInsetMm: 37, countRule: "auto" };
+function defaultManufacturingMethods() {
+  return [
+    {
+      id: DEFAULT_METHOD_ID,
+      name: "Standard Flush-Top Overlay",
+      description: "Classic shop standard: sides full height, nail-on/applied back, separate kick box, no fitting bores.",
+      builtin: true,
+      structure: {
+        topPriority: "underpass",
+        bottomPriority: "underpass",
+        backMode: "applied",
+        backGrooveDepthMm: 8,
+        backRearClearanceMm: 12,
+        plinthMode: "separate-box"
+      },
+      edgeRules: "carcassFrontOnly",
+      edgeThicknessMm: 1,
+      fittings: {
+        topSide: { ...NO_FITTING },
+        bottomSide: { ...NO_FITTING },
+        divisionJoin: { ...NO_FITTING },
+        fixedShelfJoin: { ...NO_FITTING },
+        backJoin: { ...NO_FITTING }
+      }
+    },
+    {
+      id: "method-euro-minifix",
+      name: "Euro Cam-Lock (Minifix + Dowel)",
+      description: "Sides overpass top & bottom, 8mm grooved recessed back, \xD815 Minifix cam pockets + \xD88 dowels, levelling legs.",
+      builtin: true,
+      structure: {
+        topPriority: "underpass",
+        bottomPriority: "underpass",
+        backMode: "grooved",
+        backGrooveDepthMm: 8,
+        backRearClearanceMm: 12,
+        plinthMode: "legs"
+      },
+      edgeRules: "visibleSidesAndFront",
+      edgeThicknessMm: 1,
+      fittings: {
+        topSide: { type: "minifix", edgeInsetMm: 37, countRule: "auto" },
+        bottomSide: { type: "minifix", edgeInsetMm: 37, countRule: "auto" },
+        divisionJoin: { type: "dowel", edgeInsetMm: 37, countRule: "2" },
+        fixedShelfJoin: { type: "minifix", edgeInsetMm: 37, countRule: "2" },
+        backJoin: { ...NO_FITTING }
+      }
+    },
+    {
+      id: "method-grooved-kitchen",
+      name: "Heavy Overpass Kitchen",
+      description: "Top & bottom overpass sides for load bearing, grooved 9mm back, Confirmat 7\xD750 joints, 2mm PVC edges.",
+      builtin: true,
+      structure: {
+        topPriority: "overpass",
+        bottomPriority: "overpass",
+        backMode: "grooved",
+        backGrooveDepthMm: 9,
+        backRearClearanceMm: 14,
+        plinthMode: "separate-box"
+      },
+      edgeRules: "allSides",
+      edgeThicknessMm: 2,
+      fittings: {
+        topSide: { type: "confirmat", edgeInsetMm: 37, countRule: "auto" },
+        bottomSide: { type: "confirmat", edgeInsetMm: 37, countRule: "auto" },
+        divisionJoin: { type: "dowel", edgeInsetMm: 37, countRule: "2" },
+        fixedShelfJoin: { type: "cabineo", edgeInsetMm: 37, countRule: "2" },
+        backJoin: { ...NO_FITTING }
+      }
+    },
+    {
+      id: "method-confirmat-nail",
+      name: "Confirmat + Integrated Plinth Sides",
+      description: "Top overpasses sides, applied rear back, notched integrated kick sides, Confirmat screw pilots.",
+      builtin: true,
+      structure: {
+        topPriority: "overpass",
+        bottomPriority: "underpass",
+        backMode: "applied",
+        backGrooveDepthMm: 8,
+        backRearClearanceMm: 10,
+        plinthMode: "integrated-sides"
+      },
+      edgeRules: "carcassFrontOnly",
+      edgeThicknessMm: 0.4,
+      fittings: {
+        topSide: { type: "confirmat", edgeInsetMm: 37, countRule: "auto" },
+        bottomSide: { type: "confirmat", edgeInsetMm: 37, countRule: "auto" },
+        divisionJoin: { type: "confirmat", edgeInsetMm: 37, countRule: "2" },
+        fixedShelfJoin: { type: "dowel", edgeInsetMm: 37, countRule: "2" },
+        backJoin: { ...NO_FITTING }
+      }
+    }
+  ];
+}
+function cleanRule(raw, fb = NO_FITTING) {
+  const validTypes = ["none", "minifix", "dowel", "confirmat", "cabineo"];
+  const validRules = ["auto", "2", "3", "pitch32"];
+  return {
+    type: validTypes.includes(raw?.type) ? raw.type : fb.type,
+    edgeInsetMm: Number.isFinite(raw?.edgeInsetMm) && (raw.edgeInsetMm ?? 0) >= 12 ? Math.min(120, raw.edgeInsetMm) : fb.edgeInsetMm,
+    countRule: validRules.includes(raw?.countRule) ? raw.countRule : fb.countRule,
+    ...Number.isFinite(raw?.pitchMm) && (raw.pitchMm ?? 0) >= 32 ? { pitchMm: Math.round(raw.pitchMm) } : {}
+  };
+}
+function migrateManufacturingMethods(raw) {
+  const builtins = defaultManufacturingMethods();
+  const list = Array.isArray(raw) && raw.length ? raw : builtins;
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  const std = builtins[0];
+  for (const item of list) {
+    if (!item || typeof item !== "object" || typeof item.id !== "string" || !item.id.trim() || seen.has(item.id)) continue;
+    seen.add(item.id);
+    const matchingBuiltin = builtins.find((b) => b.id === item.id) ?? std;
+    const thk = item.edgeThicknessMm === 0.4 || item.edgeThicknessMm === 1 || item.edgeThicknessMm === 2 ? item.edgeThicknessMm : matchingBuiltin.edgeThicknessMm;
+    out.push({
+      id: item.id,
+      name: String(item.name ?? matchingBuiltin.name).trim() || matchingBuiltin.name,
+      description: item.description ? String(item.description) : matchingBuiltin.description,
+      builtin: item.builtin ?? matchingBuiltin.builtin,
+      structure: {
+        topPriority: item.structure?.topPriority === "overpass" ? "overpass" : "underpass",
+        bottomPriority: item.structure?.bottomPriority === "overpass" ? "overpass" : "underpass",
+        backMode: item.structure?.backMode === "grooved" || item.structure?.backMode === "rabbeted" || item.structure?.backMode === "inset" ? item.structure.backMode : "applied",
+        backGrooveDepthMm: Number.isFinite(item.structure?.backGrooveDepthMm) ? Math.max(4, Math.min(14, Number(item.structure.backGrooveDepthMm))) : matchingBuiltin.structure.backGrooveDepthMm,
+        backRearClearanceMm: Number.isFinite(item.structure?.backRearClearanceMm) ? Math.max(0, Math.min(40, Number(item.structure.backRearClearanceMm))) : matchingBuiltin.structure.backRearClearanceMm,
+        plinthMode: item.structure?.plinthMode === "integrated-sides" || item.structure?.plinthMode === "legs" ? item.structure.plinthMode : "separate-box"
+      },
+      edgeRules: item.edgeRules === "visibleSidesAndFront" || item.edgeRules === "allSides" ? item.edgeRules : "carcassFrontOnly",
+      edgeThicknessMm: thk,
+      fittings: {
+        topSide: cleanRule(item.fittings?.topSide, matchingBuiltin.fittings.topSide),
+        bottomSide: cleanRule(item.fittings?.bottomSide, matchingBuiltin.fittings.bottomSide),
+        divisionJoin: cleanRule(item.fittings?.divisionJoin, matchingBuiltin.fittings.divisionJoin),
+        fixedShelfJoin: cleanRule(item.fittings?.fixedShelfJoin, matchingBuiltin.fittings.fixedShelfJoin),
+        backJoin: cleanRule(item.fittings?.backJoin, matchingBuiltin.fittings.backJoin)
+      }
+    });
+  }
+  if (!out.some((m2) => m2.id === DEFAULT_METHOD_ID)) out.unshift(std);
+  return out;
+}
+function resolveCabinetMethod(cab, S2) {
+  const list = S2.manufacturingMethods?.length ? S2.manufacturingMethods : defaultManufacturingMethods();
+  const base = list.find((m2) => m2.id === cab.methodId) ?? list.find((m2) => m2.id === S2.activeMethodId) ?? list[0];
+  const ov = cab.panelOverrides;
+  const topPriority = ov?.["top"]?.priority ?? cab.structureOverride?.topPriority ?? base.structure.topPriority;
+  const bottomPriority = ov?.["bottom"]?.priority ?? cab.structureOverride?.bottomPriority ?? base.structure.bottomPriority;
+  return {
+    ...base,
+    structure: {
+      ...base.structure,
+      ...cab.structureOverride ?? {},
+      topPriority,
+      bottomPriority
+    }
+  };
+}
+function methodUsesCustomGeometry(method) {
+  const s = method.structure;
+  return s.topPriority !== "underpass" || s.bottomPriority !== "underpass" || s.backMode !== "applied" || s.plinthMode !== "separate-box";
+}
+function solveCarcassJoints(cab, S2, method, boxH, frontThkVal, backThkVal) {
+  const T = S2.bodyThk;
+  const W = cab.width;
+  const insideW = Math.max(40, W - 2 * T);
+  const topOver = method.structure.topPriority === "overpass";
+  const bottomOver = method.structure.bottomPriority === "overpass";
+  const backMode = method.structure.backMode;
+  const plinthMode = method.structure.plinthMode;
+  const frontDeduction = cab.hasFronts !== false ? frontThkVal : 0;
+  const appliedBackDeduction = backMode === "applied" && cab.hasBack !== false ? backThkVal : 0;
+  const depthMm = Math.max(40, cab.depth - frontDeduction - appliedBackDeduction);
+  const sideH = Math.max(40, boxH - (topOver ? T : 0) - (bottomOver ? T : 0));
+  const sideYOffset = bottomOver ? T : 0;
+  const topW = topOver ? W : insideW;
+  const bottomW = bottomOver ? W : insideW;
+  const grooveDepthMm = Math.max(4, Math.min(T - 4, method.structure.backGrooveDepthMm));
+  const grooveWidthMm = Math.max(4, backThkVal + 0.5);
+  const innerClearH = Math.max(40, boxH - 2 * T);
+  let backW = Math.max(W - 2, boxH - 2);
+  let backH = Math.min(W - 2, boxH - 2);
+  let backInsetFromRear = 0;
+  if (backMode === "grooved") {
+    const rawW = insideW + 2 * grooveDepthMm - 1;
+    const rawH = innerClearH + 2 * grooveDepthMm - 1;
+    backW = Math.max(rawW, rawH);
+    backH = Math.min(rawW, rawH);
+    backInsetFromRear = Math.min(method.structure.backRearClearanceMm, Math.max(0, depthMm - grooveWidthMm - 8));
+  } else if (backMode === "rabbeted") {
+    const rawW = insideW + 2 * grooveDepthMm - 1;
+    const rawH = innerClearH + 2 * grooveDepthMm - 1;
+    backW = Math.max(rawW, rawH);
+    backH = Math.min(rawW, rawH);
+    backInsetFromRear = 0;
+  } else if (backMode === "inset") {
+    const rawW = Math.max(20, insideW - 1);
+    const rawH = Math.max(20, innerClearH - 1);
+    backW = Math.max(rawW, rawH);
+    backH = Math.min(rawW, rawH);
+    backInsetFromRear = Math.min(method.structure.backRearClearanceMm, Math.max(0, depthMm - backThkVal - 8));
+  }
+  return {
+    topOver,
+    bottomOver,
+    sideH,
+    sideYOffset,
+    topW,
+    bottomW,
+    insideW,
+    depthMm,
+    backMode,
+    plinthMode,
+    backW,
+    backH,
+    backInsetFromRear,
+    grooveDepthMm,
+    grooveWidthMm
+  };
+}
+function methodDefaultBand(role, method, legacyBand) {
+  if (method.edgeRules === "allSides") {
+    return { top: true, bottom: true, left: true, right: true };
+  }
+  if (method.edgeRules === "visibleSidesAndFront") {
+    if (role === "side-L" || role === "side-R") return { top: true, bottom: true, left: true, right: true };
+    if (role === "top" || role === "bottom") return { top: true, bottom: false, left: true, right: true };
+  }
+  return { ...legacyBand };
+}
+function applyPanelOverrideToPart(part, cab, method, axis = "none") {
+  const key = part.panelKey;
+  const ov = key ? cab.panelOverrides?.[key] : void 0;
+  let next = {
+    ...part,
+    edgeThicknessMm: ov?.edgeThicknessMm ?? part.edgeThicknessMm ?? method.edgeThicknessMm
+  };
+  if (!ov) return next;
+  if (ov.band) next = { ...next, band: { ...ov.band } };
+  if (ov.matId !== void 0 && next.material === "plywood") {
+    next = { ...next, matId: ov.matId ?? void 0 };
+  }
+  if (ov.grainLock !== void 0 && ov.grainLock !== null) {
+    next = { ...next, grain: ov.grainLock };
+  }
+  const frontIn = Number.isFinite(ov.frontInsetMm) ? Math.max(0, Math.min(200, ov.frontInsetMm)) : 0;
+  const rearIn = Number.isFinite(ov.rearInsetMm) ? Math.max(0, Math.min(200, ov.rearInsetMm)) : 0;
+  if ((frontIn > 0 || rearIn > 0) && axis !== "none") {
+    if (axis === "depth-w") next = { ...next, w: Math.max(40, Math.round((next.w - frontIn - rearIn) * 10) / 10) };
+    else if (axis === "depth-h") next = { ...next, h: Math.max(40, Math.round((next.h - frontIn - rearIn) * 10) / 10) };
+  }
+  const tags = [];
+  if (ov.band) tags.push("custom banding");
+  if (frontIn > 0) tags.push(`front -${frontIn}mm`);
+  if (rearIn > 0) tags.push(`rear -${rearIn}mm`);
+  if (tags.length) next = { ...next, note: next.note ? `${next.note} \xB7 ${tags.join(" \xB7 ")}` : tags.join(" \xB7 ") };
+  return next;
+}
+function fittingPositions(spanMm, rule) {
+  if (rule.type === "none" || spanMm < 90) return [];
+  const inset = Math.max(24, Math.min(rule.edgeInsetMm || 37, spanMm / 3));
+  if (rule.countRule === "2") return [inset, spanMm - inset];
+  if (rule.countRule === "3") return [inset, spanMm / 2, spanMm - inset];
+  if (rule.countRule === "pitch32") {
+    const pitch = Math.max(32, rule.pitchMm ?? 128);
+    const out = [];
+    for (let x = inset; x <= spanMm - inset + 0.5; x += pitch) out.push(Math.round(x * 10) / 10);
+    if (out.length < 2) return [inset, spanMm - inset];
+    return out;
+  }
+  return spanMm >= 450 ? [inset, spanMm / 2, spanMm - inset] : [inset, spanMm - inset];
+}
+function pushSafeFittingHole(part, x, y, dia, depth) {
+  const rad = dia / 2;
+  if (x - rad < 2 || x + rad > part.w - 2 || y - rad < 2 || y + rad > part.h - 2) return false;
+  const maxDepth = Math.max(4, Math.min(depth, part.thickness));
+  for (const existing of part.holes) {
+    if (Math.hypot(existing.x - x, existing.y - y) < (existing.dia + dia) / 2 + 1.5) return false;
+  }
+  for (const gr of part.grooves) {
+    const nx = Math.max(Math.min(gr.x1, gr.x2), Math.min(x, Math.max(gr.x1, gr.x2)));
+    const ny = Math.max(Math.min(gr.y1, gr.y2), Math.min(y, Math.max(gr.y1, gr.y2)));
+    if (Math.hypot(x - nx, y - ny) < rad + 1) return false;
+  }
+  const hole = { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, dia, depth: maxDepth, kind: "fitting" };
+  part.holes.push(hole);
+  return true;
+}
+function applyJointFittings(receivingSpan, sidePart, edgeSide, joinPos, overpassingSpan, rule, bodyThk, sideInvertedX) {
+  if (rule.type === "none") return;
+  const positions = fittingPositions(Math.min(receivingSpan.h, sidePart.w), rule);
+  if (!positions.length) return;
+  const ySide = joinPos === "top" ? sidePart.h - bodyThk / 2 : bodyThk / 2;
+  const xSpanJointCenter = edgeSide === "left" ? bodyThk / 2 : receivingSpan.w - bodyThk / 2;
+  const xCamCenter = edgeSide === "left" ? 34 : receivingSpan.w - 34;
+  for (const depthPos of positions) {
+    const sx = sideInvertedX ? sidePart.w - depthPos : depthPos;
+    if (rule.type === "minifix") {
+      if (overpassingSpan) {
+        const yCam = joinPos === "top" ? sidePart.h - 34 : 34;
+        pushSafeFittingHole(sidePart, sx, yCam, 15, Math.min(13, bodyThk - 2));
+        pushSafeFittingHole(receivingSpan, xSpanJointCenter, depthPos, 5, Math.min(11, bodyThk - 2));
+      } else {
+        pushSafeFittingHole(receivingSpan, xCamCenter, depthPos, 15, Math.min(13, bodyThk - 2));
+        pushSafeFittingHole(sidePart, sx, ySide, 8, Math.min(12, bodyThk - 2));
+        if (depthPos + 32 < receivingSpan.h - 28) {
+          pushSafeFittingHole(receivingSpan, xSpanJointCenter, depthPos + 32, 8, Math.min(12, bodyThk - 2));
+          pushSafeFittingHole(sidePart, sideInvertedX ? sidePart.w - (depthPos + 32) : depthPos + 32, ySide, 8, Math.min(12, bodyThk - 2));
+        }
+      }
+    } else if (rule.type === "dowel") {
+      pushSafeFittingHole(sidePart, sx, ySide, 8, Math.min(12, bodyThk - 2));
+      pushSafeFittingHole(receivingSpan, xSpanJointCenter, depthPos, 8, Math.min(12, bodyThk - 2));
+    } else if (rule.type === "confirmat") {
+      if (overpassingSpan) {
+        pushSafeFittingHole(receivingSpan, xSpanJointCenter, depthPos, 5, bodyThk);
+      } else {
+        pushSafeFittingHole(sidePart, sx, ySide, 5, bodyThk);
+      }
+    } else if (rule.type === "cabineo") {
+      const yCab = joinPos === "top" ? sidePart.h - 14 : 14;
+      if (overpassingSpan) {
+        pushSafeFittingHole(sidePart, sx, yCab, 15, Math.min(12, bodyThk - 2));
+      } else {
+        const xCab = edgeSide === "left" ? 14 : receivingSpan.w - 14;
+        pushSafeFittingHole(receivingSpan, xCab, depthPos, 15, Math.min(12, bodyThk - 2));
+      }
+    }
+  }
+}
+var BASE_TYPES = /* @__PURE__ */ new Set(["base", "doorBase", "sinkBase", "cooktopBase", "cornerBase", "baseDoorFixed", "L", "C", "custom"]);
+function computeAutoCountertopRuns(cabs, room) {
+  if (!room.countertop.enabled || !room.countertop.autoFromBase) return [];
+  const placedBase = [];
+  let cursorX = 0;
+  for (const cab of cabs) {
+    const rotDeg = cab.plan?.rotDeg ?? 0;
+    const swapped = Math.round(rotDeg / 90) % 2 !== 0;
+    const spanW = swapped ? cab.depth : cab.width;
+    const spanD = swapped ? cab.width : cab.depth;
+    const px2 = cab.plan?.x ?? cab.layout?.x ?? cursorX;
+    const pz2 = cab.plan?.z ?? 0;
+    cursorX = Math.max(cursorX + spanW, px2 + spanW);
+    if (!BASE_TYPES.has(cab.type) || cab.height > 1050) continue;
+    placedBase.push({ x: px2, z: pz2, w: spanW, h: cab.height, d: spanD, cab });
+  }
+  if (!placedBase.length) return [];
+  const sorted = [...placedBase].sort((a, b) => a.x - b.x);
+  const runs = [];
+  for (const item of sorted) {
+    const match = runs.find((run) => {
+      const last = run[run.length - 1];
+      return Math.abs(last.z - item.z) <= 80 && item.x <= last.x + last.w + 160;
+    });
+    if (match) match.push(item);
+    else runs.push([item]);
+  }
+  return runs.map((run, idx) => {
+    const minX = Math.min(...run.map((r3) => r3.x)) - room.countertop.sideOverhang;
+    const maxX = Math.max(...run.map((r3) => r3.x + r3.w)) + room.countertop.sideOverhang;
+    const minZ = Math.min(...run.map((r3) => r3.z));
+    const maxD = Math.max(...run.map((r3) => r3.d)) + room.countertop.frontOverhang;
+    const topY = Math.max(...run.map((r3) => r3.h));
+    const cutouts = [...room.countertop.cutouts ?? []];
+    for (const item of run) {
+      if (item.cab.type === "sinkBase") {
+        const cw = Math.min(item.w - 80, 760);
+        const cd = Math.min(item.d - 110, 440);
+        if (cw > 200 && cd > 200) {
+          cutouts.push({
+            id: `auto-sink-${item.cab.id}`,
+            label: `Sink cutout (${item.cab.name})`,
+            shape: "rect",
+            x: item.x - minX + (item.w - cw) / 2,
+            z: Math.max(50, (item.d - cd) / 2),
+            width: cw,
+            depth: cd,
+            cabinetId: item.cab.id
+          });
+        }
+      } else if (item.cab.type === "cooktopBase") {
+        const cw = Math.min(item.w - 80, 560);
+        const cd = Math.min(item.d - 90, 480);
+        if (cw > 200 && cd > 200) {
+          cutouts.push({
+            id: `auto-hob-${item.cab.id}`,
+            label: `Cooktop cutout (${item.cab.name})`,
+            shape: "rect",
+            x: item.x - minX + (item.w - cw) / 2,
+            z: Math.max(45, (item.d - cd) / 2),
+            width: cw,
+            depth: cd,
+            cabinetId: item.cab.id
+          });
+        }
+      }
+    }
+    return {
+      id: `slab-${idx + 1}`,
+      x: Math.round(minX * 10) / 10,
+      y: topY,
+      z: minZ,
+      width: Math.round((maxX - minX) * 10) / 10,
+      depth: Math.round(maxD * 10) / 10,
+      thickness: room.countertop.thickness,
+      backsplashH: room.countertop.backsplashH,
+      cutouts
+    };
+  });
+}
+
 // src/lib/defaults.ts
 var uid = () => Math.random().toString(36).slice(2, 10);
 var DEFAULT_PLY_ID = "ply-default";
@@ -33448,6 +33864,9 @@ function migrateSettings(raw) {
   base.plyMaterials = lib;
   base.defaultPlyId = lib.some((m2) => m2.id === base.defaultPlyId) ? base.defaultPlyId : lib[0].id;
   base.bomWastePct = wastePctOf(base);
+  base.manufacturingMethods = migrateManufacturingMethods(raw?.manufacturingMethods);
+  base.activeMethodId = base.manufacturingMethods.some((m2) => m2.id === raw?.activeMethodId) ? raw.activeMethodId : DEFAULT_METHOD_ID;
+  if (!raw?.colorEdge || raw.colorEdge === "#f5b33c") base.colorEdge = "#0284c7";
   return base;
 }
 var DEFAULT_SETTINGS = {
@@ -33515,7 +33934,7 @@ var DEFAULT_SETTINGS = {
   colorBack: "#a08a6a",
   colorKick: "#b78a58",
   // matches plywood by default
-  colorEdge: "#f5b33c",
+  colorEdge: "#0284c7",
   opacityPlywood: 1,
   opacityMdf: 1,
   opacityBack: 1,
@@ -33580,7 +33999,9 @@ var DEFAULT_SETTINGS = {
     showToolEnvelope: true,
     showTabMarkers: true
   },
-  toolpathValidationRecords: []
+  toolpathValidationRecords: [],
+  manufacturingMethods: defaultManufacturingMethods(),
+  activeMethodId: DEFAULT_METHOD_ID
 };
 function wastePctOf(S2) {
   const v = Number(S2?.bomWastePct);
@@ -34793,6 +35214,11 @@ var kickH = (c, S2) => hasKick(c) ? S2.kickHeight : 0;
 var boxHeight = (c, S2) => c.height - kickH(c, S2);
 var backThkOf = (c, S2) => c.hasBack !== false && c.backMaterial === "plywood" ? S2.bodyThk : S2.backThk;
 var carcassDepth = (c, S2) => Math.max(40, c.depth - (c.hasFronts !== false ? frontThk(c, S2) : 0) - (c.hasBack !== false ? backThkOf(c, S2) : 0));
+function effectiveCarcassDepth(c, S2) {
+  const method = resolveCabinetMethod(c, S2);
+  if (method.structure.backMode === "applied") return carcassDepth(c, S2);
+  return Math.max(40, c.depth - (c.hasFronts !== false ? frontThk(c, S2) : 0));
+}
 function frontThk(c, S2) {
   for (const r3 of c.rows) for (const col of r3.columns) if (col.door) {
     const d = col.door;
@@ -35049,6 +35475,7 @@ function generateCabinetParts(cab, S2) {
   const T = S2.bodyThk;
   const parts = [];
   const cabinetPly = plyMaterialOf(S2, cab);
+  const method = resolveCabinetMethod(cab, S2);
   const mk = (p) => {
     const partPly = p.material === "plywood" ? plyMaterialById(S2, p.matId ?? cabinetPly.id) : null;
     const part = {
@@ -35062,6 +35489,7 @@ function generateCabinetParts(cab, S2) {
       shape: "rect",
       outline: [],
       note: "",
+      edgeThicknessMm: method.edgeThicknessMm,
       ...p,
       // every plywood part carries the cabinet's plywood material id (same
       // thickness — the material only differs in name/color) so the cut list,
@@ -35072,8 +35500,10 @@ function generateCabinetParts(cab, S2) {
       w: Math.max(5, Math.round(p.w * 10) / 10),
       h: Math.max(5, Math.round(p.h * 10) / 10)
     };
-    parts.push(part);
-    return part;
+    const axis = part.panelKey?.startsWith("side-") || part.panelKey?.startsWith("upright:") ? "depth-w" : part.panelKey === "top" || part.panelKey === "bottom" || part.panelKey?.startsWith("shelf:") || part.panelKey?.startsWith("row:") ? "depth-h" : "none";
+    const resolved = applyPanelOverrideToPart(part, cab, method, axis);
+    parts.push(resolved);
+    return resolved;
   };
   if (isCorner(cab.type)) buildCorner(cab, S2, mk, T);
   else if (stackOn(cab)) buildStackedBody(cab, S2, mk, T);
@@ -35137,27 +35567,32 @@ function buildBody(cab, S2, mk, T) {
   const BH = cab.height - kick;
   const cabinetPly = plyMaterialOf(S2, cab);
   const W = cab.width;
-  const D = carcassDepth(cab, S2);
-  const insideW = W - 2 * T;
+  const method = resolveCabinetMethod(cab, S2);
+  const customMethod = methodUsesCustomGeometry(method);
+  const joint = solveCarcassJoints(cab, S2, method, BH, frontThk(cab, S2), backThkOf(cab, S2));
+  const D = joint.depthMm;
+  const insideW = joint.insideW;
   const notch = isNotched(cab.type);
-  const outline = sidePanelOutline(cab, BH, D);
+  const outline = sidePanelOutline(cab, joint.sideH, D);
   const sideL = mk({
+    panelKey: "side-L",
     name: "Side panel L",
     w: D,
-    h: BH,
+    h: joint.sideH,
     material: "plywood",
     thickness: T,
-    band: { right: true },
-    note: notch ? `${cab.type} notched \xB7 banding: front` : "banding: front"
+    band: methodDefaultBand("side-L", method, { right: true }),
+    note: `${notch ? `${cab.type} notched \xB7 ` : ""}${customMethod ? `${joint.topOver || joint.bottomOver ? "underpass \xB7 " : ""}` : ""}banding: front`
   });
   const sideR = mk({
+    panelKey: "side-R",
     name: "Side panel R",
     w: D,
-    h: BH,
+    h: joint.sideH,
     material: "plywood",
     thickness: T,
-    band: { left: true },
-    note: notch ? `${cab.type} notched \xB7 mirrored \xB7 banding: front` : "mirrored \xB7 banding: front"
+    band: methodDefaultBand("side-R", method, { left: true }),
+    note: `${notch ? `${cab.type} notched \xB7 ` : ""}mirrored \xB7 banding: front`
   });
   if (notch) {
     sideL.shape = "poly";
@@ -35181,11 +35616,45 @@ function buildBody(cab, S2, mk, T) {
       });
     }
   }
-  mk({ name: "Top", w: insideW, h: D, material: "plywood", thickness: T, band: { top: true }, note: "banding: front", noRotate: true });
-  mk({ name: "Bottom", w: insideW, h: D, material: "plywood", thickness: T, band: { top: true }, note: "banding: front", noRotate: true });
-  if (kick > 0 && S2.kickInNesting !== false) {
-    mk({ name: "Toe kick front", w: insideW, h: S2.kickHeight, material: "plywood", thickness: T, matId: defaultPlyId(S2) });
+  const topPart = mk({
+    panelKey: "top",
+    name: "Top",
+    w: joint.topW,
+    h: D,
+    material: "plywood",
+    thickness: T,
+    band: methodDefaultBand("top", method, { top: true }),
+    note: joint.topOver ? "overpassing \xB7 banding: front" : "banding: front",
+    noRotate: true
+  });
+  const bottomPart = mk({
+    panelKey: "bottom",
+    name: "Bottom",
+    w: joint.bottomW,
+    h: D,
+    material: "plywood",
+    thickness: T,
+    band: methodDefaultBand("bottom", method, { top: true }),
+    note: joint.bottomOver ? "overpassing \xB7 banding: front" : "banding: front",
+    noRotate: true
+  });
+  if (cab.hasBack !== false && !notch && (joint.backMode === "grooved" || joint.backMode === "rabbeted")) {
+    const gx1 = joint.backInsetFromRear;
+    const gx2 = gx1 + joint.grooveWidthMm;
+    if (gx2 < D - 12) {
+      sideL.grooves.push({ x1: gx1, y1: 0, x2: gx2, y2: sideL.h, width: joint.grooveWidthMm, kind: "back-groove" });
+      sideR.grooves.push({ x1: D - gx2, y1: 0, x2: D - gx1, y2: sideR.h, width: joint.grooveWidthMm, kind: "back-groove" });
+      topPart.grooves.push({ x1: 0, y1: gx1, x2: topPart.w, y2: gx2, width: joint.grooveWidthMm, kind: "back-groove" });
+      bottomPart.grooves.push({ x1: 0, y1: gx1, x2: bottomPart.w, y2: gx2, width: joint.grooveWidthMm, kind: "back-groove" });
+      const bgLabel = ` \xB7 back ${joint.backMode} ${Math.round(joint.grooveWidthMm * 10) / 10}mm @ ${Math.round(gx1)}mm from rear`;
+      sideL.note += bgLabel;
+      sideR.note += bgLabel;
+    }
+  }
+  if (kick > 0 && S2.kickInNesting !== false && joint.plinthMode === "separate-box") {
+    mk({ panelKey: "kick-front", name: "Toe kick front", w: insideW, h: S2.kickHeight, material: "plywood", thickness: T, matId: defaultPlyId(S2) });
     mk({
+      panelKey: "kick-side",
       name: "Toe kick side",
       w: Math.max(20, D - S2.kickDepth),
       h: S2.kickHeight,
@@ -35199,21 +35668,18 @@ function buildBody(cab, S2, mk, T) {
   if (cab.hasBack !== false) {
     const plyBack = cab.backMaterial === "plywood";
     const backT = plyBack ? T : S2.backThk;
+    const modeNote = joint.backMode === "grooved" ? ` \xB7 grooved (+${joint.grooveDepthMm}mm dado)` : joint.backMode === "rabbeted" ? ` \xB7 rabbeted (+${joint.grooveDepthMm}mm)` : joint.backMode === "inset" ? " \xB7 inset" : "";
     mk({
+      panelKey: "back",
       name: "Back",
-      // oriented LONG side along the grain (Length): tall backs span the sheet
-      // length, wide backs stay wide — either way the locked grain runs along
-      // the length and the part fits the 2440×1220 board whenever possible
-      w: Math.max(W - 2, BH - 2),
-      h: Math.min(W - 2, BH - 2),
+      w: joint.backW,
+      h: joint.backH,
       material: plyBack ? "plywood" : "back",
       thickness: backT,
       matId: cabinetPly.id,
-      // oak rule: a back cut from a grain-visible plywood locks its grain like
-      // every other grain part (white/solid boards stay free to rotate)
       grain: cabinetPly.solid !== true,
       noRotate: true,
-      note: plyBack ? `full cabinet back \xB7 PLYWOOD ${backT}mm \xB7 follows ${cabinetPly.name}${cabinetPly.solid !== true ? " \xB7 grain locked" : ""}` : `full cabinet back \xB7 follows ${cabinetPly.name} \xB7 ${S2.backThk}mm${cabinetPly.solid !== true ? " \xB7 grain locked" : ""}`
+      note: plyBack ? `full cabinet back \xB7 PLYWOOD ${backT}mm \xB7 follows ${cabinetPly.name}${cabinetPly.solid !== true ? " \xB7 grain locked" : ""}${modeNote}` : `full cabinet back \xB7 follows ${cabinetPly.name} \xB7 ${S2.backThk}mm${cabinetPly.solid !== true ? " \xB7 grain locked" : ""}${modeNote}`
     });
   }
   const fullDoorCols = fullDoorColumns(cab);
@@ -35222,24 +35688,26 @@ function buildBody(cab, S2, mk, T) {
     const lays = columnLayout(cab, row2, S2);
     if (ri > 0)
       mk({
+        panelKey: `row:${row2.id}`,
         name: `Row section R${ri}/R${ri + 1}`,
         w: insideW,
         h: D,
         material: "plywood",
         thickness: T,
-        band: { top: true },
+        band: methodDefaultBand("splitter", method, { top: true }),
         note: "row divider \xB7 banding: front",
         noRotate: true
       });
     lays.forEach((lay, ci) => {
       if (lay.last) return;
       const dv = mk({
+        panelKey: `upright:${row2.id}:${lay.col.id}`,
         name: `Vertical divider R${ri + 1}C${ci + 1}`,
         w: D,
         h: Math.max(20, row2.h - S2.dividerDeduct),
         material: "plywood",
         thickness: T,
-        band: { right: true },
+        band: methodDefaultBand("divider", method, { right: true }),
         note: `side depth \xD7 row \u2212 ${S2.dividerDeduct}mm \xB7 banding: front`
       });
       lay.divider = dv;
@@ -35256,11 +35724,19 @@ function buildBody(cab, S2, mk, T) {
         dividerR: lay.divider ?? null,
         rowY: y0,
         fullH: BH,
-        suppressDoor: fullDoorCols.has(ci)
+        suppressDoor: fullDoorCols.has(ci),
+        depthMm: D,
+        sideYOffset: joint.sideYOffset
       });
     });
     y0 += row2.h;
   });
+  if (!notch) {
+    applyJointFittings(topPart, sideL, "left", "top", joint.topOver, method.fittings.topSide, T, false);
+    applyJointFittings(topPart, sideR, "right", "top", joint.topOver, method.fittings.topSide, T, true);
+    applyJointFittings(bottomPart, sideL, "left", "bottom", joint.bottomOver, method.fittings.bottomSide, T, false);
+    applyJointFittings(bottomPart, sideR, "right", "bottom", joint.bottomOver, method.fittings.bottomSide, T, true);
+  }
 }
 function buildStackedBody(cab, S2, mk, T) {
   const kick = kickH(cab, S2);
@@ -35392,7 +35868,8 @@ function buildStackedBody(cab, S2, mk, T) {
 function buildColumn(cab, S2, mk, lay, faceW, rowH, y0, tag, sides) {
   const T = S2.bodyThk;
   const col = lay.col;
-  const D = carcassDepth(cab, S2);
+  const D = sides.depthMm ?? effectiveCarcassDepth(cab, S2);
+  const ySideOff = sides.sideYOffset ?? 0;
   const hasDr = columnHasDrawers(col);
   const rowY = sides.rowY ?? 0;
   const nested = col.rows ?? [];
@@ -35403,6 +35880,7 @@ function buildColumn(cab, S2, mk, lay, faceW, rowH, y0, tag, sides) {
       const subH = sub.h / total * rowH;
       if (si > 0)
         mk({
+          panelKey: `subrow:${col.id}:${si}`,
           name: `Sub row divider${tag}.${si}`,
           w: lay.w,
           h: D,
@@ -35417,6 +35895,7 @@ function buildColumn(cab, S2, mk, lay, faceW, rowH, y0, tag, sides) {
       subLays.forEach((sl, sci) => {
         if (!sl.last)
           mk({
+            panelKey: `subcol:${col.id}:${si}:${sci}`,
             name: `Sub col divider${tag}.${si + 1}C${sci + 1}`,
             w: D,
             h: Math.max(20, subH - S2.dividerDeduct),
@@ -35434,7 +35913,9 @@ function buildColumn(cab, S2, mk, lay, faceW, rowH, y0, tag, sides) {
           last: sides.last && sl.last,
           dividerL: sides.dividerL,
           dividerR: sides.dividerR,
-          rowY: sy
+          rowY: sy,
+          depthMm: D,
+          sideYOffset: ySideOff
         });
       });
       sy += subH;
@@ -35444,13 +35925,15 @@ function buildColumn(cab, S2, mk, lay, faceW, rowH, y0, tag, sides) {
   const drillLeft = (x, y, dia, kind) => {
     const part = sides.first ? sides.L : sides.dividerL;
     if (!part) return;
-    part.holes.push({ x, y: sides.first ? y : clamp2(y - rowY, 8, part.h - 8), dia, depth: 12, kind });
+    const rawY = sides.first ? y - ySideOff : y - rowY;
+    part.holes.push({ x, y: clamp2(rawY, 8, part.h - 8), dia, depth: 12, kind });
     if (kind === "slide") part.drawerSlideFrontEdge = "right";
   };
   const drillRight = (x, y, dia, kind) => {
     const part = sides.last ? sides.R : sides.dividerR;
     if (!part) return;
-    part.holes.push({ x: D - x, y: sides.last ? y : clamp2(y - rowY, 8, part.h - 8), dia, depth: 12, kind });
+    const rawY = sides.last ? y - ySideOff : y - rowY;
+    part.holes.push({ x: D - x, y: clamp2(rawY, 8, part.h - 8), dia, depth: 12, kind });
     if (kind === "slide") part.drawerSlideFrontEdge = "left";
   };
   const bank = hasDr ? drawerBank(col, rowH, S2) : { y: 0, h: 0 };
@@ -35462,6 +35945,7 @@ function buildColumn(cab, S2, mk, lay, faceW, rowH, y0, tag, sides) {
     const positions = manual ? (col.shelfPositions ?? []).slice(0, col.shelves).map((y) => clamp2(y, 4, shelfZoneH - 4)) : Array.from({ length: col.shelves }, (_, k) => shelfZoneH * (k + 1) / (col.shelves + 1));
     const gap = manual ? 0 : shelfGap(shelfZoneH, col.shelves, S2);
     mk({
+      panelKey: `shelf:${col.id}`,
       name: `Shelf${tag}`,
       w: lay.w - S2.shelfIncrease,
       h: D - S2.shelfFrontSetback,
@@ -35477,7 +35961,7 @@ function buildColumn(cab, S2, mk, lay, faceW, rowH, y0, tag, sides) {
     for (let k = 0; k < col.shelves; k++) {
       const sy = shelfZoneY + positions[k];
       for (let j = 0; j < n; j++) {
-        const yy = clamp2(sy + (j - (n - 1) / 2) * S2.shelfHoleSpacing, S2.bodyThk + 4, sides.L.h - S2.bodyThk - 4);
+        const yy = clamp2(sy + (j - (n - 1) / 2) * S2.shelfHoleSpacing, S2.bodyThk + 4, ySideOff + sides.L.h - S2.bodyThk - 4);
         [S2.shelfHoleCenter, D - S2.shelfHoleCenter].forEach((x) => {
           drillLeft(x, yy, S2.holeDiameter, "shelf");
           drillRight(x, yy, S2.holeDiameter, "shelf");
@@ -35601,7 +36085,7 @@ function buildColumn(cab, S2, mk, lay, faceW, rowH, y0, tag, sides) {
   const allHidden = hasDr && col.drawers.every((d) => d.hidden);
   const suppressed = sides.suppressAllDoors === true || !!sides.suppressDoor && col.door && !col.door.full;
   if (col.door && !col.fixed && (!hasDr || allHidden) && !suppressed)
-    genDoor(S2, mk, col.door, faceW, col.door.full && sides.fullH ? sides.fullH : rowH, tag);
+    genDoor(S2, mk, col.door, faceW, col.door.full && sides.fullH ? sides.fullH : rowH, tag, col.id);
   if (col.fixed)
     mk({
       name: `Fixed panel${tag}`,
@@ -35923,7 +36407,7 @@ function glassDoorRefs(cabs, S2) {
   });
   return out;
 }
-function genDoor(S2, mk, door, faceW, rowH, tag) {
+function genDoor(S2, mk, door, faceW, rowH, tag, colId = "cab") {
   if (door.material === "glass") return;
   const { w: dw, h: dh, count } = doorDims(faceW, rowH, door, S2);
   const { mat, thk } = doorMaterial(door, S2);
@@ -35943,6 +36427,7 @@ function genDoor(S2, mk, door, faceW, rowH, tag) {
     const nm = door.type === "sliding" ? `Sliding door${tag} #${j + 1}` : `Door${tag}${count === 2 ? j === 0 ? " L" : " R" : ""}`;
     const holes = cupYs.map((y) => ({ x: cupX(j), y, dia: S2.hingeCupDiameter, depth: S2.hingeCupDepth, kind: "hinge" }));
     mk({
+      panelKey: `door:${colId}:${j}`,
       name: nm,
       w: dw,
       h: dh,
@@ -36337,6 +36822,7 @@ var LAYERS = [
   ["CLAMP_HOLES", 6],
   ["SHELF_HOLES", 2],
   ["HINGE_HOLES", 3],
+  ["FITTING_HOLES", 3],
   ["SLIDE_HOLES", 4],
   ["DRAWER_GROOVE", 5],
   ["SLOT", 6],
@@ -36344,7 +36830,7 @@ var LAYERS = [
   ["LABEL", 2]
 ];
 var DXF_GRID_ROWS = 5;
-var holeLayer = (kind) => kind === "shelf" ? "SHELF_HOLES" : kind === "hinge" ? "HINGE_HOLES" : "SLIDE_HOLES";
+var holeLayer = (kind) => kind === "shelf" ? "SHELF_HOLES" : kind === "hinge" ? "HINGE_HOLES" : kind === "fitting" ? "FITTING_HOLES" : "SLIDE_HOLES";
 var isDrawerBoxPart = (p) => /drawer/i.test(p.name) && !/front/i.test(p.name);
 var esc = (s) => s.replace(/[^\x20-\x7E]/g, "?");
 function header() {
@@ -36430,7 +36916,7 @@ function buildDxfForSheet(sheet, labels, opts) {
       e += circle(holeLayer(hl.kind), ox + x + hx, y + hy, hl.dia / 2);
     });
     part.grooves.forEach((gr) => {
-      const layer = gr.kind === "slot" ? "SLOT" : "DRAWER_GROOVE";
+      const layer = gr.kind === "slot" || gr.kind === "back-groove" ? "SLOT" : "DRAWER_GROOVE";
       const corners = [
         [gr.x1, gr.y1],
         [gr.x2, gr.y1],
@@ -37291,9 +37777,9 @@ function elevPalette(theme) {
       hatchStripe: "#cbd5e1",
       kickStroke: "#94a3b8",
       carcassFill: "#f8fafc",
-      carcassStroke: "#b45309",
+      carcassStroke: "#0284c7",
       warn: "#c2410c",
-      selB: "#0284c7",
+      selB: "#0f766e",
       badgeText: "#ffffff",
       colDividerFill: "#cbd5e1",
       colDividerStroke: "#64748b",
@@ -37308,7 +37794,7 @@ function elevPalette(theme) {
       boxFill: "#f1f5f9",
       boxStroke: "#64748b",
       boxText: "#334155",
-      splitStroke: "#b45309",
+      splitStroke: "#0284c7",
       shelfStroke: "#64748b",
       glassFill: "rgba(56,189,248,0.18)",
       glassStroke: "#0284c7",
@@ -37322,7 +37808,7 @@ function elevPalette(theme) {
       openFill: "#f8fafc",
       openStroke: "#94a3b8",
       subLine: "#0284c7",
-      railColor: "#b45309",
+      railColor: "#0f766e",
       jointBg: "#ffffff",
       jointText: "#475569",
       coverOakFill: "#d6b48c",
@@ -37331,17 +37817,17 @@ function elevPalette(theme) {
       coverWhiteStroke: "#475569",
       coverPlyFill: "#dfd0ba",
       coverPlyStroke: "#5c4a32",
-      titleColor: "#b45309",
+      titleColor: "#0284c7",
       subLabelColor: "#475569",
-      dimMain: "#b45309",
-      dimHeight: "#0369a1",
-      guideV: "#b45309",
-      guideH: "#0284c7",
+      dimMain: "#0284c7",
+      dimHeight: "#0f766e",
+      guideV: "#0284c7",
+      guideH: "#0f766e",
       panelMdfOak: "#d6b48c",
       panelMdfWhite: "#e2e8f0",
-      panelBack: "#dcfce7",
+      panelBack: "#ccfbf1",
       panelPly: "#f3eadc",
-      panelStroke: "#0e7490",
+      panelStroke: "#0f766e",
       panelDimText: "#0f172a",
       sideTitle: "#0f172a",
       sideSub: "#475569",
@@ -37349,17 +37835,17 @@ function elevPalette(theme) {
     };
   }
   return {
-    bg: "#0a0f18",
-    grid: "#101a2a",
+    bg: "#080d16",
+    grid: "#101b2d",
     floor: "#3d5878",
-    hatchBg: "#0d1520",
-    hatchStripe: "#1b2740",
+    hatchBg: "#0d1624",
+    hatchStripe: "#1b2942",
     kickStroke: "#2c3c55",
-    carcassFill: "#14202f",
-    carcassStroke: "#f5b33c",
+    carcassFill: "#121f30",
+    carcassStroke: "#38bdf8",
     warn: "#fb923c",
-    selB: "#22d3ee",
-    badgeText: "#0a0f18",
+    selB: "#2dd4bf",
+    badgeText: "#080d16",
     colDividerFill: "#243449",
     colDividerStroke: "#4a6a94",
     mdfBackFill: "#6b4a2c",
@@ -37373,10 +37859,10 @@ function elevPalette(theme) {
     boxFill: "#12202f",
     boxStroke: "#456b93",
     boxText: "#7fa0c4",
-    splitStroke: "#f5b33c",
+    splitStroke: "#38bdf8",
     shelfStroke: "#3f6c99",
-    glassFill: "rgba(140,190,230,0.25)",
-    glassStroke: "#9cc3e8",
+    glassFill: "rgba(56,189,248,0.22)",
+    glassStroke: "#7dd3fc",
     doorFill: "#22364e",
     doorOverlayFill: "rgba(34,54,78,0.55)",
     doorStroke: "#7ea3cc",
@@ -37386,9 +37872,9 @@ function elevPalette(theme) {
     fixedStroke: "#4a6a94",
     openFill: "#0e1a2a",
     openStroke: "#33507a",
-    subLine: "#22d3ee",
-    railColor: "#d4af37",
-    jointBg: "#0a0f18",
+    subLine: "#2dd4bf",
+    railColor: "#38bdf8",
+    jointBg: "#080d16",
     jointText: "#6d8fae",
     coverOakFill: "#6b4a2c",
     coverOakStroke: "#a97b48",
@@ -37396,21 +37882,21 @@ function elevPalette(theme) {
     coverWhiteStroke: "#6b8bb0",
     coverPlyFill: "#5a4a36",
     coverPlyStroke: "#8a7a5a",
-    titleColor: "#f5b33c",
+    titleColor: "#38bdf8",
     subLabelColor: "#6d7f96",
-    dimMain: "#f5b33c",
-    dimHeight: "#7dd3fc",
-    guideV: "#f5b33c",
-    guideH: "#22d3ee",
+    dimMain: "#38bdf8",
+    dimHeight: "#2dd4bf",
+    guideV: "#38bdf8",
+    guideH: "#2dd4bf",
     panelMdfOak: "#4a3620",
     panelMdfWhite: "#2c3f58",
-    panelBack: "#33402f",
+    panelBack: "#1e3a3a",
     panelPly: "#5a4a36",
-    panelStroke: "#22d3ee",
-    panelDimText: "#bfe8f7",
+    panelStroke: "#2dd4bf",
+    panelDimText: "#ccfbf1",
     sideTitle: "#9dc0e4",
     sideSub: "#5f7a98",
-    backStrip: "#0c141f"
+    backStrip: "#0b131e"
   };
 }
 function buildSideSvg(cabs, S2, panels = [], theme = "dark") {
@@ -37619,7 +38105,7 @@ function explodedCabinetSvg(cab, S2, grain, rot = {}) {
         const hx = rx + 2 + h.x * sc;
         const hy = ry + 2 + (p.h - h.y) * sc;
         const hr = Math.max(0.9, Math.min(4, h.dia / 2 * sc));
-        const hc = h.kind === "slide" ? "#38bdf8" : h.kind === "hinge" ? "#f87171" : "#f5b33c";
+        const hc = h.kind === "slide" ? "#2dd4bf" : h.kind === "hinge" ? "#f87171" : h.kind === "fitting" ? "#fb923c" : "#0284c7";
         out += `<circle cx="${f2(hx)}" cy="${f2(hy)}" r="${f2(hr)}" fill="${hc}" stroke="#111" stroke-width="0.3"/>`;
       }
     }
@@ -38182,7 +38668,7 @@ function drillingMapSvg(cab, S2, side, grain, rot = {}) {
   );
   const VW = 420;
   const ox = 40, topPad = 44, gapY = 44;
-  const holeColor = (kind) => kind === "slide" ? "#38bdf8" : kind === "hinge" ? "#f87171" : "#f5b33c";
+  const holeColor = (kind) => kind === "slide" ? "#2dd4bf" : kind === "hinge" ? "#f87171" : kind === "fitting" ? "#fb923c" : "#0284c7";
   let out = "";
   let y = topPad;
   const drawPanel = (p) => {
@@ -39740,7 +40226,7 @@ var DEFAULT_SETTINGS_FALLBACK = {
   colorMdf: "#d8d4ca",
   colorBack: "#a08a6a",
   colorKick: "#b78a58",
-  colorEdge: "#f5b33c",
+  colorEdge: "#0284c7",
   opacityPlywood: 1,
   opacityMdf: 1,
   opacityBack: 1,
@@ -39898,16 +40384,17 @@ function plyBoxMat(ply) {
     depthWrite: op >= 1
   });
 }
-function box(w, h, d, mat, tag, cast = true) {
+function box(w, h, d, mat, tag, cast = true, panelKey) {
   const m2 = new Mesh(new BoxGeometry(w, h, d), mat);
   m2.castShadow = cast;
   m2.receiveShadow = true;
   m2.userData.tag = tag;
+  if (panelKey) m2.userData.panelKey = panelKey;
   return m2;
 }
 function textSprite(text2, color) {
   const isLight = activeViewerTheme === "light";
-  const resolvedColor = color ?? (isLight ? "#b45309" : "#f5b33c");
+  const resolvedColor = color ?? (isLight ? "#0369a1" : "#38bdf8");
   const pad = 26;
   const font = "600 58px 'JetBrains Mono', monospace";
   const cv = document.createElement("canvas");
@@ -39918,8 +40405,8 @@ function textSprite(text2, color) {
   cv.height = 104;
   const ctx = cv.getContext("2d");
   ctx.font = font;
-  ctx.fillStyle = isLight ? "rgba(255,255,255,0.94)" : "rgba(7,11,18,0.85)";
-  ctx.strokeStyle = isLight ? "rgba(180,83,9,0.42)" : "rgba(245,179,60,0.45)";
+  ctx.fillStyle = isLight ? "rgba(255,255,255,0.95)" : "rgba(8,13,22,0.88)";
+  ctx.strokeStyle = isLight ? "rgba(2,132,199,0.45)" : "rgba(56,189,248,0.48)";
   ctx.lineWidth = 3;
   ctx.beginPath();
   if (typeof ctx.roundRect === "function") ctx.roundRect(2, 2, cv.width - 4, cv.height - 4, 18);
@@ -39940,7 +40427,7 @@ function textSprite(text2, color) {
 }
 function dimLine(p1, p2, label, color) {
   const isLight = activeViewerTheme === "light";
-  const resolvedColor = color ?? (isLight ? "#b45309" : "#f5b33c");
+  const resolvedColor = color ?? (isLight ? "#0369a1" : "#38bdf8");
   const g = new Group();
   const mat = new LineBasicMaterial({ color: resolvedColor, transparent: true, opacity: 0.95, depthTest: false });
   const l = new Line(new BufferGeometry().setFromPoints([p1, p2]), mat);
@@ -39972,10 +40459,10 @@ function buildCabinetGroup(cab, S2) {
   const dims = new Group();
   if (isCorner(cab.type)) buildCorner3D(cab, S2, grp, doors, plyMaterialOf(S2, cab));
   else if (stackOn(cab)) {
-    const D = carcassDepth(cab, S2);
+    const D = effectiveCarcassDepth(cab, S2);
     const heights = stackedHeights(cab);
     const fullH = heights.reduce((a, h) => a + h, 0) - kick;
-    const z0 = -cab.depth + (cab.hasFronts !== false ? S2.mdfThk : 0);
+    const z0 = -cab.depth + (cab.hasFronts !== false ? frontThk(cab, S2) : 0);
     let yBase = kick;
     heights.forEach((bh, bi) => {
       const bKick = bi === 0 ? kick : 0;
@@ -39996,9 +40483,9 @@ function buildCabinetGroup(cab, S2) {
     grp.add(wgF);
     buildFullDoors3D(cab, S2, cab.width, D, fullH, wgF, doors, T);
   } else {
-    const D = carcassDepth(cab, S2);
+    const D = effectiveCarcassDepth(cab, S2);
     const wg = new Group();
-    wg.position.set(0, kick, -cab.depth + (cab.hasFronts !== false ? S2.mdfThk : 0));
+    wg.position.set(0, kick, -cab.depth + (cab.hasFronts !== false ? frontThk(cab, S2) : 0));
     grp.add(wg);
     buildWing3D(cab, S2, cab.width, D, BH, wg, doors, drawers, T, plyMaterialOf(S2, cab), { fullH: BH });
   }
@@ -40039,66 +40526,99 @@ function buildWing3D(cab, S2, w, d, BH, wg, doors, drawersAcc, T, ply, o) {
   cab.rows.forEach((r3) => r3.columns.forEach((c, ci) => {
     if (c.door && c.door.full) fullDoorCols.add(ci);
   }));
-  const mkSide = (xPos) => {
+  const method = resolveCabinetMethod(cab, S2);
+  const joint = solveCarcassJoints(cab, S2, method, BH, frontThk(cab, S2), backThkOf(cab, S2));
+  const panelPly = (key) => {
+    const ovMat = cab.panelOverrides?.[key]?.matId;
+    return ovMat ? plyMaterialById(S2, ovMat) : ply;
+  };
+  const sideYMid = joint.sideYOffset + joint.sideH / 2;
+  const mkSide = (xPos, key) => {
+    const pMat = panelPly(key);
     if (isNotched(cab.type)) {
-      const pts = sidePanelOutline(cab, BH);
+      const pts = sidePanelOutline(cab, joint.sideH, d);
       const shape = new Shape(pts.map(([px2, py2]) => new Vector2(px2, py2)));
       const geo = new ExtrudeGeometry(shape, { depth: T, bevelEnabled: false });
-      const m2 = new Mesh(geo, woodMat(d, BH, ply));
+      const m2 = new Mesh(geo, woodMat(d, joint.sideH, pMat));
       m2.rotation.y = -Math.PI / 2;
-      m2.position.set(xPos + T, 0, 0);
+      m2.position.set(xPos + T, joint.sideYOffset, 0);
       m2.castShadow = true;
       m2.receiveShadow = true;
       m2.userData.tag = "carcass";
+      m2.userData.panelKey = key;
       wg.add(m2);
       return m2;
     }
-    const s = box(T, BH, d, woodMat(BH, d, ply, true), "carcass");
-    s.position.set(xPos + T / 2, BH / 2, d / 2);
+    const s = box(T, joint.sideH, d, woodMat(joint.sideH, d, pMat, true), "carcass", true, key);
+    s.position.set(xPos + T / 2, sideYMid, d / 2);
     wg.add(s);
     return s;
   };
-  mkSide(0);
-  mkSide(w - T);
+  mkSide(0, "side-L");
+  mkSide(w - T, "side-R");
   const slotV = cab.slot ?? "none";
   if (slotV !== "none" && !isNotched(cab.type)) {
     const sw = Math.max(6, S2.slotWidth);
     const slotFromFront = cab.slotFromFront != null && cab.slotFromFront > 0 ? cab.slotFromFront : S2.slotFromFront;
     const zc = d - Math.max(sw, slotFromFront);
     if (slotV === "left" || slotV === "both") {
-      const st = box(3, BH, sw, mats.slot, "carcass");
-      st.position.set(T + 1.5, BH / 2, zc);
+      const st = box(3, joint.sideH, sw, mats.slot, "carcass");
+      st.position.set(T + 1.5, sideYMid, zc);
       wg.add(st);
     }
     if (slotV === "right" || slotV === "both") {
-      const st = box(3, BH, sw, mats.slot, "carcass");
-      st.position.set(w - T - 1.5, BH / 2, zc);
+      const st = box(3, joint.sideH, sw, mats.slot, "carcass");
+      st.position.set(w - T - 1.5, sideYMid, zc);
       wg.add(st);
     }
   }
-  const bottom = box(w - 2 * T, T, d, woodMat(w, d, ply, false, true), "carcass");
+  const bottom = box(joint.bottomW, T, d, woodMat(joint.bottomW, d, panelPly("bottom"), false, true), "carcass", true, "bottom");
   bottom.position.set(w / 2, T / 2, d / 2);
   wg.add(bottom);
-  const top = bottom.clone();
-  top.position.y = BH - T / 2;
+  const top = box(joint.topW, T, d, woodMat(joint.topW, d, panelPly("top"), false, true), "carcass", true, "top");
+  top.position.set(w / 2, BH - T / 2, d / 2);
   wg.add(top);
   if (cab.hasBack !== false) {
     const backT = backThkOf(cab, S2);
-    const back = box(w - 2, BH - 2, backT, woodMat(w, BH, ply, BH > w, BH <= w), "back", false);
-    back.position.set(w / 2, BH / 2, -backT / 2);
-    wg.add(back);
+    const bMat = panelPly("back");
+    if (joint.backMode === "applied") {
+      const back = box(w - 2, BH - 2, backT, woodMat(w, BH, bMat, BH > w, BH <= w), "back", false, "back");
+      back.position.set(w / 2, BH / 2, -backT / 2);
+      wg.add(back);
+    } else {
+      const backSpanW = Math.max(20, joint.insideW + (joint.backMode === "inset" ? -1 : joint.grooveDepthMm * 2 - 1));
+      const backSpanH = Math.max(20, BH - 2 * T + (joint.backMode === "inset" ? -1 : joint.grooveDepthMm * 2 - 1));
+      const back = box(backSpanW, backSpanH, backT, woodMat(backSpanW, backSpanH, bMat, backSpanH > backSpanW, backSpanH <= backSpanW), "back", false, "back");
+      back.position.set(w / 2, BH / 2, joint.backInsetFromRear + backT / 2);
+      wg.add(back);
+    }
   }
   const kick = kickH(cab, S2);
   if (kick > 0 && !o?.skipKick) {
-    const front = box(w - 2 * T, kick - 4, T, mats.kick, "kick", false);
-    front.position.set(w / 2, -kick / 2 - 1, d - S2.kickDepth - T / 2);
-    wg.add(front);
-    const sideDepth = Math.max(20, d - S2.kickDepth);
-    [-1, 1].forEach((s) => {
-      const side = box(T, kick - 4, sideDepth, mats.kick, "kick", false);
-      side.position.set(w / 2 + s * (w / 2 - T * 1.5), -kick / 2 - 1, sideDepth / 2);
-      wg.add(side);
-    });
+    if (joint.plinthMode === "legs") {
+      const legMat = new MeshStandardMaterial({ color: "#1e293b", roughness: 0.5, metalness: 0.4 });
+      const legPositions = w >= 850 ? [45, w / 2, w - 45] : [45, w - 45];
+      const legZs = [45, Math.max(60, d - S2.kickDepth - 25)];
+      for (const lx of legPositions) {
+        for (const lz of legZs) {
+          const leg = new Mesh(new CylinderGeometry(16, 18, kick, 12), legMat);
+          leg.position.set(lx, -kick / 2, lz);
+          leg.castShadow = true;
+          leg.userData.tag = "kick";
+          wg.add(leg);
+        }
+      }
+    } else {
+      const front = box(w - 2 * T, kick - 4, T, mats.kick, "kick", false, "kick-front");
+      front.position.set(w / 2, -kick / 2 - 1, d - S2.kickDepth - T / 2);
+      wg.add(front);
+      const sideDepth = Math.max(20, d - S2.kickDepth);
+      [-1, 1].forEach((s) => {
+        const side = box(T, kick - 4, sideDepth, mats.kick, "kick", false, "kick-side");
+        side.position.set(w / 2 + s * (w / 2 - T * 1.5), -kick / 2 - 1, sideDepth / 2);
+        wg.add(side);
+      });
+    }
   }
   let y0 = 0;
   let rowIdx = 0;
@@ -40107,7 +40627,7 @@ function buildWing3D(cab, S2, w, d, BH, wg, doors, drawersAcc, T, ply, o) {
     const rowTop = y0 + r3.h;
     const lays = columnLayout(cab, r3, S2);
     if (rowIdx++ > 0) {
-      const sec = box(w - 2 * T, T, d, woodMat(w, d, ply, false, true), "carcass");
+      const sec = box(w - 2 * T, T, d, woodMat(w, d, panelPly(`row:${r3.id}`), false, true), "carcass", true, `row:${r3.id}`);
       sec.position.set(w / 2, y0 - T / 2, d / 2);
       wg.add(sec);
     }
@@ -40129,7 +40649,8 @@ function buildWing3D(cab, S2, w, d, BH, wg, doors, drawersAcc, T, ply, o) {
       wg.add(colGroup);
       if (!lay.last) {
         const dh = Math.max(20, r3.h - S2.dividerDeduct);
-        const dv = box(T, dh, d, woodMat(T, dh, ply), "carcass");
+        const upKey = `upright:${r3.id}:${col.id}`;
+        const dv = box(T, dh, d, woodMat(T, dh, panelPly(upKey)), "carcass", true, upKey);
         dv.position.set(colX + cw + T / 2, y0 + dh / 2, d / 2);
         wg.add(dv);
       }
@@ -40177,10 +40698,13 @@ function buildColumn3D(cab, S2, col, faceW, faceCx, clearW, d, y0, rowH, wg, doo
     if (shelvesAbove > 0 && shH > 20) {
       const manual = col.shelfMode === "manual" && (col.shelfPositions?.length ?? 0) > 0;
       const positions = manual ? (col.shelfPositions ?? []).slice(0, shelvesAbove).map((y) => Math.min(Math.max(y, 4), shH - 4)) : Array.from({ length: shelvesAbove }, (_, k) => shH * (k + 1) / (shelvesAbove + 1));
+      const shKey = `shelf:${col.id}`;
+      const shOvMat = cab.panelOverrides?.[shKey]?.matId;
+      const shPly = shOvMat ? plyMaterialById(S2, shOvMat) : ply;
       for (let k = 0; k < shelvesAbove; k++) {
         const sy2 = shY + positions[k];
         const sd = d - S2.shelfFrontSetback - 6;
-        const sh = box(clearW - 6, T, sd, woodMat(clearW, d, ply, false, true), "shelf");
+        const sh = box(clearW - 6, T, sd, woodMat(clearW, d, shPly, false, true), "shelf", true, shKey);
         sh.position.set(faceCx, sy2, sd / 2 + 2);
         wg.add(sh);
       }
@@ -40334,8 +40858,8 @@ function buildColumn3D(cab, S2, col, faceW, faceCx, clearW, d, y0, rowH, wg, doo
     const suppressed3D = !!suppressDoor && col.door && !col.door.full;
     const drawDoor = cab.hasFronts !== false && col.door && !col.fixed && (col.drawers.length === 0 || allHidden3D) && !(skipFullDoors && col.door?.full) && !suppressed3D;
     if (drawDoor && col.door) {
-      if (col.door.full && fullH) buildDoor3D(S2, faceW, faceCx, d, 0, fullH, col.door, wg, doors, T, gap, ply);
-      else buildDoor3D(S2, faceW, faceCx, d, y0, rowH, col.door, wg, doors, T, gap, ply);
+      if (col.door.full && fullH) buildDoor3D(S2, faceW, faceCx, d, 0, fullH, col.door, wg, doors, T, gap, ply, col.id);
+      else buildDoor3D(S2, faceW, faceCx, d, y0, rowH, col.door, wg, doors, T, gap, ply, col.id);
     }
     if (cab.hasFronts !== false && col.fixed) {
       const fh = rowH - gap;
@@ -40346,7 +40870,7 @@ function buildColumn3D(cab, S2, col, faceW, faceCx, clearW, d, y0, rowH, wg, doo
     void clearW;
   }
 }
-function buildDoor3D(S2, w, faceCx, d, y0, rowH, door, wg, doors, T, gap, ply) {
+function buildDoor3D(S2, w, faceCx, d, y0, rowH, door, wg, doors, T, gap, ply, colId = "cab") {
   const baseX = faceCx - w / 2;
   const { w: dw, h: dh, count } = doorDims(w, rowH, door, S2);
   const thk = door.material === "glass" ? S2.glassThk : door.material === "mdf" ? door.mdfThk || S2.mdfThk : S2.bodyThk;
@@ -40378,6 +40902,7 @@ function buildDoor3D(S2, w, faceCx, d, y0, rowH, door, wg, doors, T, gap, ply) {
       panel.position.set(cx, y0 + gap, d + thk / 2 + gap + (j === 1 ? thk + 5 : 0));
       const p = box(dw, dh, thk, doorMat, "door");
       p.position.set(0, dh / 2, 0);
+      p.userData.panelKey = `door:${colId}:${j}`;
       if (door.material === "glass") addGlassFrame(p);
       panel.add(p);
       const hb = handle(26, "v");
@@ -40398,6 +40923,7 @@ function buildDoor3D(S2, w, faceCx, d, y0, rowH, door, wg, doors, T, gap, ply) {
     pivot.position.set(baseX + (hingeLeft ? x1 : x1 + dw), y0 + (door.style === "inset" ? S2.bodyThk + gap : gap), zFront);
     const dp = box(dw, dh, thk, doorMat, "door");
     dp.position.set(hingeLeft ? dw / 2 : -dw / 2, dh / 2, 0);
+    dp.userData.panelKey = `door:${colId}:${j}`;
     if (door.material === "glass") addGlassFrame(dp);
     pivot.add(dp);
     if (door.hasHandle) {
@@ -40446,7 +40972,7 @@ function buildFullDoors3D(cab, S2, w, d, fullH, wg, doors, T) {
       if (!(col.drawers.length === 0 || allHidden3D)) return;
       const faceW = lays.length === 1 ? w : columnFaceWidth(cab, lay, S2);
       const faceCx = lays.length === 1 ? w / 2 : T + lay.x + lay.w / 2;
-      buildDoor3D(S2, faceW, faceCx, d, 0, fullH, col.door, wg, doors, T, gap, ply);
+      buildDoor3D(S2, faceW, faceCx, d, 0, fullH, col.door, wg, doors, T, gap, ply, col.id);
     });
   });
 }
@@ -40660,8 +41186,10 @@ var CabinetViewer = class {
   container;
   built = [];
   builtWrap = new Group();
+  roomGroup = new Group();
   selectionGroup = new Group();
   selectedCabId = null;
+  selectedPanelKey = null;
   contactShadow;
   envTex = null;
   camTransition = null;
@@ -40815,6 +41343,7 @@ var CabinetViewer = class {
     this.gridDark.visible = isDark;
     this.scene.add(this.gridDark);
     this.scene.add(this.builtWrap);
+    this.scene.add(this.roomGroup);
     this.scene.add(this.selectionGroup);
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(container);
@@ -40990,6 +41519,9 @@ var CabinetViewer = class {
           x += cab.width + spacing;
         }
         bc.group.position.z = (Number.isFinite(cab.plan?.z) ? cab.plan.z : 0) / 1e3;
+        if (cab.plan?.rotDeg && Number.isFinite(cab.plan.rotDeg)) {
+          bc.group.rotation.y = -MathUtils.degToRad(cab.plan.rotDeg);
+        }
         bc.dims.visible = opts.showDims;
         this.builtWrap.add(bc.group);
         this.built.push(bc);
@@ -41016,6 +41548,11 @@ var CabinetViewer = class {
         this.panelGroups.push(grp);
         this.applyVis(grp);
       });
+    }
+    this.roomGroup.children.forEach((c) => disposeObject(c));
+    this.roomGroup.clear();
+    if (opts.room) {
+      buildRoom3D(opts.room, cabs, S2, this.roomGroup, this.theme);
     }
     const bbox = _tmpBox.setFromObject(this.builtWrap);
     if (!bbox.isEmpty()) {
@@ -41049,19 +41586,44 @@ var CabinetViewer = class {
     this.refreshSelectionHighlight();
     this.requestRender();
   }
+  setSelectedPanel(cabId, panelKey) {
+    if (this.selectedCabId === cabId && this.selectedPanelKey === panelKey) return;
+    this.selectedCabId = cabId;
+    this.selectedPanelKey = panelKey;
+    this.refreshSelectionHighlight();
+    this.requestRender();
+  }
   refreshSelectionHighlight() {
     this.selectionGroup.children.forEach((child) => disposeObject(child));
     this.selectionGroup.clear();
-    if (!this.selectedCabId || this.built.length <= 1) return;
-    const selColor = this.theme === "light" ? "#d97706" : "#f5b33c";
+    if (!this.selectedCabId) return;
+    const isLight = this.theme === "light";
+    const selColor = isLight ? "#0284c7" : "#38bdf8";
+    const panelColor = isLight ? "#c2590b" : "#fb923c";
     this.built.forEach((b) => {
       if (b.group.userData?.cabId !== this.selectedCabId) return;
-      const box3 = new Box3().setFromObject(b.group);
-      if (box3.isEmpty()) return;
-      const helper = new Box3Helper(box3, new Color(selColor));
-      helper.material.transparent = true;
-      helper.material.opacity = 0.85;
-      this.selectionGroup.add(helper);
+      if (this.built.length > 1) {
+        const box3 = new Box3().setFromObject(b.group);
+        if (!box3.isEmpty()) {
+          const helper = new Box3Helper(box3, new Color(selColor));
+          helper.material.transparent = true;
+          helper.material.opacity = 0.85;
+          this.selectionGroup.add(helper);
+        }
+      }
+      if (this.selectedPanelKey) {
+        b.group.updateWorldMatrix(true, true);
+        b.group.traverse((obj) => {
+          if (obj.userData?.panelKey !== this.selectedPanelKey) return;
+          const pBox = new Box3().setFromObject(obj);
+          if (pBox.isEmpty()) return;
+          pBox.expandByScalar(4e-3);
+          const pHelp = new Box3Helper(pBox, new Color(panelColor));
+          pHelp.material.transparent = true;
+          pHelp.material.opacity = 0.98;
+          this.selectionGroup.add(pHelp);
+        });
+      }
     });
   }
   setShowDims(v) {
@@ -41220,6 +41782,8 @@ var CabinetViewer = class {
     this.built.forEach((b) => disposeObject(b.group));
     this.panelGroups.forEach((g) => disposeObject(g));
     this.panelGroups = [];
+    this.roomGroup.children.forEach((c) => disposeObject(c));
+    this.roomGroup.clear();
     this.selectionGroup.children.forEach((c) => disposeObject(c));
     this.selectionGroup.clear();
     disposeObject(this.contactShadow);
@@ -41229,6 +41793,65 @@ var CabinetViewer = class {
     this.renderer.domElement.remove();
   }
 };
+function buildRoom3D(room, cabs, S2, root, theme) {
+  const grp = new Group();
+  grp.scale.setScalar(1e-3);
+  if (room.showWallsIn3D) {
+    const wallMat = new MeshStandardMaterial({
+      color: theme === "light" ? "#e2e8f0" : "#1e293b",
+      roughness: 0.9,
+      metalness: 0.02,
+      transparent: true,
+      opacity: 0.65
+    });
+    for (const w of room.walls ?? []) {
+      const dx = w.x2 - w.x1;
+      const dy = w.y2 - w.y1;
+      const len = Math.hypot(dx, dy);
+      if (len < 20) continue;
+      const wall = new Mesh(new BoxGeometry(len, w.height, w.thickness), wallMat);
+      wall.position.set((w.x1 + w.x2) / 2, w.height / 2, (w.y1 + w.y2) / 2 - w.thickness / 2 - 4);
+      wall.rotation.y = -Math.atan2(dy, dx);
+      wall.receiveShadow = true;
+      grp.add(wall);
+    }
+  }
+  for (const f3 of room.fillers ?? []) {
+    const mat = f3.mat === "mdf" ? new MeshStandardMaterial({ color: S2.colorMdf, roughness: 0.6 }) : new MeshStandardMaterial({ color: plyMaterialById(S2, f3.matId ?? null).color, roughness: 0.72 });
+    const fm = new Mesh(new BoxGeometry(f3.width, f3.height, f3.depth), mat);
+    fm.position.set(f3.x + f3.width / 2, f3.y + f3.height / 2, f3.z + f3.depth / 2);
+    fm.castShadow = true;
+    fm.receiveShadow = true;
+    grp.add(fm);
+  }
+  if (room.showCountertopIn3D && room.countertop.enabled) {
+    const slabs = computeAutoCountertopRuns(cabs, room);
+    const ctMat = new MeshStandardMaterial({
+      color: room.countertop.color || "#cbd5e1",
+      roughness: 0.38,
+      metalness: 0.08
+    });
+    const cutMat = new MeshBasicMaterial({ color: "#0284c7", transparent: true, opacity: 0.55 });
+    for (const slab of slabs) {
+      const top = new Mesh(new BoxGeometry(slab.width, slab.thickness, slab.depth), ctMat);
+      top.position.set(slab.x + slab.width / 2, slab.y + slab.thickness / 2, slab.z + slab.depth / 2);
+      top.castShadow = true;
+      top.receiveShadow = true;
+      grp.add(top);
+      if (slab.backsplashH > 0) {
+        const bs = new Mesh(new BoxGeometry(slab.width, slab.backsplashH, 18), ctMat);
+        bs.position.set(slab.x + slab.width / 2, slab.y + slab.thickness + slab.backsplashH / 2, slab.z + 9);
+        grp.add(bs);
+      }
+      for (const co of slab.cutouts) {
+        const cm = new Mesh(new BoxGeometry(co.width, 4, co.depth), cutMat);
+        cm.position.set(slab.x + co.x + co.width / 2, slab.y + slab.thickness + 2, slab.z + co.z + co.depth / 2);
+        grp.add(cm);
+      }
+    }
+  }
+  root.add(grp);
+}
 function disposeObject(root) {
   root.traverse((o) => {
     const mesh = o;

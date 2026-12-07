@@ -24,7 +24,7 @@ export function setUiTheme(theme: UiTheme): void {
 
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) {
-    meta.setAttribute("content", theme === "dark" ? "#070b12" : "#f4f6f9");
+    meta.setAttribute("content", theme === "dark" ? "#080d16" : "#f1f5f9");
   }
 
   window.dispatchEvent(new CustomEvent(THEME_EVENT, { detail: theme }));

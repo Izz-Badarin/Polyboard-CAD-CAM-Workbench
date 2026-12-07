@@ -339,7 +339,7 @@ export interface Cabinet {
    * line). null = derived from the 2D layout x, or auto side-by-side.
    * Display-only — cut list / nesting / DXF are unaffected.
    */
-  plan?: { x: number; z: number } | null;
+  plan?: { x: number; z: number; rotDeg?: number; wallId?: string } | null;
   /**
    * Linear slot cut into the side panels (e.g. for a glass panel / track):
    * 18mm wide × full carcass height, `Settings.slotFromFront` mm back from the
@@ -376,6 +376,12 @@ export interface Cabinet {
   fullDoorHOverride?: number | null;
   /** manual override for full-door width (mm) — rare, but editable */
   fullDoorWOverride?: number | null;
+  /** Polyboard: optional Manufacturing Method id overriding project default */
+  methodId?: string | null;
+  /** Polyboard: per-cabinet structural priority / back / plinth overrides */
+  structureOverride?: Partial<ManufacturingMethod["structure"]>;
+  /** Polyboard: per-panel overrides (edge banding, priority, insets, material, grain) keyed by panelKey */
+  panelOverrides?: Record<string, PanelOverride>;
 }
 
 /* ---------- project / business ---------- */
@@ -423,6 +429,8 @@ export interface ProjectInfo {
   bomUnitCosts?: Record<string, number>;
   /** raw panels added to the project (independent of any cabinet) */
   panels?: PanelItem[];
+  /** Multi-wall Room Mode configuration (walls, fillers, continuous countertops, plinths) */
+  room?: RoomConfig;
 }
 
 export interface Customer {
@@ -671,6 +679,157 @@ export interface Settings {
   cncSimulation: CncSimulationSettings;
   /** User-entered comparison results from trusted CAM/simulated real jobs. */
   toolpathValidationRecords: ToolpathValidationRecord[];
+  /** Polyboard Quick Design Manufacturing Methods (joint priorities, back rules, edge rules, fittings) */
+  manufacturingMethods?: ManufacturingMethod[];
+  /** Active project-wide Manufacturing Method id */
+  activeMethodId?: string;
+}
+
+/* ---------- Polyboard construction methods & panel overrides ---------- */
+
+export type JointPriority = "overpass" | "underpass";
+export type BackMountMode = "applied" | "grooved" | "rabbeted" | "inset";
+export type PlinthMode = "separate-box" | "integrated-sides" | "legs";
+export type FittingType = "none" | "minifix" | "dowel" | "confirmat" | "cabineo";
+export type EdgeRuleMode = "carcassFrontOnly" | "visibleSidesAndFront" | "allSides";
+export type EdgeBandingThickness = 0.4 | 1 | 2;
+
+export interface FittingLinkRule {
+  type: FittingType;
+  /** Distance from panel front/rear edge to first fastener (mm, e.g. 37mm System 32) */
+  edgeInsetMm: number;
+  countRule: "auto" | "2" | "3" | "pitch32";
+  pitchMm?: number;
+}
+
+export interface MethodWorkshopSnapshot {
+  bodyThk?: number;
+  mdfThk?: number;
+  backThk?: number;
+  dividerDeduct?: number;
+  shelfHoleCenter?: number;
+  shelfHoleSpacing?: number;
+  shelfHolesPerSide?: number;
+  shelfFrontSetback?: number;
+  shelfIncrease?: number;
+  slotWidth?: number;
+  slotFromFront?: number;
+  kickInNesting?: boolean;
+  clampHoles?: boolean;
+  bandMarkers?: boolean;
+  mdfSheet?: string;
+  plyName?: string;
+  plyColor?: string;
+  plySolid?: boolean;
+}
+
+export interface ManufacturingMethod {
+  id: string;
+  name: string;
+  description?: string;
+  builtin?: boolean;
+  structure: {
+    topPriority: JointPriority;
+    bottomPriority: JointPriority;
+    backMode: BackMountMode;
+    backGrooveDepthMm: number;
+    backRearClearanceMm: number;
+    plinthMode: PlinthMode;
+    /** Mirror vertical divider front edge & hole datum opposite Side Panel L */
+    dividerOppositeSideL?: boolean;
+    /** Center shelf holes vertically within deduced divider height (-dividerDeduct / 2) */
+    dividerCenterY?: boolean;
+    /** Span threshold (mm, default 330) below which single shelves center strictly on divider */
+    shortDividerThresholdMm?: number;
+  };
+  edgeRules: EdgeRuleMode;
+  edgeThicknessMm: EdgeBandingThickness;
+  fittings: {
+    topSide: FittingLinkRule;
+    bottomSide: FittingLinkRule;
+    divisionJoin: FittingLinkRule;
+    fixedShelfJoin: FittingLinkRule;
+    backJoin: FittingLinkRule;
+  };
+  /** Optional captured shop thickness, boring, and material snapshot from JSON/cabinet */
+  workshopSettings?: MethodWorkshopSnapshot;
+}
+
+export interface PanelOverride {
+  band?: Banding;
+  edgeThicknessMm?: EdgeBandingThickness;
+  priority?: JointPriority;
+  frontInsetMm?: number;
+  rearInsetMm?: number;
+  matId?: string | null;
+  finish?: MdfFinish;
+  grainLock?: boolean | null;
+}
+
+/* ---------- Room Mode (walls, countertops, fillers, plinths) ---------- */
+
+export type RoomLayoutPreset = "straight" | "l-shape" | "u-shape" | "galley" | "custom";
+
+export interface WallSegment {
+  id: string;
+  label?: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  height: number;
+  thickness: number;
+}
+
+export interface FillerStrip {
+  id: string;
+  label: string;
+  wallId?: string;
+  x: number;
+  y: number;
+  z: number;
+  width: number;
+  height: number;
+  depth: number;
+  rotDeg?: number;
+  mat: "mdf" | "plywood";
+  finish?: MdfFinish;
+  matId?: string | null;
+}
+
+export interface CountertopCutout {
+  id: string;
+  label: string;
+  shape: "rect" | "circle";
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  cabinetId?: string;
+}
+
+export interface CountertopConfig {
+  enabled: boolean;
+  autoFromBase: boolean;
+  thickness: number;
+  frontOverhang: number;
+  sideOverhang: number;
+  backsplashH: number;
+  materialName: string;
+  color: string;
+  cutouts?: CountertopCutout[];
+}
+
+export interface RoomConfig {
+  preset: RoomLayoutPreset;
+  walls: WallSegment[];
+  fillers: FillerStrip[];
+  countertop: CountertopConfig;
+  continuousPlinth: boolean;
+  snapToWall: boolean;
+  snapToNeighbor: boolean;
+  showWallsIn3D: boolean;
+  showCountertopIn3D: boolean;
 }
 
 export interface CncSimulationSettings {
@@ -691,7 +850,7 @@ export type WorkOriginSetting = "bottom-left" | "bottom-right" | "top-left" | "t
 
 export type PartMaterial = "plywood" | "mdf" | "back" | "glass";
 
-export type HoleKind = "shelf" | "slide" | "hinge";
+export type HoleKind = "shelf" | "slide" | "hinge" | "fitting";
 
 export interface Hole {
   x: number;
@@ -707,8 +866,8 @@ export interface Groove {
   x2: number;
   y2: number;
   width: number;
-  /** "drawer" (default) = slide groove · "slot" = full-height linear slot (DXF SLOT layer) */
-  kind?: "drawer" | "slot";
+  /** "drawer" (default) = slide groove · "slot" = full-height linear slot · "back-groove" = dado back channel */
+  kind?: "drawer" | "slot" | "back-groove";
 }
 
 export interface CutoutGeometry {
@@ -799,6 +958,10 @@ export interface Part {
    * geometry, so the operator must be warned whenever this is set.
    */
   sizeOverride?: { w: number; h: number };
+  /** Deterministic Polyboard panel identifier (e.g. "side-L", "side-R", "top", "bottom", "back") */
+  panelKey?: string;
+  /** Applied edge-banding tape gauge (mm) */
+  edgeThicknessMm?: EdgeBandingThickness;
 }
 
 export const MATERIAL_LABEL: Record<PartMaterial, string> = {
@@ -809,9 +972,10 @@ export const MATERIAL_LABEL: Record<PartMaterial, string> = {
 };
 
 export const HOLE_COLOR: Record<HoleKind, string> = {
-  shelf: "#f5b33c",
-  slide: "#38bdf8",
+  shelf: "#0284c7",
+  slide: "#2dd4bf",
   hinge: "#f87171",
+  fitting: "#fb923c",
 };
 
 export const BODY_MAT = "Polyboard 16.5mm";

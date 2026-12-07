@@ -1,9 +1,9 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CircleStop, FileSpreadsheet, Maximize2, Minus, Package, PackageOpen, Play, Plus, Printer, Search, TriangleAlert, X, ZoomIn, ZoomOut } from "lucide-react";
-import type { Cabinet, PanelItem, Settings } from "../types";
+import type { Cabinet, PanelItem, ProjectInfo, Settings } from "../types";
 import { MATERIAL_LABEL } from "../types";
-import { allPartsMerged, partToggleId, type CutListOverrides, type GrainOverrides, type RotationOverrides, type SizeOverrides, type SkipNestOverrides } from "../lib/model";
+import { allProjectPartsMerged, partToggleId, type CutListOverrides, type GrainOverrides, type RotationOverrides, type SizeOverrides, type SkipNestOverrides } from "../lib/model";
 import { partMatName, plyMaterialById } from "../lib/defaults";
 import { NEST_ORIGIN_EDGE_CLEARANCE, NEST_OTHER_EDGE_CLEARANCE, runNesting, nestingPartKey, nestingMaterialGroupKey, partColor, placedFeaturePoint, placedOutline, grainAxisOnSheet, type NestGroup, type NestRunProgress, type PlacedPart, type Sheet } from "../lib/nesting";
 import NestWorker from "../lib/nesting.worker?worker&inline";
@@ -18,6 +18,7 @@ export function NestingTab({
   grain = {},
   setSettings,
   panels = [],
+  project = null,
   setCutListOverrides,
   rotation = {},
   skipNest = {},
@@ -30,6 +31,7 @@ export function NestingTab({
   grain?: GrainOverrides;
   setSettings?: (s: Settings) => void;
   panels?: PanelItem[];
+  project?: ProjectInfo | null;
   setCutListOverrides?: (fn: (overrides: CutListOverrides) => CutListOverrides) => void;
   rotation?: RotationOverrides;
   skipNest?: SkipNestOverrides;
@@ -40,8 +42,8 @@ export function NestingTab({
   // cut-list manual 90° rotations are part of the input — nesting packs the
   // rotated pieces exactly as the cut list shows them
   const parts = useMemo(
-    () => allPartsMerged(cabinets, settings, grain, panels, rotation, skipNest, sizeOverride, cutListOverrides),
-    [cabinets, settings, grain, panels, rotation, skipNest, sizeOverride, cutListOverrides],
+    () => allProjectPartsMerged(cabinets, settings, project, grain, panels, rotation, skipNest, sizeOverride, cutListOverrides),
+    [cabinets, settings, project, grain, panels, rotation, skipNest, sizeOverride, cutListOverrides],
   );
   // nesting must re-run when ANY manufacturing input changes — not just
   // name/size/qty. Holes, grooves, material ids, grain, skip flags and banding
@@ -306,12 +308,6 @@ export function NestingTab({
     setProg((p) => ({ ...p, phase: `Exported ${selectedRefs.length} selected sheet(s) to DXF${labels ? "" : " (no labels)"}.` }));
   };
   const openSheetsPdf = (refs: typeof previewRefs, title: string) => {
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) {
-      setPrintError("The PDF page was blocked by the browser. Allow pop-ups for this app and try again.");
-      return;
-    }
-
     const drawings = new Map(
       Array.from(document.querySelectorAll<SVGSVGElement>(".nest-sheet-card svg[data-nesting-sheet-key]"))
         .map((svg) => [svg.dataset.nestingSheetKey ?? "", svg.outerHTML] as const),
@@ -329,21 +325,18 @@ export function NestingTab({
       </section>`;
     });
     if (pages.some((page) => page === null)) {
-      printWindow.close();
       setPrintError("Some sheet drawings are not ready yet. Wait for nesting to finish, then try again.");
       return;
     }
 
-    setPrintError(null);
-    printWindow.document.open();
-    printWindow.document.write(`<!doctype html>
+    const docHtml = `<!doctype html>
       <html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
       <style>
         @page { size: landscape; margin: 8mm; }
         * { box-sizing: border-box; }
         html, body { margin: 0; background: #fff; color: #172033; font: 10pt "Segoe UI", Arial, sans-serif; }
-        .toolbar { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 18px; background: #111827; color: #fff; }
-        .toolbar button { border: 0; border-radius: 6px; background: #f5b33c; padding: 8px 14px; color: #111827; font-weight: 700; cursor: pointer; }
+        .toolbar { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 18px; background: #0f172a; color: #fff; }
+        .toolbar button { border: 0; border-radius: 6px; background: #0284c7; padding: 8px 14px; color: #fff; font-weight: 700; cursor: pointer; }
         .sheet-page { display: flex; flex-direction: column; width: 100%; height: calc(100vh - 16mm); break-after: page; page-break-after: always; overflow: hidden; }
         .sheet-page:last-child { break-after: auto; page-break-after: auto; }
         .sheet-page header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 0 0 4mm; color: #172033; }
@@ -360,8 +353,30 @@ export function NestingTab({
       <body><div class="toolbar"><span>${escapeHtml(title)} · One sheet per page. Choose “Save as PDF” in the print dialog.</span><button onclick="window.print()">Print / Save as PDF</button></div>
       ${pages.join("")}
       <script>window.addEventListener("load",()=>setTimeout(()=>window.print(),300),{once:true});</script>
-      </body></html>`);
-    printWindow.document.close();
+      </body></html>`;
+
+    setPrintError(null);
+    try {
+      const iframe = document.createElement("iframe");
+      iframe.style.position = "fixed";
+      iframe.style.width = "0";
+      iframe.style.height = "0";
+      iframe.style.border = "0";
+      iframe.style.visibility = "hidden";
+      iframe.srcdoc = docHtml;
+      iframe.onload = () => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+        } catch {
+          downloadRaw("nesting-sheets.html", docHtml);
+        }
+        window.setTimeout(() => iframe.remove(), 4000);
+      };
+      document.body.appendChild(iframe);
+    } catch {
+      downloadRaw("nesting-sheets.html", docHtml);
+    }
   };
   return (
     <div className="card p-5 anim-rise">
@@ -617,22 +632,22 @@ export function NestingTab({
         <div className="flex items-center gap-3">
           <div className="h-2 flex-1 overflow-hidden rounded-full bg-ink-700">
             <div
-              className={`h-full rounded-full transition-all duration-300 ${prog.running ? "bg-gradient-to-r from-amber-400 to-amber-500" : "bg-emerald-500"}`}
+              className={`h-full rounded-full transition-all duration-300 ${prog.running ? "bg-gradient-to-r from-sky-500 to-teal-400" : "bg-teal-500"}`}
               style={{ width: `${pct}%` }}
             />
           </div>
           <span className="font-mono text-[11px] text-ink-300 w-10 text-right">{pct}%</span>
         </div>
         <div className="mt-1.5 text-[12px] text-ink-300 flex items-center gap-2">
-          {prog.running && <span className="h-2 w-2 rounded-full bg-amber-400 pulse-dot" />}
+          {prog.running && <span className="h-2 w-2 rounded-full bg-sky-400 pulse-dot" />}
           {prog.phase}
         </div>
       </div>
 
       <div className="flex gap-2.5 mt-4 flex-wrap">
-        <Stat label="Sheets" value={String(sheetsTotal)} tone="#f5b33c" />
+        <Stat label="Sheets" value={String(sheetsTotal)} tone="#0284c7" />
         <Stat label="Material groups" value={String(groups.length)} />
-        <Stat label="Avg utilization" value={`${(avgUtil * 100).toFixed(1)}%`} tone="#6ee7b7" />
+        <Stat label="Avg utilization" value={`${(avgUtil * 100).toFixed(1)}%`} tone="#2dd4bf" />
         <Stat
           label="Waste"
           value={(
@@ -966,7 +981,7 @@ const SheetView = memo(function SheetView({
               {pp.part.holes.map((h, hi) => {
                 const [hx, hy] = placedFeaturePoint(pp, h.x, h.y);
                 return (
-                  <circle key={hi} cx={cx + hx} cy={cy + hy} r={Math.max(3.2, h.dia / 2)} fill="rgba(245,179,60,0.12)" stroke="#f5b33c" strokeWidth="1.8" opacity="0.95">
+                  <circle key={hi} cx={cx + hx} cy={cy + hy} r={Math.max(3.2, h.dia / 2)} fill="rgba(2,132,199,0.14)" stroke="#0284c7" strokeWidth="1.8" opacity="0.95">
                     <title>{`${h.kind} hole · Ø${h.dia} mm`}</title>
                   </circle>
                 );
@@ -1032,7 +1047,7 @@ const SheetView = memo(function SheetView({
             </g>
           );
         })}
-        <text x={m} y={vh - 10} fill={isDark ? "#f5b33c" : "#b45309"} fontSize="13" fontWeight="700">
+        <text x={m} y={vh - 10} fill={isDark ? "#38bdf8" : "#0284c7"} fontSize="13" fontWeight="700">
           Sheet {sheet.index + 1} · util {(sheet.util * 100).toFixed(1)}% · {sheet.placed.length} parts
           {sheet.offcuts.length > 0 ? ` · ${sheet.offcuts.length} offcut${sheet.offcuts.length > 1 ? "s" : ""}` : ""}
         </text>
@@ -1044,7 +1059,7 @@ const SheetView = memo(function SheetView({
         </svg>
       </div>
       {zoomOpen && createPortal(
-        <div className="fixed inset-0 z-[100] flex flex-col bg-slate-900/50 dark:bg-[#070b12]/95 p-3 backdrop-blur-sm sm:p-5" role="dialog" aria-modal="true" aria-label={`Magnified sheet ${sheet.index + 1}`}>
+        <div className="fixed inset-0 z-[100] flex flex-col bg-slate-900/75 dark:bg-[#070b12]/95 p-3 sm:p-5" role="dialog" aria-modal="true" aria-label={`Magnified sheet ${sheet.index + 1}`}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0a0f18] p-2.5 shadow-lg dark:shadow-none">
             <div className="text-sm font-semibold text-ink-100">Sheet {sheet.index + 1} · {SW} × {SH} mm</div>
             <div className="flex items-center gap-2">

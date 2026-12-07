@@ -61,11 +61,11 @@ export function PackDialog({
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true">
-      <div className="absolute inset-0 bg-slate-900/45 dark:bg-ink-950/80 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-slate-900/70 dark:bg-ink-950/88" onClick={onClose} />
       <div className="card relative z-10 w-full max-w-[880px] max-h-[88vh] flex flex-col p-5 anim-rise shadow-2xl">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="card-h"><Layers size={17} className="text-amber-600 dark:text-amber-400" /> Add Pack of Cabinets</h2>
+            <h2 className="card-h"><Layers size={17} className="text-sky-600 dark:text-sky-400" /> Add Pack of Cabinets</h2>
             <p className="hint mt-1">Enter the sizes and quantities — every row becomes a cabinet in the project.</p>
           </div>
           <button onClick={onClose} className="rounded-lg p-1.5 text-ink-400 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-ink-100">

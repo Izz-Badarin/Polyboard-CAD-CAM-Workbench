@@ -28031,6 +28031,106 @@ function createSyntecAtcProfile(id) {
   };
 }
 
+// src/lib/polyboard.ts
+var DEFAULT_METHOD_ID = "method-standard-flush";
+var NO_FITTING = { type: "none", edgeInsetMm: 37, countRule: "auto" };
+function defaultManufacturingMethods() {
+  return [
+    {
+      id: DEFAULT_METHOD_ID,
+      name: "Standard Flush-Top Overlay",
+      description: "Classic shop standard: sides full height, nail-on/applied back, separate kick box, no fitting bores.",
+      builtin: true,
+      structure: {
+        topPriority: "underpass",
+        bottomPriority: "underpass",
+        backMode: "applied",
+        backGrooveDepthMm: 8,
+        backRearClearanceMm: 12,
+        plinthMode: "separate-box"
+      },
+      edgeRules: "carcassFrontOnly",
+      edgeThicknessMm: 1,
+      fittings: {
+        topSide: { ...NO_FITTING },
+        bottomSide: { ...NO_FITTING },
+        divisionJoin: { ...NO_FITTING },
+        fixedShelfJoin: { ...NO_FITTING },
+        backJoin: { ...NO_FITTING }
+      }
+    },
+    {
+      id: "method-euro-minifix",
+      name: "Euro Cam-Lock (Minifix + Dowel)",
+      description: "Sides overpass top & bottom, 8mm grooved recessed back, \xD815 Minifix cam pockets + \xD88 dowels, levelling legs.",
+      builtin: true,
+      structure: {
+        topPriority: "underpass",
+        bottomPriority: "underpass",
+        backMode: "grooved",
+        backGrooveDepthMm: 8,
+        backRearClearanceMm: 12,
+        plinthMode: "legs"
+      },
+      edgeRules: "visibleSidesAndFront",
+      edgeThicknessMm: 1,
+      fittings: {
+        topSide: { type: "minifix", edgeInsetMm: 37, countRule: "auto" },
+        bottomSide: { type: "minifix", edgeInsetMm: 37, countRule: "auto" },
+        divisionJoin: { type: "dowel", edgeInsetMm: 37, countRule: "2" },
+        fixedShelfJoin: { type: "minifix", edgeInsetMm: 37, countRule: "2" },
+        backJoin: { ...NO_FITTING }
+      }
+    },
+    {
+      id: "method-grooved-kitchen",
+      name: "Heavy Overpass Kitchen",
+      description: "Top & bottom overpass sides for load bearing, grooved 9mm back, Confirmat 7\xD750 joints, 2mm PVC edges.",
+      builtin: true,
+      structure: {
+        topPriority: "overpass",
+        bottomPriority: "overpass",
+        backMode: "grooved",
+        backGrooveDepthMm: 9,
+        backRearClearanceMm: 14,
+        plinthMode: "separate-box"
+      },
+      edgeRules: "allSides",
+      edgeThicknessMm: 2,
+      fittings: {
+        topSide: { type: "confirmat", edgeInsetMm: 37, countRule: "auto" },
+        bottomSide: { type: "confirmat", edgeInsetMm: 37, countRule: "auto" },
+        divisionJoin: { type: "dowel", edgeInsetMm: 37, countRule: "2" },
+        fixedShelfJoin: { type: "cabineo", edgeInsetMm: 37, countRule: "2" },
+        backJoin: { ...NO_FITTING }
+      }
+    },
+    {
+      id: "method-confirmat-nail",
+      name: "Confirmat + Integrated Plinth Sides",
+      description: "Top overpasses sides, applied rear back, notched integrated kick sides, Confirmat screw pilots.",
+      builtin: true,
+      structure: {
+        topPriority: "overpass",
+        bottomPriority: "underpass",
+        backMode: "applied",
+        backGrooveDepthMm: 8,
+        backRearClearanceMm: 10,
+        plinthMode: "integrated-sides"
+      },
+      edgeRules: "carcassFrontOnly",
+      edgeThicknessMm: 0.4,
+      fittings: {
+        topSide: { type: "confirmat", edgeInsetMm: 37, countRule: "auto" },
+        bottomSide: { type: "confirmat", edgeInsetMm: 37, countRule: "auto" },
+        divisionJoin: { type: "confirmat", edgeInsetMm: 37, countRule: "2" },
+        fixedShelfJoin: { type: "dowel", edgeInsetMm: 37, countRule: "2" },
+        backJoin: { ...NO_FITTING }
+      }
+    }
+  ];
+}
+
 // src/lib/defaults.ts
 var uid = () => Math.random().toString(36).slice(2, 10);
 var DEFAULT_PLY_ID = "ply-default";
@@ -28125,7 +28225,7 @@ var DEFAULT_SETTINGS = {
   colorBack: "#a08a6a",
   colorKick: "#b78a58",
   // matches plywood by default
-  colorEdge: "#f5b33c",
+  colorEdge: "#0284c7",
   opacityPlywood: 1,
   opacityMdf: 1,
   opacityBack: 1,
@@ -28190,7 +28290,9 @@ var DEFAULT_SETTINGS = {
     showToolEnvelope: true,
     showTabMarkers: true
   },
-  toolpathValidationRecords: []
+  toolpathValidationRecords: [],
+  manufacturingMethods: defaultManufacturingMethods(),
+  activeMethodId: DEFAULT_METHOD_ID
 };
 var DRAWER_HOLE_PATTERNS = {
   25: [39, 71, 167, 231],
@@ -31595,13 +31697,13 @@ function Btn({
   ariaExpanded,
   ariaControls
 }) {
-  const base = "inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_6px_14px_-8px_rgba(15,23,42,0.35)] dark:hover:shadow-[0_8px_18px_-10px_rgba(15,23,42,0.8)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/70 focus-visible:ring-offset-2 focus-visible:ring-offset-ink-950 disabled:opacity-40 disabled:pointer-events-none select-none";
+  const base = "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_6px_14px_-8px_rgba(15,23,42,0.35)] dark:hover:shadow-[0_8px_18px_-10px_rgba(15,23,42,0.8)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70 focus-visible:ring-offset-2 focus-visible:ring-offset-ink-950 disabled:opacity-40 disabled:pointer-events-none select-none";
   const sizes = { sm: "px-2.5 py-1.5 text-[12px]", md: "px-4 py-2 text-[13px]" };
   const variants = {
-    default: "bg-ink-900 dark:bg-ink-700 text-ink-100 hover:bg-ink-800 dark:hover:bg-ink-600 border border-slate-200 dark:border-white/[0.06]",
-    primary: "bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 font-semibold shadow-[0_2px_10px_-3px_rgba(217,119,6,0.45)] hover:brightness-105",
-    ok: "bg-gradient-to-b from-emerald-500 to-emerald-600 dark:from-emerald-400 dark:to-emerald-600 text-white dark:text-emerald-950 font-semibold hover:brightness-105 shadow-[0_2px_10px_-4px_rgba(16,185,129,0.45)]",
-    warn: "bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950 font-semibold hover:brightness-105",
+    default: "bg-ink-900 dark:bg-ink-700 text-ink-100 hover:bg-ink-800 dark:hover:bg-ink-600 border border-slate-200 dark:border-white/[0.08]",
+    primary: "bg-gradient-to-b from-sky-500 to-sky-700 dark:from-sky-400 dark:to-sky-500 text-white dark:text-slate-950 font-semibold shadow-[0_2px_10px_-3px_rgba(2,132,199,0.45)] hover:brightness-105",
+    ok: "bg-gradient-to-b from-teal-500 to-teal-700 dark:from-teal-400 dark:to-teal-500 text-white dark:text-slate-950 font-semibold hover:brightness-105 shadow-[0_2px_10px_-4px_rgba(15,118,110,0.45)]",
+    warn: "bg-gradient-to-b from-orange-500 to-amber-600 text-white font-semibold hover:brightness-105",
     danger: "bg-red-50 dark:bg-ink-700 text-red-700 dark:text-red-300 border border-red-300 dark:border-red-500/30 hover:bg-red-100 dark:hover:bg-red-500/15",
     ghost: "text-ink-300 hover:text-ink-100 hover:bg-slate-900/[0.05] dark:hover:bg-white/5"
   };
@@ -31676,7 +31778,8 @@ function Chip({ children, tone = "slate", className }) {
   const tones = {
     slate: "bg-slate-100 dark:bg-white/[0.05] text-ink-200 border-slate-200 dark:border-white/[0.07]",
     amber: "bg-amber-50 dark:bg-amber-400/10 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-400/25",
-    green: "bg-emerald-50 dark:bg-emerald-400/10 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-400/25",
+    cobalt: "bg-sky-50 dark:bg-sky-400/12 text-sky-800 dark:text-sky-300 border-sky-300 dark:border-sky-400/25",
+    green: "bg-teal-50 dark:bg-teal-400/10 text-teal-800 dark:text-teal-300 border-teal-300 dark:border-teal-400/25",
     red: "bg-red-50 dark:bg-red-400/10 text-red-700 dark:text-red-300 border-red-300 dark:border-red-400/25",
     cyan: "bg-sky-50 dark:bg-cyan-400/10 text-sky-800 dark:text-cyan-300 border-sky-300 dark:border-cyan-400/25"
   };
@@ -31746,12 +31849,12 @@ function PanelPackDialog({
     onClose();
   };
   return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "fixed inset-0 z-[100] flex items-center justify-center p-4", role: "dialog", "aria-modal": "true", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "absolute inset-0 bg-slate-900/45 dark:bg-ink-950/80 backdrop-blur-sm", onClick: onClose }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "absolute inset-0 bg-slate-900/70 dark:bg-ink-950/88", onClick: onClose }),
     /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "card anim-rise relative z-10 flex max-h-[88vh] w-full max-w-[1020px] flex-col p-5 shadow-2xl", children: [
       /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "flex items-center justify-between gap-3", children: [
         /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { children: [
           /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("h2", { className: "card-h", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Layers, { size: 17, className: "text-amber-600 dark:text-amber-400" }),
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Layers, { size: 17, className: "text-sky-600 dark:text-sky-400" }),
             " Add Pack of Panels"
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("p", { className: "hint mt-1", children: [

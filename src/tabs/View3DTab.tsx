@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Move3d, PencilRuler, SlidersHorizontal, X } from "lucide-react";
-import type { Cabinet, PanelItem, Settings } from "../types";
+import type { Cabinet, PanelItem, RoomConfig, Settings } from "../types";
 import { Btn, Empty, Field, Num } from "../components/ui";
 import { ThreeCanvas } from "../components/ThreeCanvas";
 import { ViewportDock } from "../components/ViewportDock";
@@ -12,6 +12,7 @@ export function View3DTab({
   settings,
   setSettings,
   panels = [],
+  room = null,
   selectedId = null,
   onSelectCabinet,
   onEditCabinet,
@@ -21,6 +22,7 @@ export function View3DTab({
   settings: Settings;
   setSettings?: (s: Settings) => void;
   panels?: PanelItem[];
+  room?: RoomConfig | null;
   selectedId?: string | null;
   onSelectCabinet?: (id: string) => void;
   onEditCabinet?: (id: string) => void;
@@ -51,7 +53,7 @@ export function View3DTab({
   if (cabinets.length === 0 && panels.length === 0) {
     return (
       <div
-        className={`workbench-pane p-4 anim-rise ${catalogDragOver ? "ring-2 ring-amber-400/70 bg-amber-400/5" : ""}`}
+        className={`workbench-pane p-4 anim-rise ${catalogDragOver ? "ring-2 ring-sky-500/70 bg-sky-500/5" : ""}`}
         onDragOver={(e) => {
           if (!onDropCatalogPreset || !e.dataTransfer.types.includes(CATALOG_DRAG_MIME)) return;
           e.preventDefault();
@@ -100,7 +102,7 @@ export function View3DTab({
           {selectedCab && (
             <>
               <span className="text-ink-500">·</span>
-              <span className="font-medium text-amber-700 dark:text-amber-200">{selectedCab.name}</span>
+              <span className="font-medium text-sky-700 dark:text-sky-300">{selectedCab.name}</span>
             </>
           )}
         </div>
@@ -147,14 +149,14 @@ export function View3DTab({
         }}
       >
         {catalogDragOver && (
-          <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-xl border-2 border-dashed border-amber-500 dark:border-amber-400 bg-amber-400/10">
-            <span className="rounded-lg border border-amber-500/40 dark:border-amber-400/40 bg-white/95 dark:bg-[#0a111c]/95 px-3.5 py-2 text-[12.5px] font-semibold text-amber-800 dark:text-amber-200 shadow-lg">
+          <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-xl border-2 border-dashed border-sky-500 dark:border-sky-400 bg-sky-500/10">
+            <span className="rounded-lg border border-sky-500/40 dark:border-sky-400/40 bg-white dark:bg-[#0c1523] px-3.5 py-2 text-[12.5px] font-semibold text-sky-800 dark:text-sky-200 shadow-lg">
               Drop preset to add cabinet to room run
             </span>
           </div>
         )}
         {drawerOpen && (
-          <div className="absolute right-3 top-3 z-20 w-[280px] rounded-xl border border-slate-200 dark:border-white/[0.1] bg-white/95 dark:bg-[#0a111c]/95 p-3.5 shadow-2xl backdrop-blur-md space-y-3">
+          <div className="absolute right-3 top-3 z-20 w-[280px] rounded-xl border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#0c1523] p-3.5 shadow-2xl space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-200">
                 Spacing & Material Opacity
@@ -183,7 +185,7 @@ export function View3DTab({
                   <div key={k}>
                     <div className="flex items-center justify-between text-[11px] text-ink-300">
                       <span>{label}</span>
-                      <span className="font-mono tabular-nums text-amber-700 dark:text-amber-300">
+                      <span className="font-mono tabular-nums text-sky-700 dark:text-sky-300">
                         {Math.round(((settings[k] as number) ?? 1) * 100)}%
                       </span>
                     </div>
@@ -194,7 +196,7 @@ export function View3DTab({
                       step={5}
                       value={Math.round(((settings[k] as number) ?? 1) * 100)}
                       onChange={(e) => setSettings({ ...settings, [k]: parseInt(e.target.value) / 100 })}
-                      className="w-full accent-amber-500 cursor-pointer"
+                      className="w-full accent-sky-600 dark:accent-sky-400 cursor-pointer"
                     />
                   </div>
                 ))}
@@ -213,6 +215,7 @@ export function View3DTab({
           explodeAmount={explodeAmount}
           followLayout={followLayout}
           panels={panels}
+          room={room}
           selectedCabinetId={selectedId}
           selectionLocked={selectionLocked}
           onCabinetClick={(cab) => {

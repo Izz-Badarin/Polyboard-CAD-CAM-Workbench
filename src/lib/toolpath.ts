@@ -299,7 +299,11 @@ export function generateToolpaths(part: Part, toolInput: number | MachineToolPro
   });
   part.grooves.forEach((groove, index) => {
     const grooveTool = atcTooling
-      ? groove.kind === "slot" ? t4CutTool ?? cutTool : t3ClearTool ?? cutTool
+      ? groove.kind === "slot"
+        ? t4CutTool ?? cutTool
+        : groove.kind === "back-groove" && groove.width < (t3ClearTool?.diameter ?? 6)
+          ? t4CutTool ?? cutTool
+          : t3ClearTool ?? cutTool
       : cutTool;
     const grooveRadius = grooveTool.diameter / 2;
     paths.push(...pathsForGroove(part, index, grooveRadius, stepoverPercent(grooveTool)).map((path) => ({
@@ -307,7 +311,7 @@ export function generateToolpaths(part: Part, toolInput: number | MachineToolPro
       toolNumber: grooveTool.toolNumber,
       toolDiameter: grooveTool.diameter,
       ...(atcTooling && groove.kind === "slot" ? { depth: ATC_DRAWER_SLOT_DEPTH } : {}),
-      ...(atcTooling && groove.kind !== "slot" ? { depth: ATC_T3_LINEAR_CLEAR_DEPTH } : {}),
+      ...(atcTooling && groove.kind !== "slot" ? { depth: Math.min(part.thickness, ATC_T3_LINEAR_CLEAR_DEPTH) } : {}),
     })));
   });
   return paths;

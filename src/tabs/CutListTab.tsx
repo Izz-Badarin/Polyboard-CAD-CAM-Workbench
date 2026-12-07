@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { Download, FileSpreadsheet, FileText, LayoutList, Printer, Tags, Lock, RotateCw } from "lucide-react";
-import type { Cabinet, PanelItem, Settings } from "../types";
+import { Compass, Download, FileSpreadsheet, FileText, LayoutList, Printer, Tags, Lock, RotateCw } from "lucide-react";
+import type { Cabinet, PanelItem, ProjectInfo, Settings } from "../types";
 import { MATERIAL_LABEL } from "../types";
-import { allPartsMerged, bandLengthMm, bandStr, partToggleId, type CutListOverrides, type GrainOverrides, type RotationOverrides, type SizeOverrides, type SkipNestOverrides } from "../lib/model";
+import { allProjectPartsMerged, bandLengthMm, bandStr, partToggleId, type CutListOverrides, type GrainOverrides, type RotationOverrides, type SizeOverrides, type SkipNestOverrides } from "../lib/model";
 import { partMatName, plyMaterialById } from "../lib/defaults";
-import { cutListCsv, cutListHtml, download, labelsHtml, openPrintWindow } from "../lib/export";
+import { cutListCsv, cutListHtml, download, labelsHtml, openPrintWindow, shopDrawingHtml } from "../lib/export";
 import { partColor } from "../lib/nesting";
 import { Btn, Chip, Empty, Num, Stat } from "../components/ui";
 import { useDebounced } from "../lib/useDebounced";
@@ -47,6 +47,7 @@ export function CutListTab({
   grain,
   setGrain,
   panels = [],
+  project = null,
   rotation = {},
   skipNest = {},
   setSkipNest,
@@ -62,6 +63,7 @@ export function CutListTab({
   grain: GrainOverrides;
   setGrain: (fn: (g: GrainOverrides) => GrainOverrides) => void;
   panels?: PanelItem[];
+  project?: ProjectInfo | null;
   rotation?: RotationOverrides;
   setRotation?: (fn: (r: RotationOverrides) => RotationOverrides) => void;
   skipNest: SkipNestOverrides;
@@ -77,8 +79,8 @@ export function CutListTab({
   const dSettings = useDebounced(settings, 180);
   const dPanels = useDebounced(panels, 180);
   const parts = useMemo(
-    () => allPartsMerged(dCabinets, dSettings, grain, dPanels, rotation, skipNest, sizeOverride, cutListOverrides),
-    [dCabinets, dSettings, grain, dPanels, rotation, skipNest, sizeOverride, cutListOverrides],
+    () => allProjectPartsMerged(dCabinets, dSettings, project, grain, dPanels, rotation, skipNest, sizeOverride, cutListOverrides),
+    [dCabinets, dSettings, project, grain, dPanels, rotation, skipNest, sizeOverride, cutListOverrides],
   );
   const autoPartNumber = useMemo(() => new Map(parts.map((p, index) => [partToggleId(p), index + 1])), [parts]);
   const [filterCab, setFilterCab] = useState<string>("all");
@@ -205,11 +207,11 @@ export function CutListTab({
     <div className="card p-5 anim-rise">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h2 className="card-h"><LayoutList size={17} className="text-amber-600 dark:text-amber-400" /> {t(lang, "cutList")}</h2>
+          <h2 className="card-h"><LayoutList size={17} className="text-sky-600 dark:text-sky-400" /> {t(lang, "cutList")}</h2>
           <p className="hint mt-1">
-            Span panels (tops, bottoms, shelves, sections) and backs keep their <span className="text-amber-700 dark:text-amber-300">grain along the length</span>; every
-            other piece is <span className="text-amber-700 dark:text-amber-300">rotated once (length ↔ width)</span> before grain lock is applied. {t(lang, "grainHint")} The{" "}
-            <RotateCw size={11} className="inline -mt-0.5 text-cyan-700 dark:text-cyan-300" /> button rotates <span className="text-cyan-700 dark:text-cyan-300">any piece 90°</span> — length,
+            Span panels (tops, bottoms, shelves, sections) and backs keep their <span className="text-sky-700 dark:text-sky-300">grain along the length</span>; every
+            other piece is <span className="text-sky-700 dark:text-sky-300">rotated once (length ↔ width)</span> before grain lock is applied. {t(lang, "grainHint")} The{" "}
+            <RotateCw size={11} className="inline -mt-0.5 text-teal-700 dark:text-teal-300" /> button rotates <span className="text-teal-700 dark:text-teal-300">any piece 90°</span> — length,
             width, holes, grooves and banding all follow, and nesting, DXF, drilling, BOM and every report update to match.
           </p>
         </div>
@@ -226,6 +228,15 @@ export function CutListTab({
           <Btn size="sm" disabled={exportBlocked} title={exportBlocked ? "Resolve preflight errors or check the reviewed override" : undefined} onClick={() => openPrintWindow(labelsHtml(cabinets, settings, grain, panels, rotation, sizeOverride, cutListOverrides))}>
             <Tags size={14} /> {t(lang, "labels")}
           </Btn>
+          <Btn
+            size="sm"
+            variant="ok"
+            disabled={exportBlocked}
+            title={exportBlocked ? "Resolve preflight errors or check the reviewed override" : "Front elevation + Side L vs Vertical Divider boring datum schedule + complete cut list"}
+            onClick={() => openPrintWindow(shopDrawingHtml(cabinets, settings, project, grain, panels, rotation, sizeOverride, cutListOverrides))}
+          >
+            <Compass size={14} /> Shop Drawing
+          </Btn>
         </div>
       </div>
 
@@ -239,10 +250,10 @@ export function CutListTab({
 
       <div className="flex gap-2.5 mt-4 flex-wrap">
         <Stat label={t(lang, "parts")} value={String(totalParts)} />
-        <Stat label={t(lang, "netArea")} value={totalArea.toFixed(2)} unit="m²" tone="#f5b33c" />
-        <Stat label={t(lang, "holes")} value={String(totalHoles)} tone="#38bdf8" />
-        <Stat label={t(lang, "edgeBanding")} value={bandM.toFixed(1)} unit="m" tone="#6ee7b7" />
-        <Stat label={t(lang, "grainLock")} value={`${lockedCount}/${parts.length}`} tone="#f0abfc" />
+        <Stat label={t(lang, "netArea")} value={totalArea.toFixed(2)} unit="m²" tone="#38bdf8" />
+        <Stat label={t(lang, "holes")} value={String(totalHoles)} tone="#0284c7" />
+        <Stat label={t(lang, "edgeBanding")} value={bandM.toFixed(1)} unit="m" tone="#2dd4bf" />
+        <Stat label={t(lang, "grainLock")} value={`${lockedCount}/${parts.length}`} tone="#fb923c" />
         <Stat label="Auto rotation" value="L↔W" unit="applied" tone="#7dd3fc" />
         <Stat label="Rotated 90°" value={String(rotatedCount)} unit={rotatedCount === 1 ? "piece" : "pieces"} tone="#67e8f9" />
       </div>
@@ -340,12 +351,12 @@ export function CutListTab({
         return (
           <div key={key} className="mt-6">
             <div className="flex items-center gap-2 mb-2">
-              <Download size={13} className="text-amber-600 dark:text-amber-400" />
-              {ply && <span className="inline-block h-3 w-3 rounded-full" style={{ background: ply.color }} />}
+              <Download size={13} className="text-sky-600 dark:text-sky-400" />
+              {ply && <span className="inline-block h-3 w-3 rounded-sm" style={{ background: ply.color }} />}
               <span className="font-display text-sm font-semibold">
                 {matLabel} — {thk}mm
               </span>
-              <Chip tone="amber">{area.toFixed(2)} m²</Chip>
+              <Chip tone="cobalt">{area.toFixed(2)} m²</Chip>
               <Chip>{list.reduce((a, p) => a + p.qty, 0)} {t(lang, "parts")}</Chip>
               <button
                 className="ml-auto inline-flex items-center gap-1 rounded-md border border-cyan-500/40 dark:border-cyan-400/30 px-1.5 py-0.5 text-[11px] text-cyan-800 dark:text-cyan-300 hover:bg-cyan-500/10 dark:hover:bg-cyan-400/10"
@@ -420,7 +431,7 @@ export function CutListTab({
                             type="number"
                             min={1}
                             step={1}
-                            className="w-[58px] rounded-md border border-slate-300 dark:border-white/10 bg-white dark:bg-ink-900/80 px-1 py-0.5 text-right font-mono text-[12px] text-ink-100 focus:border-amber-500/70 dark:focus:border-amber-400/60 focus:outline-none"
+                            className="w-[58px] rounded-md border border-slate-300 dark:border-white/10 bg-white dark:bg-ink-900/80 px-1 py-0.5 text-right font-mono text-[12px] text-ink-100 focus:border-sky-500/70 dark:focus:border-sky-400/60 focus:outline-none"
                             value={cutListDrafts[`${id}:number`] ?? String(p.partNumber ?? autoPartNumber.get(id) ?? i + 1)}
                             aria-label={`Cut-list number for ${p.name}`}
                             title="Editable cut-list line number"
@@ -440,7 +451,7 @@ export function CutListTab({
                             )}
                             {p.sizeOverride && (
                               <button
-                                className="rounded border border-amber-500/50 dark:border-amber-400/50 bg-amber-50 dark:bg-amber-400/10 px-1 text-[10px] text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-400/20"
+                                className="rounded border border-orange-500/50 dark:border-orange-400/50 bg-orange-50 dark:bg-orange-400/10 px-1 text-[10px] text-orange-800 dark:text-orange-300 hover:bg-orange-100 dark:hover:bg-orange-400/20"
                                 title="Nest-only size override — cut at this edited size (doesn't match the 3D model). Click to restore the real cabinet size."
                                 onClick={() => clearSizeOverride(id)}
                               >
@@ -479,7 +490,7 @@ export function CutListTab({
                           {p.shape === "rect" ? (
                             <Num
                               className={`!w-[74px] !px-1 !py-0.5 !text-right font-mono text-[12px] ${
-                                p.sizeOverride ? "border-amber-500/60 dark:border-amber-400/50 bg-amber-50 dark:bg-amber-400/5 text-amber-800 dark:text-amber-200" : "border-slate-300 dark:border-white/10 bg-white dark:bg-ink-900/80 focus:border-amber-500/70 dark:focus:border-amber-400/60"
+                                p.sizeOverride ? "border-orange-500/60 dark:border-orange-400/50 bg-orange-50 dark:bg-orange-400/5 text-orange-800 dark:text-orange-200" : "border-slate-300 dark:border-white/10 bg-white dark:bg-ink-900/80 focus:border-sky-500/70 dark:focus:border-sky-400/60"
                               }`}
                               value={p.w}
                               min={1}
@@ -494,7 +505,7 @@ export function CutListTab({
                           {p.shape === "rect" ? (
                             <Num
                               className={`!w-[74px] !px-1 !py-0.5 !text-right font-mono text-[12px] ${
-                                p.sizeOverride ? "border-amber-500/60 dark:border-amber-400/50 bg-amber-50 dark:bg-amber-400/5 text-amber-800 dark:text-amber-200" : "border-slate-300 dark:border-white/10 bg-white dark:bg-ink-900/80 focus:border-amber-500/70 dark:focus:border-amber-400/60"
+                                p.sizeOverride ? "border-orange-500/60 dark:border-orange-400/50 bg-orange-50 dark:bg-orange-400/5 text-orange-800 dark:text-orange-200" : "border-slate-300 dark:border-white/10 bg-white dark:bg-ink-900/80 focus:border-sky-500/70 dark:focus:border-sky-400/60"
                               }`}
                               value={p.h}
                               min={1}
@@ -505,12 +516,12 @@ export function CutListTab({
                             p.h
                           )}
                         </td>
-                        <td className="!text-right font-mono text-amber-700 dark:text-amber-300">
+                        <td className="!text-right font-mono text-sky-700 dark:text-sky-300">
                           <input
                             type="number"
                             min={1}
                             step={1}
-                            className="w-[64px] rounded-md border border-slate-300 dark:border-white/10 bg-white dark:bg-ink-900/80 px-1 py-0.5 text-right font-mono text-[12px] text-amber-800 dark:text-amber-200 focus:border-amber-500/70 dark:focus:border-amber-400/60 focus:outline-none"
+                            className="w-[64px] rounded-md border border-slate-300 dark:border-white/10 bg-white dark:bg-ink-900/80 px-1 py-0.5 text-right font-mono text-[12px] text-sky-800 dark:text-sky-200 focus:border-sky-500/70 dark:focus:border-sky-400/60 focus:outline-none"
                             value={cutListDrafts[`${id}:qty`] ?? String(p.qty)}
                             aria-label={`Quantity for ${p.name}`}
                             title="Editable cut quantity; updates totals and nesting"
@@ -518,7 +529,10 @@ export function CutListTab({
                             onBlur={(e) => finishCutListEdit(id, "qty", e.target.value)}
                           />
                         </td>
-                        <td className="font-mono text-[11px] text-ink-300">{bandStr(p.band)}</td>
+                        <td className="font-mono text-[11px] text-ink-300">
+                          {bandStr(p.band)}
+                          {p.edgeThicknessMm && bandLengthMm(p) > 0 ? ` (${p.edgeThicknessMm}mm)` : ""}
+                        </td>
                         <td className="!text-right font-mono">{bandLengthMm(p) > 0 ? ((bandLengthMm(p) * p.qty) / 1000).toFixed(2) : "—"}</td>
                         <td className="!text-right font-mono">{p.holes.length * p.qty || "—"}</td>
                         <td className="text-[11px] text-ink-400">{p.shape === "poly" ? `${t(lang, "polygon")} (${p.outline.length})` : t(lang, "rect")}</td>
