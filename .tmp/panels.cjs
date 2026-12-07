@@ -27975,7 +27975,7 @@ var require_jsx_runtime = __commonJS({
 
 // tests/panelPack.regression.test.ts
 var import_strict = __toESM(require("node:assert/strict"), 1);
-var import_react8 = __toESM(require_react(), 1);
+var import_react7 = __toESM(require_react(), 1);
 var import_server = __toESM(require_server_node(), 1);
 
 // src/lib/atcTools.ts
@@ -28033,7 +28033,28 @@ function createSyntecAtcProfile(id) {
 
 // src/lib/polyboard.ts
 var DEFAULT_METHOD_ID = "method-standard-flush";
+var WORKSHOP_METHOD_ID = "method-workshop-white";
 var NO_FITTING = { type: "none", edgeInsetMm: 37, countRule: "auto" };
+var WORKSHOP_165_SNAPSHOT = {
+  bodyThk: 16.5,
+  mdfThk: 19,
+  backThk: 5,
+  dividerDeduct: 33,
+  shelfHoleCenter: 39,
+  shelfHoleSpacing: 32,
+  shelfHolesPerSide: 3,
+  shelfFrontSetback: 5,
+  shelfIncrease: 0.5,
+  slotWidth: 18.5,
+  slotFromFront: 80,
+  kickInNesting: false,
+  clampHoles: false,
+  bandMarkers: false,
+  mdfSheet: "3050x1220",
+  plyName: "Polyboard WHITE",
+  plyColor: "#ffffff",
+  plySolid: true
+};
 function defaultManufacturingMethods() {
   return [
     {
@@ -28047,7 +28068,10 @@ function defaultManufacturingMethods() {
         backMode: "applied",
         backGrooveDepthMm: 8,
         backRearClearanceMm: 12,
-        plinthMode: "separate-box"
+        plinthMode: "separate-box",
+        dividerOppositeSideL: true,
+        dividerCenterY: true,
+        shortDividerThresholdMm: 330
       },
       edgeRules: "carcassFrontOnly",
       edgeThicknessMm: 1,
@@ -28058,6 +28082,33 @@ function defaultManufacturingMethods() {
         fixedShelfJoin: { ...NO_FITTING },
         backJoin: { ...NO_FITTING }
       }
+    },
+    {
+      id: WORKSHOP_METHOD_ID,
+      name: "Workshop 16.5mm White (JSON Spec)",
+      description: "Imported shop profile: 16.5mm Polyboard WHITE carcass, 19mm MDF, 5mm back, 33mm divider deduct, 39/32\xD73 shelf boring, mirrored Side L dividers.",
+      builtin: true,
+      structure: {
+        topPriority: "underpass",
+        bottomPriority: "underpass",
+        backMode: "applied",
+        backGrooveDepthMm: 8,
+        backRearClearanceMm: 12,
+        plinthMode: "separate-box",
+        dividerOppositeSideL: true,
+        dividerCenterY: true,
+        shortDividerThresholdMm: 330
+      },
+      edgeRules: "carcassFrontOnly",
+      edgeThicknessMm: 1,
+      fittings: {
+        topSide: { ...NO_FITTING },
+        bottomSide: { ...NO_FITTING },
+        divisionJoin: { ...NO_FITTING },
+        fixedShelfJoin: { ...NO_FITTING },
+        backJoin: { ...NO_FITTING }
+      },
+      workshopSettings: { ...WORKSHOP_165_SNAPSHOT }
     },
     {
       id: "method-euro-minifix",
@@ -28288,11 +28339,30 @@ var DEFAULT_SETTINGS = {
     tabThickness: 2,
     playbackSpeed: 1,
     showToolEnvelope: true,
-    showTabMarkers: true
+    showTabMarkers: true,
+    controller: "syntec-atc",
+    emitMetricG21: true,
+    workOffset: "G54",
+    rampEnabled: true,
+    rampLengthMm: 24,
+    holdDownMode: "tabs",
+    onionSkinMm: 0.3,
+    useCannedDrill: false,
+    vacuumControl: true,
+    parkMode: "safe-z",
+    optimizeRapids: true,
+    viewMode: "2d"
   },
   toolpathValidationRecords: [],
   manufacturingMethods: defaultManufacturingMethods(),
-  activeMethodId: DEFAULT_METHOD_ID
+  activeMethodId: DEFAULT_METHOD_ID,
+  materialSheets: {
+    plywood: { w: 2440, h: 1220 },
+    back: { w: 2440, h: 1220 },
+    mdf: { w: 2440, h: 1220 }
+  },
+  offcutLibrary: [],
+  useSavedOffcuts: false
 };
 var DRAWER_HOLE_PATTERNS = {
   25: [39, 71, 167, 231],
@@ -28326,7 +28396,7 @@ function defaultDrawerProfiles() {
 }
 
 // src/components/PanelPackDialog.tsx
-var import_react7 = __toESM(require_react(), 1);
+var import_react6 = __toESM(require_react(), 1);
 
 // node_modules/lucide-react/dist/esm/createLucideIcon.mjs
 var import_react3 = __toESM(require_react(), 1);
@@ -28647,7 +28717,6 @@ var X = createLucideIcon(__iconData5);
 
 // src/components/ui.tsx
 var import_react5 = __toESM(require_react(), 1);
-var import_react6 = __toESM(require_react(), 1);
 
 // src/lib/theme.ts
 var import_react4 = __toESM(require_react(), 1);
@@ -31697,15 +31766,15 @@ function Btn({
   ariaExpanded,
   ariaControls
 }) {
-  const base = "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_6px_14px_-8px_rgba(15,23,42,0.35)] dark:hover:shadow-[0_8px_18px_-10px_rgba(15,23,42,0.8)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70 focus-visible:ring-offset-2 focus-visible:ring-offset-ink-950 disabled:opacity-40 disabled:pointer-events-none select-none";
-  const sizes = { sm: "px-2.5 py-1.5 text-[12px]", md: "px-4 py-2 text-[13px]" };
+  const base = "inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-[5px] font-medium transition-colors duration-100 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70 focus-visible:ring-offset-1 focus-visible:ring-offset-ink-950 disabled:opacity-40 disabled:pointer-events-none select-none";
+  const sizes = { sm: "px-2.5 py-1 text-[11.5px]", md: "px-3.5 py-1.5 text-[12.5px]" };
   const variants = {
-    default: "bg-ink-900 dark:bg-ink-700 text-ink-100 hover:bg-ink-800 dark:hover:bg-ink-600 border border-slate-200 dark:border-white/[0.08]",
-    primary: "bg-gradient-to-b from-sky-500 to-sky-700 dark:from-sky-400 dark:to-sky-500 text-white dark:text-slate-950 font-semibold shadow-[0_2px_10px_-3px_rgba(2,132,199,0.45)] hover:brightness-105",
-    ok: "bg-gradient-to-b from-teal-500 to-teal-700 dark:from-teal-400 dark:to-teal-500 text-white dark:text-slate-950 font-semibold hover:brightness-105 shadow-[0_2px_10px_-4px_rgba(15,118,110,0.45)]",
-    warn: "bg-gradient-to-b from-orange-500 to-amber-600 text-white font-semibold hover:brightness-105",
-    danger: "bg-red-50 dark:bg-ink-700 text-red-700 dark:text-red-300 border border-red-300 dark:border-red-500/30 hover:bg-red-100 dark:hover:bg-red-500/15",
-    ghost: "text-ink-300 hover:text-ink-100 hover:bg-slate-900/[0.05] dark:hover:bg-white/5"
+    default: "bg-ink-900 dark:bg-ink-700 text-ink-100 hover:bg-ink-800 dark:hover:bg-ink-600 border border-slate-300/90 dark:border-white/[0.1]",
+    primary: "bg-sky-600 dark:bg-sky-400 text-white dark:text-slate-950 font-semibold hover:bg-sky-700 dark:hover:bg-sky-300",
+    ok: "bg-teal-600 dark:bg-teal-400 text-white dark:text-slate-950 font-semibold hover:bg-teal-700 dark:hover:bg-teal-300",
+    warn: "bg-amber-600 text-white font-semibold hover:bg-amber-700",
+    danger: "bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-300 border border-red-300 dark:border-red-500/30 hover:bg-red-100 dark:hover:bg-red-500/20",
+    ghost: "text-ink-300 hover:text-ink-100 hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.06]"
   };
   return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
     "button",
@@ -31776,14 +31845,14 @@ function Num({
 }
 function Chip({ children, tone = "slate", className }) {
   const tones = {
-    slate: "bg-slate-100 dark:bg-white/[0.05] text-ink-200 border-slate-200 dark:border-white/[0.07]",
+    slate: "bg-slate-100 dark:bg-white/[0.05] text-ink-200 border-slate-200 dark:border-white/[0.08]",
     amber: "bg-amber-50 dark:bg-amber-400/10 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-400/25",
     cobalt: "bg-sky-50 dark:bg-sky-400/12 text-sky-800 dark:text-sky-300 border-sky-300 dark:border-sky-400/25",
     green: "bg-teal-50 dark:bg-teal-400/10 text-teal-800 dark:text-teal-300 border-teal-300 dark:border-teal-400/25",
     red: "bg-red-50 dark:bg-red-400/10 text-red-700 dark:text-red-300 border-red-300 dark:border-red-400/25",
     cyan: "bg-sky-50 dark:bg-cyan-400/10 text-sky-800 dark:text-cyan-300 border-sky-300 dark:border-cyan-400/25"
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: cn("inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium font-mono", tones[tone], className), children });
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: cn("inline-flex items-center gap-1 rounded-[4px] border px-1.5 py-0.5 text-[10.5px] font-medium font-mono tabular-nums", tones[tone], className), children });
 }
 
 // src/components/PanelPackDialog.tsx
@@ -31834,7 +31903,7 @@ function PanelPackDialog({
   settings,
   startIndex
 }) {
-  const [rows2, setRows] = (0, import_react7.useState)([blank(), blank(), blank()]);
+  const [rows2, setRows] = (0, import_react6.useState)([blank(), blank(), blank()]);
   if (!open) return null;
   const plys = plyMaterialsOf(settings);
   const patch = (id, p) => setRows((rs) => rs.map((r2) => r2.id === id ? { ...r2, ...p } : r2));
@@ -32043,11 +32112,11 @@ import_strict.default.throws(() => createPanelPack([], panels.length), /Correct 
 var props = { open: true, onClose: () => {
 }, onAdd: () => {
 }, settings: DEFAULT_SETTINGS, startIndex: 0 };
-var html = (0, import_server.renderToStaticMarkup)((0, import_react8.createElement)(PanelPackDialog, props));
+var html = (0, import_server.renderToStaticMarkup)((0, import_react7.createElement)(PanelPackDialog, props));
 import_strict.default.match(html, /role="dialog"/);
 import_strict.default.match(html, /Add Pack of Panels/);
 import_strict.default.match(html, /Create 3 panels/);
-import_strict.default.equal((0, import_server.renderToStaticMarkup)((0, import_react8.createElement)(PanelPackDialog, { ...props, open: false })), "");
+import_strict.default.equal((0, import_server.renderToStaticMarkup)((0, import_react7.createElement)(PanelPackDialog, { ...props, open: false })), "");
 console.log("PASS panel-pack: render, append, unique IDs, quantities, decimal thickness, materials, unchanged drafts, atomic rejection");
 /*! Bundled license information:
 

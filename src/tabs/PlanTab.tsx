@@ -565,7 +565,7 @@ export function PlanTab({
 
   return (
     <div
-      className={`card relative p-5 anim-rise ${catalogDragOver ? "ring-2 ring-sky-400/70" : ""}`}
+      className={`relative flex flex-1 min-h-0 flex-col overflow-hidden bg-ink-900 dark:bg-[#0b121e] ${catalogDragOver ? "ring-2 ring-sky-400/70" : ""}`}
       onDragOver={(e) => {
         if (!onDropCatalogPreset || !e.dataTransfer.types.includes(CATALOG_DRAG_MIME)) return;
         e.preventDefault();
@@ -594,24 +594,22 @@ export function PlanTab({
       }}
     >
       {catalogDragOver && (
-        <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-xl border-2 border-dashed border-sky-500 dark:border-sky-400 bg-sky-500/10 dark:bg-sky-400/10">
-          <span className="rounded-lg border border-sky-500/40 dark:border-sky-400/40 bg-white/95 dark:bg-[#0a111c]/95 px-3.5 py-2 text-[12.5px] font-semibold text-sky-800 dark:text-sky-200 shadow-lg">
+        <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-[5px] border-2 border-dashed border-sky-500 dark:border-sky-400 bg-sky-500/10">
+          <span className="rounded-[4px] border border-sky-500/40 dark:border-sky-400/40 bg-white/95 dark:bg-[#0a111c]/95 px-3.5 py-2 text-[12px] font-semibold text-sky-800 dark:text-sky-200 shadow-lg">
             Drop preset to add to room floor plan
           </span>
         </div>
       )}
 
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h2 className="card-h">
-            <ArrowDownUp size={17} className="text-sky-600 dark:text-sky-400" /> Room Floor Plan — Multi-Wall, Countertops &amp; Fillers
+      <div className="cad-pane-header flex-wrap gap-2">
+        <div className="flex items-center gap-2 min-w-0 normal-case tracking-normal">
+          <ArrowDownUp size={14} className="text-sky-600 dark:text-sky-400 shrink-0" />
+          <h2 className="font-display text-[13px] font-bold text-ink-100 truncate">
+            Room Floor Plan — Walls, Countertops &amp; Fillers
           </h2>
-          <p className="hint mt-1">
-            Drag cabinets, wall fillers or panels · magnetic wall &amp; neighbor snap · click Rot 90° to corner-turn · continuous countertop cutouts sync to BOM &amp; Cut List.
-          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1 normal-case tracking-normal">
           {(["straight", "l-shape", "u-shape", "galley"] as RoomLayoutPreset[]).map((preset) => (
             <Btn
               key={preset}
@@ -641,37 +639,29 @@ export function PlanTab({
             }}
             title="Reset all cabinet and panel floor plan coordinates"
           >
-            <RotateCcw size={13} /> Reset
+            <RotateCcw size={12} /> Reset
           </Btn>
           <Btn size="sm" variant="ok" onClick={exportSvg}>
-            <Download size={13} /> SVG
+            <Download size={12} /> SVG
           </Btn>
         </div>
       </div>
 
-      {/* Room automation & architectural toggles bar */}
-      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50/80 dark:bg-ink-900/50 px-3 py-2 text-[11.5px]">
+      {/* Docked Room automation & architectural toggles bar */}
+      <div className="shrink-0 flex flex-wrap items-center gap-1.5 border-b border-slate-200 dark:border-white/[0.08] bg-slate-50/90 dark:bg-[#09111e] px-3 py-1.5 text-[11px]">
         <button
           type="button"
           onClick={() => updateRoom((p) => ({ ...p, snapToWall: !p.snapToWall }))}
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border font-medium transition ${
-            room.snapToWall
-              ? "bg-sky-600/15 border-sky-600/40 text-sky-800 dark:text-sky-200"
-              : "bg-white dark:bg-ink-900 border-slate-200 dark:border-white/10 text-ink-400"
-          }`}
+          className={`cad-toolbtn ${room.snapToWall ? "active" : ""}`}
         >
-          <Magnet size={12} /> Snap Wall
+          <Magnet size={11} /> Snap Wall
         </button>
         <button
           type="button"
           onClick={() => updateRoom((p) => ({ ...p, snapToNeighbor: !p.snapToNeighbor }))}
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border font-medium transition ${
-            room.snapToNeighbor
-              ? "bg-sky-600/15 border-sky-600/40 text-sky-800 dark:text-sky-200"
-              : "bg-white dark:bg-ink-900 border-slate-200 dark:border-white/10 text-ink-400"
-          }`}
+          className={`cad-toolbtn ${room.snapToNeighbor ? "active" : ""}`}
         >
-          <Magnet size={12} /> Snap Neighbor
+          <Magnet size={11} /> Snap Neighbor
         </button>
         <button
           type="button"
@@ -681,55 +671,42 @@ export function PlanTab({
               countertop: { ...p.countertop, enabled: !p.countertop.enabled },
             }))
           }
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border font-medium transition ${
-            room.countertop.enabled
-              ? "bg-teal-600/15 border-teal-600/40 text-teal-800 dark:text-teal-200"
-              : "bg-white dark:bg-ink-900 border-slate-200 dark:border-white/10 text-ink-400"
-          }`}
+          className={`cad-toolbtn ${room.countertop.enabled ? "active" : ""}`}
         >
           Countertops ({countertopSlabs.length})
         </button>
         <button
           type="button"
           onClick={() => updateRoom((p) => ({ ...p, continuousPlinth: !p.continuousPlinth }))}
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border font-medium transition ${
-            room.continuousPlinth
-              ? "bg-teal-600/15 border-teal-600/40 text-teal-800 dark:text-teal-200"
-              : "bg-white dark:bg-ink-900 border-slate-200 dark:border-white/10 text-ink-400"
-          }`}
+          className={`cad-toolbtn ${room.continuousPlinth ? "active" : ""}`}
         >
           Continuous Plinth
         </button>
         <button
           type="button"
           onClick={() => updateRoom((p) => ({ ...p, showWallsIn3D: !p.showWallsIn3D }))}
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border font-medium transition ${
-            room.showWallsIn3D
-              ? "bg-slate-200 dark:bg-white/10 border-slate-300 dark:border-white/20 text-slate-800 dark:text-ink-100"
-              : "bg-white dark:bg-ink-900 border-slate-200 dark:border-white/10 text-ink-400"
-          }`}
+          className={`cad-toolbtn ${room.showWallsIn3D ? "active" : ""}`}
         >
           3D Walls
         </button>
         <div className="flex-1" />
         <Btn size="sm" onClick={addFillerStrip}>
-          <Plus size={13} /> Add Filler Strip
+          <Plus size={12} /> Add Filler Strip
         </Btn>
         <Btn
           size="sm"
           variant={show3DPreview ? "primary" : "default"}
           onClick={() => setShow3DPreview((v) => !v)}
         >
-          <Box size={13} /> {show3DPreview ? "Hide 3D Room" : "Live 3D Room"}
+          <Box size={12} /> {show3DPreview ? "Hide 3D Room" : "Live 3D Room"}
         </Btn>
       </div>
 
       {/* Main floor plan + optional Live 3D Room preview */}
-      <div className={`mt-3 grid gap-3 ${show3DPreview ? "lg:grid-cols-[minmax(0,1fr)_400px]" : "grid-cols-1"}`}>
+      <div className={`flex-1 min-h-0 grid overflow-hidden ${show3DPreview ? "lg:grid-cols-[minmax(0,1fr)_390px]" : "grid-cols-1"}`}>
         <div
           ref={wrapRef}
-          className="blueprint-grid overflow-auto rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#09121e]"
-          style={{ height: "500px" }}
+          className="blueprint-grid min-h-[260px] overflow-auto bg-slate-50 dark:bg-[#09121e]"
         >
           <svg width={W} height={H} style={{ display: "block" }} onPointerDown={() => setSelId(null)}>
             {/* Architectural room walls */}
@@ -968,7 +945,7 @@ export function PlanTab({
         </div>
 
         {show3DPreview && (
-          <div className="rounded-lg border border-slate-200 dark:border-white/[0.08] overflow-hidden h-[500px] bg-slate-100 dark:bg-[#08101c]">
+          <div className="border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-white/[0.08] overflow-hidden min-h-[260px] bg-slate-100 dark:bg-[#08101c]">
             <ThreeCanvas
               cabinets={liveCabinetsForPreview}
               settings={settings}
@@ -983,183 +960,178 @@ export function PlanTab({
         )}
       </div>
 
-      {/* Per-cabinet X / Z / Rot 90° editor */}
-      <div className="mt-3 flex flex-wrap gap-2">
-        {planPos.map((p) => (
-          <span
-            key={p.cab.id}
-            className={`font-mono text-[10.5px] px-2 py-1 rounded border inline-flex items-center gap-2 ${
-              selId === p.cab.id
-                ? "bg-sky-500/10 border-sky-500/40"
-                : "bg-slate-50 dark:bg-ink-900/60 border-slate-200 dark:border-white/[0.06]"
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => setSelId(p.cab.id)}
-              className="text-sky-700 dark:text-sky-300 font-semibold hover:underline"
+      {/* Bottom docked X / Z / Countertop / Filler strip */}
+      <div className="shrink-0 max-h-[190px] overflow-y-auto border-t border-slate-200 dark:border-white/[0.08] bg-slate-50/90 dark:bg-[#09111e] px-3 py-2 space-y-2">
+        <div className="flex flex-wrap gap-1.5">
+          {planPos.map((p) => (
+            <span
+              key={p.cab.id}
+              className={`font-mono text-[10.5px] px-2 py-0.5 rounded-[3px] border inline-flex items-center gap-1.5 ${
+                selId === p.cab.id
+                  ? "bg-sky-500/10 border-sky-500/45"
+                  : "bg-white dark:bg-[#0b121e] border-slate-200 dark:border-white/[0.08]"
+              }`}
             >
-              {p.cab.name}
-            </button>
-            <PlanNumInput label="X" value={p.x} onCommit={(n) => commit(p.cab.id, n, p.z, p.rotDeg)} />
-            <PlanNumInput label="Z" value={p.z} onCommit={(n) => commit(p.cab.id, p.x, n, p.rotDeg)} />
-            <button
-              type="button"
-              onClick={() => rotateCabinet90(p.cab.id)}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white dark:bg-ink-800 border border-slate-200 dark:border-white/10 text-ink-600 dark:text-ink-200 hover:border-sky-500/50"
-              title="Rotate cabinet 90° on floor plan"
+              <button
+                type="button"
+                onClick={() => setSelId(p.cab.id)}
+                className="text-sky-700 dark:text-sky-300 font-semibold hover:underline"
+              >
+                {p.cab.name}
+              </button>
+              <PlanNumInput label="X" value={p.x} onCommit={(n) => commit(p.cab.id, n, p.z, p.rotDeg)} />
+              <PlanNumInput label="Z" value={p.z} onCommit={(n) => commit(p.cab.id, p.x, n, p.rotDeg)} />
+              <button
+                type="button"
+                onClick={() => rotateCabinet90(p.cab.id)}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] bg-slate-100 dark:bg-ink-800 border border-slate-200 dark:border-white/10 text-ink-600 dark:text-ink-200 hover:border-sky-500/50"
+                title="Rotate cabinet 90° on floor plan"
+              >
+                <RotateCw size={10} /> {p.rotDeg}°
+              </button>
+            </span>
+          ))}
+          {panelPlan.map((p) => (
+            <span
+              key={p.pn.id}
+              className="font-mono text-[10.5px] px-2 py-0.5 rounded-[3px] bg-white dark:bg-[#0b121e] border border-teal-500/30 dark:border-teal-400/25 inline-flex items-center gap-1.5"
             >
-              <RotateCw size={11} /> {p.rotDeg}°
-            </button>
-          </span>
-        ))}
-        {panelPlan.map((p) => (
-          <span
-            key={p.pn.id}
-            className="font-mono text-[10.5px] px-2 py-1 rounded bg-slate-50 dark:bg-ink-900/60 border border-teal-500/30 dark:border-teal-400/25 inline-flex items-center gap-2"
-          >
-            <span className="text-teal-700 dark:text-teal-300">{p.pn.name}</span>
-            <PlanNumInput label="X" value={p.x} onCommit={(n) => commitPanel(p.pn.id, n, p.z)} />
-            <PlanNumInput label="Z" value={p.z} onCommit={(n) => commitPanel(p.pn.id, p.x, n)} />
-          </span>
-        ))}
-      </div>
+              <span className="text-teal-700 dark:text-teal-300">{p.pn.name}</span>
+              <PlanNumInput label="X" value={p.x} onCommit={(n) => commitPanel(p.pn.id, n, p.z)} />
+              <PlanNumInput label="Z" value={p.z} onCommit={(n) => commitPanel(p.pn.id, p.x, n)} />
+            </span>
+          ))}
+        </div>
 
-      {/* Room Fillers & Countertop configuration strip */}
-      {(room.fillers.length > 0 || room.countertop.enabled) && (
-        <div className="mt-3 grid gap-3 lg:grid-cols-2">
-          {room.countertop.enabled && (
-            <div className="rounded-lg border border-slate-200 dark:border-white/[0.07] bg-slate-50/70 dark:bg-ink-900/50 p-3">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-sky-700 dark:text-sky-300 mb-2">
-                Continuous Countertop &amp; Backsplash ({countertopSlabs.length} slab{countertopSlabs.length === 1 ? "" : "s"})
-              </div>
-              <div className="flex flex-wrap items-center gap-2.5 text-[11px]">
-                <label className="inline-flex items-center gap-1.5">
-                  <span className="text-ink-400">Material</span>
-                  <input
-                    className="inp !w-[160px] !py-0.5 !px-2 text-[11px]"
-                    value={room.countertop.materialName}
-                    onChange={(e) =>
-                      updateRoom((prev) => ({
-                        ...prev,
-                        countertop: { ...prev.countertop, materialName: e.target.value },
-                      }))
-                    }
-                  />
-                </label>
-                <PlanNumInput
-                  label="Thk"
-                  step={2}
-                  widthClass="!w-[52px]"
-                  value={room.countertop.thickness}
-                  onCommit={(n) =>
-                    updateRoom((prev) => ({
-                      ...prev,
-                      countertop: { ...prev.countertop, thickness: Math.max(12, n) },
-                    }))
-                  }
-                />
-                <PlanNumInput
-                  label="Overhang"
-                  step={5}
-                  widthClass="!w-[52px]"
-                  value={room.countertop.frontOverhang}
-                  onCommit={(n) =>
-                    updateRoom((prev) => ({
-                      ...prev,
-                      countertop: { ...prev.countertop, frontOverhang: Math.max(0, n) },
-                    }))
-                  }
-                />
-                <PlanNumInput
-                  label="Upstand"
-                  step={10}
-                  widthClass="!w-[54px]"
-                  value={room.countertop.backsplashH}
-                  onCommit={(n) =>
-                    updateRoom((prev) => ({
-                      ...prev,
-                      countertop: { ...prev.countertop, backsplashH: Math.max(0, n) },
-                    }))
-                  }
-                />
-              </div>
-            </div>
-          )}
-
-          {room.fillers.length > 0 && (
-            <div className="rounded-lg border border-slate-200 dark:border-white/[0.07] bg-slate-50/70 dark:bg-ink-900/50 p-3">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-orange-700 dark:text-orange-300 mb-2">
-                Wall Filler / Scribe Strips ({room.fillers.length})
-              </div>
-              <div className="flex flex-col gap-1.5">
-                {room.fillers.map((f) => (
-                  <div
-                    key={f.id}
-                    className="flex flex-wrap items-center gap-2 text-[11px] font-mono bg-white dark:bg-ink-900/80 border border-slate-200 dark:border-white/[0.06] rounded px-2 py-1"
-                  >
+        {(room.fillers.length > 0 || room.countertop.enabled) && (
+          <div className="grid gap-2 lg:grid-cols-2">
+            {room.countertop.enabled && (
+              <div className="rounded-[4px] border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0b121e] p-2">
+                <div className="text-[10.5px] font-semibold uppercase tracking-wider text-sky-700 dark:text-sky-300 mb-1.5">
+                  Continuous Countertop &amp; Backsplash ({countertopSlabs.length} slab{countertopSlabs.length === 1 ? "" : "s"})
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  <label className="inline-flex items-center gap-1.5">
+                    <span className="text-ink-400">Material</span>
                     <input
-                      className="inp !w-[92px] !py-0.5 !px-1.5 text-[10.5px]"
-                      value={f.label}
+                      className="inp !w-[150px] !py-0.5 !px-1.5 text-[11px]"
+                      value={room.countertop.materialName}
                       onChange={(e) =>
                         updateRoom((prev) => ({
                           ...prev,
-                          fillers: prev.fillers.map((item) =>
-                            item.id === f.id ? { ...item, label: e.target.value } : item,
-                          ),
+                          countertop: { ...prev.countertop, materialName: e.target.value },
                         }))
                       }
                     />
-                    <PlanNumInput
-                      label="W"
-                      step={5}
-                      widthClass="!w-[50px]"
-                      value={f.width}
-                      onCommit={(n) =>
-                        updateRoom((prev) => ({
-                          ...prev,
-                          fillers: prev.fillers.map((item) =>
-                            item.id === f.id ? { ...item, width: Math.max(18, n) } : item,
-                          ),
-                        }))
-                      }
-                    />
-                    <PlanNumInput
-                      label="H"
-                      step={10}
-                      widthClass="!w-[56px]"
-                      value={f.height}
-                      onCommit={(n) =>
-                        updateRoom((prev) => ({
-                          ...prev,
-                          fillers: prev.fillers.map((item) =>
-                            item.id === f.id ? { ...item, height: Math.max(100, n) } : item,
-                          ),
-                        }))
-                      }
-                    />
-                    <PlanNumInput label="X" value={f.x} onCommit={(n) => commitFiller(f.id, n, f.z)} />
-                    <PlanNumInput label="Z" value={f.z} onCommit={(n) => commitFiller(f.id, f.x, n)} />
-                    <button
-                      type="button"
-                      onClick={() => deleteFiller(f.id)}
-                      className="ml-auto p-1 text-rose-500 hover:text-rose-400"
-                      title="Delete filler strip"
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                ))}
+                  </label>
+                  <PlanNumInput
+                    label="Thk"
+                    step={2}
+                    widthClass="!w-[50px]"
+                    value={room.countertop.thickness}
+                    onCommit={(n) =>
+                      updateRoom((prev) => ({
+                        ...prev,
+                        countertop: { ...prev.countertop, thickness: Math.max(12, n) },
+                      }))
+                    }
+                  />
+                  <PlanNumInput
+                    label="Overhang"
+                    step={5}
+                    widthClass="!w-[50px]"
+                    value={room.countertop.frontOverhang}
+                    onCommit={(n) =>
+                      updateRoom((prev) => ({
+                        ...prev,
+                        countertop: { ...prev.countertop, frontOverhang: Math.max(0, n) },
+                      }))
+                    }
+                  />
+                  <PlanNumInput
+                    label="Upstand"
+                    step={10}
+                    widthClass="!w-[52px]"
+                    value={room.countertop.backsplashH}
+                    onCommit={(n) =>
+                      updateRoom((prev) => ({
+                        ...prev,
+                        countertop: { ...prev.countertop, backsplashH: Math.max(0, n) },
+                      }))
+                    }
+                  />
+                </div>
               </div>
-            </div>
-          )}
-        </div>
-      )}
+            )}
 
-      <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-ink-400">
-        <Chip tone="cobalt">blue tick = cabinet front · dotted slab = continuous countertop</Chip>
-        <Chip>orange box = filler strip / cutout</Chip>
-        <Chip tone="cyan">teal dashed = standing panel</Chip>
+            {room.fillers.length > 0 && (
+              <div className="rounded-[4px] border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0b121e] p-2">
+                <div className="text-[10.5px] font-semibold uppercase tracking-wider text-orange-700 dark:text-orange-300 mb-1.5">
+                  Wall Filler / Scribe Strips ({room.fillers.length})
+                </div>
+                <div className="flex flex-col gap-1">
+                  {room.fillers.map((f) => (
+                    <div
+                      key={f.id}
+                      className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono bg-slate-50 dark:bg-[#09111e] border border-slate-200 dark:border-white/[0.06] rounded-[3px] px-1.5 py-1"
+                    >
+                      <input
+                        className="inp !w-[88px] !py-0.5 !px-1.5 text-[10.5px]"
+                        value={f.label}
+                        onChange={(e) =>
+                          updateRoom((prev) => ({
+                            ...prev,
+                            fillers: prev.fillers.map((item) =>
+                              item.id === f.id ? { ...item, label: e.target.value } : item,
+                            ),
+                          }))
+                        }
+                      />
+                      <PlanNumInput
+                        label="W"
+                        step={5}
+                        widthClass="!w-[48px]"
+                        value={f.width}
+                        onCommit={(n) =>
+                          updateRoom((prev) => ({
+                            ...prev,
+                            fillers: prev.fillers.map((item) =>
+                              item.id === f.id ? { ...item, width: Math.max(18, n) } : item,
+                            ),
+                          }))
+                        }
+                      />
+                      <PlanNumInput
+                        label="H"
+                        step={10}
+                        widthClass="!w-[52px]"
+                        value={f.height}
+                        onCommit={(n) =>
+                          updateRoom((prev) => ({
+                            ...prev,
+                            fillers: prev.fillers.map((item) =>
+                              item.id === f.id ? { ...item, height: Math.max(100, n) } : item,
+                            ),
+                          }))
+                        }
+                      />
+                      <PlanNumInput label="X" value={f.x} onCommit={(n) => commitFiller(f.id, n, f.z)} />
+                      <PlanNumInput label="Z" value={f.z} onCommit={(n) => commitFiller(f.id, f.x, n)} />
+                      <button
+                        type="button"
+                        onClick={() => deleteFiller(f.id)}
+                        className="ml-auto p-1 text-rose-500 hover:text-rose-400"
+                        title="Delete filler strip"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

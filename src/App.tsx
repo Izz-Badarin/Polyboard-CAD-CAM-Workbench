@@ -5,8 +5,11 @@ import {
   CheckCircle2,
   ChevronDown,
   Columns2,
+  Copy,
   Cpu,
   Crosshair,
+  DoorClosed,
+  DoorOpen,
   FilePlus2,
   FolderDown,
   FolderKanban,
@@ -21,12 +24,20 @@ import {
   Moon,
   Move3d,
   Package,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
   PencilRuler,
   Plus,
+  Ruler,
   Save,
   Settings2,
   Sparkles,
+  SquareMousePointer,
   Sun,
+  Trash2,
+  UnfoldVertical,
   UserRound,
   X,
 } from "lucide-react";
@@ -36,6 +47,7 @@ import {
   DEFAULT_SETTINGS,
   PROJECT_TYPES,
   SETTINGS_VERSION,
+  TYPE_META,
   builtinLibrary,
   duplicateCabinet,
   makeCabinet,
@@ -123,10 +135,33 @@ function getCabinetMetrics(cab: Cabinet, S: Settings): CachedCabMetrics {
 }
 
 const STAGES: { id: StageId; label: string; icon: React.ReactNode }[] = [
-  { id: "design", label: "Design", icon: <PencilRuler size={14} /> },
-  { id: "layout", label: "Layout", icon: <Move3d size={14} /> },
-  { id: "nest", label: "Nest & Cut", icon: <Package size={14} /> },
-  { id: "cam", label: "CAM & Output", icon: <Cpu size={14} /> },
+  { id: "design", label: "Design", icon: <PencilRuler size={13} /> },
+  { id: "layout", label: "Layout", icon: <Move3d size={13} /> },
+  { id: "nest", label: "Nest & Cut", icon: <Package size={13} /> },
+  { id: "cam", label: "CAM & Output", icon: <Cpu size={13} /> },
+];
+
+type DocTabDef = {
+  id: LegacyTabId;
+  stage: StageId;
+  sub: string;
+  label: string;
+  icon: React.ReactNode;
+};
+
+const DOC_TABS: DocTabDef[] = [
+  { id: "edit", stage: "design", sub: "studio", label: "Cabinet Studio", icon: <PencilRuler size={12} /> },
+  { id: "view3d", stage: "layout", sub: "view3d", label: "3D Run", icon: <Move3d size={12} /> },
+  { id: "view2d", stage: "layout", sub: "view2d", label: "2D Elevation", icon: <Layers2 size={12} /> },
+  { id: "plan", stage: "layout", sub: "plan", label: "Floor Plan", icon: <LayoutGrid size={12} /> },
+  { id: "cut", stage: "nest", sub: "cut", label: "Cut List", icon: <LayoutList size={12} /> },
+  { id: "nest", stage: "nest", sub: "nest", label: "Sheet Nesting", icon: <Package size={12} /> },
+  { id: "bom", stage: "nest", sub: "bom", label: "BOM & Costing", icon: <FolderKanban size={12} /> },
+  { id: "drill", stage: "cam", sub: "drill", label: "Drilling Map", icon: <Crosshair size={12} /> },
+  { id: "cnc", stage: "cam", sub: "cnc", label: "CNC Sim", icon: <Cpu size={12} /> },
+  { id: "dxf", stage: "cam", sub: "dxf", label: "DXF & Preflight", icon: <FolderDown size={12} /> },
+  { id: "project", stage: "design", sub: "project", label: "Project & Library", icon: <FolderKanban size={12} /> },
+  { id: "settings", stage: "design", sub: "settings", label: "Shop Settings", icon: <Settings2 size={12} /> },
 ];
 
 const LS_KEY = `cnc-cabinet-designer-pro-v${SETTINGS_VERSION}`;
@@ -257,6 +292,12 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(boot.state.cabinets[0]?.id ?? null);
   const [selectedZone, setSelectedZone] = useState<ZoneSelection | null>(null);
   const [explorerCollapsed, setExplorerCollapsed] = useState(false);
+  const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
+
+  const [doorsOpen, setDoorsOpen] = useState(false);
+  const [drawersOpen, setDrawersOpen] = useState(false);
+  const [explodeAmount, setExplodeAmount] = useState(0);
+  const [showDims, setShowDims] = useState(true);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -271,7 +312,7 @@ export default function App() {
   const [wizardOpen, setWizardOpen] = useState(false);
   const [methodsModalOpen, setMethodsModalOpen] = useState(false);
   const [viewportSplit, setViewportSplit] = useState<"split" | "2d" | "3d">("split");
-  const [cadMenuOpen, setCadMenuOpen] = useState<"file" | "view" | "output" | null>(null);
+  const [cadMenuOpen, setCadMenuOpen] = useState<"file" | "edit" | "view" | "output" | null>(null);
   const cadMenuRef = useRef<HTMLDivElement>(null);
   const [confirmDialog, setConfirmDialog] = useState<{
     title: string;
@@ -964,10 +1005,47 @@ export default function App() {
   const activeUserName = users.find((u) => u.id === activeUserId)?.name ?? "User";
   const lastSavedLabel = lastSavedAt ? lastSavedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—";
   const showExplorer = stage === "design" || stage === "layout";
+  const activeCab = cabinets.find((c) => c.id === selectedId) ?? cabinets[0] ?? null;
+
+  const activeDocId: LegacyTabId =
+    stage === "design"
+      ? designView === "studio"
+        ? "edit"
+        : designView
+      : stage === "layout"
+        ? layoutView
+        : stage === "nest"
+          ? nestView
+          : camView;
+
+  const isViewportLockedHeight =
+    (stage === "design" && designView === "studio") ||
+    stage === "layout" ||
+    (stage === "nest" && nestView === "nest") ||
+    (stage === "cam" && (camView === "drill" || camView === "cnc"));
+
+  const selectionBreadcrumb = (() => {
+    if (!activeCab) return "No cabinet selected";
+    if (selectedZone?.cabinetId === activeCab.id) {
+      if (selectedZone.panelKey) return `${activeCab.name} > ${selectedZone.panelKey}`;
+      if (selectedZone.rowId) {
+        const ri = activeCab.rows.findIndex((r) => r.id === selectedZone.rowId);
+        const ci =
+          ri >= 0 && selectedZone.colId
+            ? activeCab.rows[ri].columns.findIndex((c) => c.id === selectedZone.colId)
+            : -1;
+        if (ri >= 0) return `${activeCab.name} > R${ri + 1}${ci >= 0 ? ` > C${ci + 1}` : ""}`;
+      }
+    }
+    return `${activeCab.name} (${TYPE_META[activeCab.type].label})`;
+  })();
+
+  void handleStageKeyDown;
+  void STAGES;
 
   return (
     <div
-      className="min-h-full flex flex-col bg-ink-950"
+      className="min-h-full lg:h-screen lg:overflow-hidden flex flex-col bg-ink-950"
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes(CATALOG_DRAG_MIME) || !e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
@@ -1013,7 +1091,7 @@ export default function App() {
         onUpdateSettings={setSettingsState}
         cabinets={cabinets}
         selectedCabinetId={selectedId}
-        activeCabinetName={cabinets.find((c) => c.id === selectedId)?.name ?? null}
+        activeCabinetName={activeCab?.name ?? null}
         onApplyToCabinet={(methodId) => {
           if (!selectedId) return;
           updateCabinet(selectedId, (c) => ({ ...c, methodId }));
@@ -1031,7 +1109,7 @@ export default function App() {
 
       {confirmDialog && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/60 p-4">
-          <div className="w-full max-w-[420px] rounded-2xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#0b1322] p-5 shadow-2xl space-y-4">
+          <div className="w-full max-w-[420px] rounded-md border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#0b1322] p-5 shadow-2xl space-y-4">
             <div className="flex items-start gap-2.5">
               <AlertTriangle size={18} className={confirmDialog.tone === "danger" ? "text-red-500 shrink-0 mt-0.5" : "text-orange-500 shrink-0 mt-0.5"} />
               <div>
@@ -1060,7 +1138,7 @@ export default function App() {
       {saveAsDialog?.open && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/60 p-4">
           <form
-            className="w-full max-w-[420px] rounded-2xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#0b1322] p-5 shadow-2xl space-y-4"
+            className="w-full max-w-[420px] rounded-md border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#0b1322] p-5 shadow-2xl space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
               const trimmed = saveAsDialog.value.trim() || "cabinet-project";
@@ -1089,7 +1167,7 @@ export default function App() {
 
       {dragOver && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-white/90 dark:bg-ink-950/85 pointer-events-none">
-          <div className="rounded-2xl border-2 border-dashed border-sky-500 bg-sky-500/10 px-10 py-12 text-center">
+          <div className="rounded-md border-2 border-dashed border-sky-500 bg-sky-500/10 px-10 py-12 text-center">
             <FolderOpen size={32} className="mx-auto text-sky-600 dark:text-sky-400 mb-3" />
             <p className="font-display font-bold text-sky-900 dark:text-sky-100">Drop project .json to load</p>
             <p className="text-[11px] text-ink-400 mt-1">Works offline — plane mode safe</p>
@@ -1097,35 +1175,61 @@ export default function App() {
         </div>
       )}
 
-      {/* TWO-TIER DESKTOP CAD HEADER */}
-      <header className="sticky top-0 z-40 border-b border-slate-200 dark:border-white/[0.07] bg-white/95 dark:bg-[#08101c]/95">
-        {/* TIER 1: CAD Menu Bar + Project Identity + Utility Actions */}
-        <div className="mx-auto flex max-w-[1760px] flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 dark:border-white/[0.06] px-3 py-1.5 lg:px-5">
+      {/* POLYBOARD DESKTOP CAD HEADER: Menu Bar + Icon Command Toolbar + Document Tabs */}
+      <header className="sticky top-0 lg:static z-40 shrink-0 bg-ink-900 dark:bg-[#08101c] select-none">
+        {/* BAND 1: Classic CAD Desktop Menu Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-white/[0.08] px-2.5 py-1">
           <div className="flex min-w-0 items-center gap-2">
-            <div className="flex h-7 w-7 flex-none items-center justify-center rounded-md bg-gradient-to-br from-sky-400 to-sky-700 shadow-sm">
-              <Box size={15} className="text-white" strokeWidth={2.4} />
+            <div className="flex items-center gap-1.5 pr-1">
+              <div className="flex h-6 w-6 flex-none items-center justify-center rounded-[4px] bg-sky-600 dark:bg-sky-400">
+                <Box size={13} className="text-white dark:text-slate-950" strokeWidth={2.4} />
+              </div>
+              <span className="hidden lg:inline font-display text-[12.5px] font-bold tracking-tight text-ink-100 whitespace-nowrap">
+                CNC <span className="text-sky-600 dark:text-sky-400">Workbench</span>
+              </span>
             </div>
-            <span className="hidden xl:inline font-display text-[13px] font-bold tracking-wide text-ink-100 whitespace-nowrap">
-              CNC <span className="text-sky-600 dark:text-sky-400">Workbench</span>
-            </span>
 
-            {/* Classic CAD Dropdown Menu Bar */}
-            <div ref={cadMenuRef} className="hidden md:flex items-center gap-0.5 pl-1 border-l border-slate-200 dark:border-white/[0.08] text-[11.5px]">
+            {/* CAD Dropdown Menu Strip */}
+            <div ref={cadMenuRef} className="hidden md:flex items-center gap-0.5 pl-1.5 border-l border-slate-200 dark:border-white/[0.08] text-[11.5px]">
               <div className="relative">
                 <button
                   type="button"
                   onClick={() => setCadMenuOpen((v) => (v === "file" ? null : "file"))}
-                  className={`rounded px-2 py-1 font-medium transition-colors ${cadMenuOpen === "file" ? "bg-sky-500/15 text-sky-700 dark:text-sky-300" : "text-ink-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"}`}
+                  className={`rounded-[3px] px-2 py-0.5 font-medium transition-colors ${cadMenuOpen === "file" ? "bg-sky-500/15 text-sky-700 dark:text-sky-300" : "text-ink-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"}`}
                 >
                   File
                 </button>
                 {cadMenuOpen === "file" && (
-                  <div className="absolute left-0 mt-1 w-48 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#0a111c] p-1 shadow-2xl z-50">
-                    <button type="button" onClick={() => { setCadMenuOpen(null); newProject(); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><FilePlus2 size={13} /> New Project</button>
-                    <button type="button" onClick={() => { setCadMenuOpen(null); fileRef.current?.click(); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><FolderOpen size={13} /> Open .json…</button>
-                    <button type="button" onClick={() => { setCadMenuOpen(null); saveProject(false); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><Save size={13} /> Export .json</button>
-                    <button type="button" onClick={() => { setCadMenuOpen(null); saveProject(true); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><Save size={13} /> Save As…</button>
-                    <button type="button" onClick={() => { setCadMenuOpen(null); shareLink(); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><Link2 size={13} /> Copy Share Link</button>
+                  <div className="absolute left-0 mt-1 w-48 rounded-md border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#0a111c] p-1 shadow-xl z-50">
+                    <button type="button" onClick={() => { setCadMenuOpen(null); newProject(); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><FilePlus2 size={13} /> New Project</button>
+                    <button type="button" onClick={() => { setCadMenuOpen(null); fileRef.current?.click(); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><FolderOpen size={13} /> Open .json…</button>
+                    <button type="button" onClick={() => { setCadMenuOpen(null); saveProject(false); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><Save size={13} /> Export .json</button>
+                    <button type="button" onClick={() => { setCadMenuOpen(null); saveProject(true); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><Save size={13} /> Save As…</button>
+                    <button type="button" onClick={() => { setCadMenuOpen(null); shareLink(); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><Link2 size={13} /> Copy Share Link</button>
+                  </div>
+                )}
+              </div>
+
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setCadMenuOpen((v) => (v === "edit" ? null : "edit"))}
+                  className={`rounded-[3px] px-2 py-0.5 font-medium transition-colors ${cadMenuOpen === "edit" ? "bg-sky-500/15 text-sky-700 dark:text-sky-300" : "text-ink-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"}`}
+                >
+                  Edit
+                </button>
+                {cadMenuOpen === "edit" && (
+                  <div className="absolute left-0 mt-1 w-52 rounded-md border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#0a111c] p-1 shadow-xl z-50">
+                    <button type="button" onClick={() => { setCadMenuOpen(null); setWizardOpen(true); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><Sparkles size={13} /> Guided Cabinet Wizard…</button>
+                    {activeCab && (
+                      <>
+                        <button type="button" onClick={() => { setCadMenuOpen(null); handleDuplicateCabinet(activeCab.id); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><Copy size={13} /> Duplicate {activeCab.name}</button>
+                        <button type="button" onClick={() => { setCadMenuOpen(null); handleDeleteCabinet(activeCab.id); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-red-700 dark:text-red-300 hover:bg-red-500/10"><Trash2 size={13} /> Delete {activeCab.name}</button>
+                      </>
+                    )}
+                    <div className="my-1 border-t border-slate-200 dark:border-white/[0.06]" />
+                    <button type="button" onClick={() => { setCadMenuOpen(null); navigateToLegacyTab("project"); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><FolderKanban size={13} /> Project, Library & Panels</button>
+                    <button type="button" onClick={() => { setCadMenuOpen(null); navigateToLegacyTab("settings"); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><Settings2 size={13} /> Machine & Shop Settings</button>
                   </div>
                 )}
               </div>
@@ -1133,7 +1237,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => { setCadMenuOpen(null); setMethodsModalOpen(true); }}
-                className="rounded px-2 py-1 font-medium text-ink-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"
+                className="rounded-[3px] px-2 py-0.5 font-medium text-ink-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"
               >
                 Methods
               </button>
@@ -1142,18 +1246,19 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setCadMenuOpen((v) => (v === "view" ? null : "view"))}
-                  className={`rounded px-2 py-1 font-medium transition-colors ${cadMenuOpen === "view" ? "bg-sky-500/15 text-sky-700 dark:text-sky-300" : "text-ink-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"}`}
+                  className={`rounded-[3px] px-2 py-0.5 font-medium transition-colors ${cadMenuOpen === "view" ? "bg-sky-500/15 text-sky-700 dark:text-sky-300" : "text-ink-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"}`}
                 >
                   View
                 </button>
                 {cadMenuOpen === "view" && (
-                  <div className="absolute left-0 mt-1 w-48 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#0a111c] p-1 shadow-2xl z-50">
-                    <button type="button" onClick={() => { setCadMenuOpen(null); setStage("design"); setDesignView("studio"); setViewportSplit("split"); }} className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><span>Split 2D + 3D</span>{viewportSplit === "split" && <span className="text-sky-500">●</span>}</button>
-                    <button type="button" onClick={() => { setCadMenuOpen(null); setStage("design"); setDesignView("studio"); setViewportSplit("2d"); }} className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><span>2D Drafting Only</span>{viewportSplit === "2d" && <span className="text-sky-500">●</span>}</button>
-                    <button type="button" onClick={() => { setCadMenuOpen(null); setStage("design"); setDesignView("studio"); setViewportSplit("3d"); }} className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><span>3D Studio Only</span>{viewportSplit === "3d" && <span className="text-sky-500">●</span>}</button>
+                  <div className="absolute left-0 mt-1 w-52 rounded-md border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#0a111c] p-1 shadow-xl z-50">
+                    <button type="button" onClick={() => { setCadMenuOpen(null); setStage("design"); setDesignView("studio"); setViewportSplit("split"); }} className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><span>Split 2D + 3D</span>{viewportSplit === "split" && <span className="text-sky-600 dark:text-sky-400">✓</span>}</button>
+                    <button type="button" onClick={() => { setCadMenuOpen(null); setStage("design"); setDesignView("studio"); setViewportSplit("2d"); }} className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><span>2D Drafting Only</span>{viewportSplit === "2d" && <span className="text-sky-600 dark:text-sky-400">✓</span>}</button>
+                    <button type="button" onClick={() => { setCadMenuOpen(null); setStage("design"); setDesignView("studio"); setViewportSplit("3d"); }} className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><span>3D Studio Only</span>{viewportSplit === "3d" && <span className="text-sky-600 dark:text-sky-400">✓</span>}</button>
                     <div className="my-1 border-t border-slate-200 dark:border-white/[0.06]" />
-                    <button type="button" onClick={() => { setCadMenuOpen(null); setExplorerCollapsed((v) => !v); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]">Toggle Explorer</button>
-                    <button type="button" onClick={() => { setCadMenuOpen(null); toggleUiTheme(); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]">Switch Theme ({uiTheme === "dark" ? "Light" : "Dark"})</button>
+                    <button type="button" onClick={() => { setCadMenuOpen(null); setExplorerCollapsed((v) => !v); }} className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><span>Left Structure Tree</span><span>{explorerCollapsed ? "Show" : "Hide"}</span></button>
+                    <button type="button" onClick={() => { setCadMenuOpen(null); setInspectorCollapsed((v) => !v); }} className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><span>Right Properties Dock</span><span>{inspectorCollapsed ? "Show" : "Hide"}</span></button>
+                    <button type="button" onClick={() => { setCadMenuOpen(null); toggleUiTheme(); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]">Switch Theme ({uiTheme === "dark" ? "Light" : "Dark"})</button>
                   </div>
                 )}
               </div>
@@ -1162,59 +1267,58 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setCadMenuOpen((v) => (v === "output" ? null : "output"))}
-                  className={`rounded px-2 py-1 font-medium transition-colors ${cadMenuOpen === "output" ? "bg-sky-500/15 text-sky-700 dark:text-sky-300" : "text-ink-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"}`}
+                  className={`rounded-[3px] px-2 py-0.5 font-medium transition-colors ${cadMenuOpen === "output" ? "bg-sky-500/15 text-sky-700 dark:text-sky-300" : "text-ink-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"}`}
                 >
                   Output
                 </button>
                 {cadMenuOpen === "output" && (
-                  <div className="absolute left-0 mt-1 w-48 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#0a111c] p-1 shadow-2xl z-50">
-                    <button type="button" onClick={() => { setCadMenuOpen(null); setStage("nest"); setNestView("cut"); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]">Cut List</button>
-                    <button type="button" onClick={() => { setCadMenuOpen(null); setStage("nest"); setNestView("nest"); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]">Sheet Nesting</button>
-                    <button type="button" onClick={() => { setCadMenuOpen(null); setStage("nest"); setNestView("bom"); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]">BOM & Costing</button>
-                    <button type="button" onClick={() => { setCadMenuOpen(null); setStage("cam"); setCamView("drill"); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]">Drilling Map</button>
-                    <button type="button" onClick={() => { setCadMenuOpen(null); setStage("cam"); setCamView("cnc"); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]">CNC Toolpath Sim</button>
-                    <button type="button" onClick={() => { setCadMenuOpen(null); setStage("cam"); setCamView("dxf"); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]">DXF Export & Preflight</button>
+                  <div className="absolute left-0 mt-1 w-48 rounded-md border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#0a111c] p-1 shadow-xl z-50">
+                    <button type="button" onClick={() => { setCadMenuOpen(null); navigateToLegacyTab("cut"); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]">Cut List</button>
+                    <button type="button" onClick={() => { setCadMenuOpen(null); navigateToLegacyTab("nest"); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]">Sheet Nesting</button>
+                    <button type="button" onClick={() => { setCadMenuOpen(null); navigateToLegacyTab("bom"); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]">BOM & Costing</button>
+                    <button type="button" onClick={() => { setCadMenuOpen(null); navigateToLegacyTab("drill"); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]">Drilling Map</button>
+                    <button type="button" onClick={() => { setCadMenuOpen(null); navigateToLegacyTab("cnc"); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]">CNC Toolpath Sim</button>
+                    <button type="button" onClick={() => { setCadMenuOpen(null); navigateToLegacyTab("dxf"); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]">DXF Export & Preflight</button>
                   </div>
                 )}
               </div>
             </div>
 
-            <input
-              aria-label="Project name"
-              className="inp !w-[150px] sm:!w-[190px] !py-1 !px-2 text-[12px] font-medium"
-              value={project.name}
-              onChange={(e) => setProjectState({ ...project, name: e.target.value })}
-            />
-            <select
-              aria-label="Project status"
-              className="inp hidden sm:block !w-[102px] !py-1 !px-2 text-[11.5px] capitalize text-ink-200"
-              value={project.status}
-              onChange={(e) => setProjectState({ ...project, status: e.target.value as ProjectStatus })}
-            >
-              {(["draft", "quoted", "production", "done"] as const).map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
-            </select>
+            <div className="flex items-center gap-1.5 pl-1 border-l border-slate-200 dark:border-white/[0.08]">
+              <input
+                aria-label="Project name"
+                className="inp !w-[140px] sm:!w-[185px] !py-0.5 !px-2 !rounded-[4px] text-[12px] font-medium"
+                value={project.name}
+                onChange={(e) => setProjectState({ ...project, name: e.target.value })}
+              />
+              <select
+                aria-label="Project status"
+                className="inp hidden sm:block !w-[98px] !py-0.5 !px-2 !rounded-[4px] text-[11.5px] capitalize text-ink-200"
+                value={project.status}
+                onChange={(e) => setProjectState({ ...project, status: e.target.value as ProjectStatus })}
+              >
+                {(["draft", "quoted", "production", "done"] as const).map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5">
             {projectPreflight.state !== "ready" && (
               <button
                 type="button"
-                onClick={() => {
-                  setStage("cam");
-                  setCamView("dxf");
-                }}
+                onClick={() => navigateToLegacyTab("dxf")}
                 title="Review preflight issues before production"
-                className={`hidden md:inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+                className={`hidden md:inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-[4px] border px-2 py-0.5 text-[11px] font-medium transition-colors ${
                   projectPreflight.blocking > 0
                     ? "border-red-300 bg-red-50 text-red-800 hover:bg-red-100 dark:border-red-400/35 dark:bg-red-500/12 dark:text-red-200 dark:hover:bg-red-500/20"
                     : "border-orange-300 bg-orange-50 text-orange-800 hover:bg-orange-100 dark:border-orange-400/35 dark:bg-orange-500/12 dark:text-orange-200 dark:hover:bg-orange-500/20"
                 }`}
               >
-                <AlertTriangle size={12} />
+                <AlertTriangle size={11} />
                 <span>
                   {projectPreflight.blocking > 0
                     ? `${projectPreflight.blocking} Blocking`
@@ -1228,7 +1332,7 @@ export default function App() {
               onClick={toggleUiTheme}
               title={uiTheme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
               aria-label={uiTheme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
-              className="btn !px-2 !py-1 whitespace-nowrap shrink-0"
+              className="cad-toolbtn !px-1.5 !py-1 border border-slate-200 dark:border-white/[0.1]"
             >
               {uiTheme === "dark" ? <Sun size={13} className="text-sky-300" /> : <Moon size={13} className="text-slate-700" />}
             </button>
@@ -1239,24 +1343,24 @@ export default function App() {
               onClick={() => saveProject(false)}
               title="Export project JSON file"
             >
-              <Save size={13} /> {saveFlash ? "Saved" : "Save"}
+              <Save size={12} /> {saveFlash ? "Saved" : "Save"}
             </Btn>
 
             <div className="relative" ref={menuRef}>
               <Btn
                 size="sm"
                 onClick={() => setMenuOpen((v) => !v)}
-                aria-expanded={menuOpen}
-                aria-haspopup="menu"
+                ariaExpanded={menuOpen}
               >
-                <span>Shop</span>
-                <ChevronDown size={13} />
+                <UserRound size={12} className="text-sky-700 dark:text-sky-300" />
+                <span className="hidden sm:inline max-w-[90px] truncate">{activeUserName}</span>
+                <ChevronDown size={12} />
               </Btn>
 
               {menuOpen && (
                 <div
                   role="menu"
-                  className="absolute right-0 mt-1.5 w-[250px] rounded-xl border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#0a111c] p-1.5 shadow-2xl z-50"
+                  className="absolute right-0 mt-1 w-[256px] rounded-md border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#0a111c] p-1.5 shadow-xl z-50"
                 >
                   <div className="flex items-center justify-between border-b border-slate-200 dark:border-white/[0.06] px-2.5 py-2 mb-1">
                     <div className="min-w-0">
@@ -1275,7 +1379,7 @@ export default function App() {
                     type="button"
                     role="menuitem"
                     onClick={newProject}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"
+                    className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"
                   >
                     <FilePlus2 size={14} className="text-ink-400" /> New Project
                   </button>
@@ -1283,7 +1387,7 @@ export default function App() {
                     type="button"
                     role="menuitem"
                     onClick={() => saveProject(true)}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"
+                    className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"
                   >
                     <Save size={14} className="text-ink-400" /> Save As…
                   </button>
@@ -1291,7 +1395,7 @@ export default function App() {
                     type="button"
                     role="menuitem"
                     onClick={() => fileRef.current?.click()}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"
+                    className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"
                   >
                     <FolderOpen size={14} className="text-ink-400" /> Open .json…
                   </button>
@@ -1299,7 +1403,7 @@ export default function App() {
                     type="button"
                     role="menuitem"
                     onClick={shareLink}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"
+                    className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"
                   >
                     <Link2 size={14} className="text-ink-400" /> {shareFlash ? "Link Copied!" : "Copy Share Link"}
                   </button>
@@ -1310,11 +1414,10 @@ export default function App() {
                     type="button"
                     role="menuitem"
                     onClick={() => {
-                      setStage("design");
-                      setDesignView("project");
+                      navigateToLegacyTab("project");
                       setMenuOpen(false);
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"
+                    className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"
                   >
                     <FolderKanban size={14} className="text-sky-700 dark:text-sky-300" /> Project, Library & Panels
                   </button>
@@ -1322,11 +1425,10 @@ export default function App() {
                     type="button"
                     role="menuitem"
                     onClick={() => {
-                      setStage("design");
-                      setDesignView("settings");
+                      navigateToLegacyTab("settings");
                       setMenuOpen(false);
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"
+                    className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"
                   >
                     <Settings2 size={14} className="text-ink-400" /> Machine & Shop Settings
                   </button>
@@ -1340,7 +1442,7 @@ export default function App() {
                       setMenuOpen(false);
                       logout();
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-red-700 dark:hover:text-red-200"
+                    className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-red-700 dark:hover:text-red-200"
                   >
                     <LogOut size={14} className="text-ink-400" /> Switch User / Logout
                   </button>
@@ -1357,7 +1459,7 @@ export default function App() {
                         } catch {}
                         setMenuOpen(false);
                       }}
-                      className="mt-1 flex w-full items-center gap-2 rounded-lg bg-sky-500/12 px-2.5 py-1.5 text-left text-[12px] font-medium text-sky-800 dark:text-sky-200 hover:bg-sky-500/20"
+                      className="mt-1 flex w-full items-center gap-2 rounded-[4px] bg-sky-500/12 px-2.5 py-1.5 text-left text-[12px] font-medium text-sky-800 dark:text-sky-200 hover:bg-sky-500/20"
                     >
                       <HardDrive size={14} /> Install Offline PWA
                     </button>
@@ -1380,92 +1482,201 @@ export default function App() {
           </div>
         </div>
 
-        {/* TIER 2: Contextual CAD Workbench Ribbon */}
-        <div className="mx-auto flex max-w-[1760px] flex-wrap items-center justify-between gap-2 px-3 py-1.5 lg:px-5 bg-slate-50/75 dark:bg-[#0b1322]/90">
-          <nav
-            role="tablist"
-            aria-label="Workbench stages"
-            className="flex items-center gap-1 rounded-lg border border-slate-200 dark:border-white/[0.07] bg-white dark:bg-ink-900/90 p-0.5 overflow-x-auto"
-            style={{ scrollbarWidth: "none" }}
-          >
-            {STAGES.map((s) => (
+        {/* BAND 2: Polyboard Quick-Action Icon Command Toolbar */}
+        <div className="cad-toolbar justify-between overflow-x-auto" style={{ scrollbarWidth: "none" }}>
+          <div className="flex items-center gap-1">
+            {showExplorer && (
               <button
-                key={s.id}
-                id={`app-stage-${s.id}`}
                 type="button"
-                role="tab"
-                aria-selected={stage === s.id}
-                tabIndex={stage === s.id ? 0 : -1}
-                onClick={() => setStage(s.id)}
-                onKeyDown={(e) => handleStageKeyDown(e, s.id)}
-                className={`stage-btn ${stage === s.id ? "active" : ""}`}
+                onClick={() => setExplorerCollapsed((v) => !v)}
+                title={explorerCollapsed ? "Show Structure Tree" : "Hide Structure Tree"}
+                className={`cad-toolbtn hidden lg:inline-flex ${!explorerCollapsed ? "active" : ""}`}
               >
-                {s.icon}
-                <span>{s.label}</span>
+                {explorerCollapsed ? <PanelLeftOpen size={13} /> : <PanelLeftClose size={13} />}
+                <span>Tree</span>
               </button>
-            ))}
-          </nav>
-
-          <div className="flex items-center gap-1.5 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
-            <Btn size="sm" onClick={() => setWizardOpen(true)}>
-              <Sparkles size={12} className="text-sky-600 dark:text-sky-400" /> Wizard
-            </Btn>
-            <Btn size="sm" onClick={() => setMethodsModalOpen(true)}>
-              <Layers size={12} className="text-sky-600 dark:text-sky-400" /> Methods
-            </Btn>
-
-            {stage === "design" && designView === "studio" && (
-              <div className="inline-flex rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-ink-900 p-0.5 text-[11px]">
-                {([
-                  { id: "split", label: "2D+3D", icon: <Columns2 size={11} /> },
-                  { id: "2d", label: "2D", icon: null },
-                  { id: "3d", label: "3D", icon: null },
-                ] as const).map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setViewportSplit(m.id)}
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium transition-colors ${
-                      viewportSplit === m.id
-                        ? "bg-sky-600 text-white dark:bg-sky-400 dark:text-slate-950 font-semibold"
-                        : "text-ink-300 hover:text-ink-100"
-                    }`}
-                  >
-                    {m.icon}
-                    {m.label}
-                  </button>
-                ))}
-              </div>
             )}
 
-            <Btn
-              size="sm"
-              onClick={() => {
-                setStage("layout");
-                setLayoutView("plan");
-              }}
+            <button
+              type="button"
+              onClick={() => setWizardOpen(true)}
+              className="cad-toolbtn"
+              title="Launch 3-step Guided Kitchen & Wardrobe Wizard"
             >
-              <LayoutGrid size={12} className="text-teal-600 dark:text-teal-300" /> Room Mode
-            </Btn>
-            <Btn
-              size="sm"
-              onClick={() => {
-                setStage("cam");
-                setCamView("dxf");
-              }}
+              <Sparkles size={13} className="text-sky-600 dark:text-sky-400" />
+              <span>New Cabinet</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMethodsModalOpen(true)}
+              className="cad-toolbtn"
+              title="Configure Manufacturing Methods & Joint Priority"
             >
-              <FolderDown size={12} className="text-sky-600 dark:text-sky-400" /> DXF
-            </Btn>
+              <Layers size={13} className="text-sky-600 dark:text-sky-400" />
+              <span>Methods</span>
+            </button>
+
+            <div className="mx-1 h-4 w-px bg-slate-200 dark:bg-white/[0.1]" />
+
+            <div className="inline-flex items-center rounded-[4px] border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-ink-900 p-0.5 text-[11px]">
+              {([
+                { id: "split", label: "2D+3D", icon: <Columns2 size={11} /> },
+                { id: "2d", label: "2D", icon: null },
+                { id: "3d", label: "3D", icon: null },
+              ] as const).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => {
+                    setStage("design");
+                    setDesignView("studio");
+                    setViewportSplit(m.id);
+                  }}
+                  className={`inline-flex items-center gap-1 rounded-[3px] px-2 py-0.5 font-medium transition-colors ${
+                    stage === "design" && designView === "studio" && viewportSplit === m.id
+                      ? "bg-sky-600 text-white dark:bg-sky-400 dark:text-slate-950 font-semibold"
+                      : "text-ink-300 hover:text-ink-100"
+                  }`}
+                >
+                  {m.icon}
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="mx-1 h-4 w-px bg-slate-200 dark:bg-white/[0.1]" />
+
+            <button
+              type="button"
+              onClick={() => setDoorsOpen((v) => !v)}
+              className={`cad-toolbtn ${doorsOpen ? "active" : ""}`}
+              title="Toggle 3D Doors Open/Closed"
+            >
+              {doorsOpen ? <DoorOpen size={13} /> : <DoorClosed size={13} />}
+              <span>Doors</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDrawersOpen((v) => !v)}
+              className={`cad-toolbtn ${drawersOpen ? "active" : ""}`}
+              title="Toggle 3D Drawers Open/Closed"
+            >
+              <SquareMousePointer size={13} />
+              <span>Drawers</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setExplodeAmount((v) => (v > 0.05 ? 0 : 0.75))}
+              className={`cad-toolbtn ${explodeAmount > 0.05 ? "active" : ""}`}
+              title="Toggle 3D Exploded Assembly"
+            >
+              <UnfoldVertical size={13} />
+              <span>Explode</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowDims((v) => !v)}
+              className={`cad-toolbtn ${showDims ? "active" : ""}`}
+              title="Toggle 3D Dimension Lines"
+            >
+              <Ruler size={13} />
+              <span>Dims</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1">
+            {activeCab && (
+              <button
+                type="button"
+                onClick={() => handleDuplicateCabinet(activeCab.id)}
+                className="cad-toolbtn hidden xl:inline-flex"
+                title={`Duplicate ${activeCab.name}`}
+              >
+                <Copy size={12} />
+                <span>Duplicate</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => navigateToLegacyTab("plan")}
+              className={`cad-toolbtn ${activeDocId === "plan" ? "active" : ""}`}
+            >
+              <LayoutGrid size={12} className="text-teal-600 dark:text-teal-300" />
+              <span>Room Mode</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToLegacyTab("cut")}
+              className={`cad-toolbtn ${activeDocId === "cut" ? "active" : ""}`}
+            >
+              <LayoutList size={12} className="text-sky-600 dark:text-sky-400" />
+              <span>Cut List</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToLegacyTab("nest")}
+              className={`cad-toolbtn ${activeDocId === "nest" ? "active" : ""}`}
+            >
+              <Package size={12} className="text-sky-600 dark:text-sky-400" />
+              <span>Nesting</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToLegacyTab("dxf")}
+              className={`cad-toolbtn ${activeDocId === "dxf" ? "active" : ""}`}
+            >
+              <FolderDown size={12} className="text-sky-600 dark:text-sky-400" />
+              <span>DXF</span>
+            </button>
+
+            {stage === "design" && designView === "studio" && (
+              <button
+                type="button"
+                onClick={() => setInspectorCollapsed((v) => !v)}
+                title={inspectorCollapsed ? "Show Properties Inspector" : "Hide Properties Inspector"}
+                className={`cad-toolbtn hidden xl:inline-flex ${!inspectorCollapsed ? "active" : ""}`}
+              >
+                {inspectorCollapsed ? <PanelRightOpen size={13} /> : <PanelRightClose size={13} />}
+                <span>Properties</span>
+              </button>
+            )}
           </div>
         </div>
+
+        {/* BAND 3: Unified Polyboard Workspace Document Tabs */}
+        <nav
+          role="tablist"
+          aria-label="Workbench views"
+          className="flex items-center overflow-x-auto border-b border-slate-200 dark:border-white/[0.08] bg-slate-100/90 dark:bg-[#09111e]"
+          style={{ scrollbarWidth: "none" }}
+        >
+          {DOC_TABS.map((tab) => {
+            const active = activeDocId === tab.id;
+            return (
+              <button
+                key={tab.id}
+                id={`app-doc-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => navigateToLegacyTab(tab.id)}
+                className={`cad-doctab ${active ? "active" : ""}`}
+              >
+                {tab.icon}
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </nav>
       </header>
 
       {/* NON-BLOCKING BANNERS / TOAST */}
       {(quotaWarn || toast) && (
-        <div className="mx-auto w-full max-w-[1760px] px-3 pt-2.5 lg:px-5 space-y-2">
+        <div className="shrink-0 border-b border-slate-200 dark:border-white/[0.08] bg-ink-900 dark:bg-[#0b121e] px-3 py-1.5 space-y-1">
           {quotaWarn && (
-            <div className="flex items-center gap-2 rounded-lg border border-orange-300 bg-orange-50 px-3 py-2 text-[12px] text-orange-900 dark:border-orange-400/30 dark:bg-orange-400/10 dark:text-orange-200">
-              <AlertTriangle size={14} />
+            <div className="flex items-center gap-2 rounded-[4px] border border-orange-300 bg-orange-50 px-3 py-1.5 text-[11.5px] text-orange-900 dark:border-orange-400/30 dark:bg-orange-400/10 dark:text-orange-200">
+              <AlertTriangle size={13} />
               <span>{quotaWarn}</span>
               <Btn size="sm" variant="warn" onClick={() => saveProject(true)} className="ml-auto">
                 Export now
@@ -1475,7 +1686,7 @@ export default function App() {
           {toast && (
             <div
               role="status"
-              className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-[12px] ${
+              className={`flex items-center gap-2 rounded-[4px] border px-3 py-1.5 text-[11.5px] ${
                 toast.tone === "err"
                   ? "border-red-300 bg-red-50 text-red-900 dark:border-red-400/30 dark:bg-red-500/12 dark:text-red-100"
                   : toast.tone === "warn"
@@ -1483,504 +1694,378 @@ export default function App() {
                     : "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-400/30 dark:bg-emerald-500/12 dark:text-emerald-100"
               }`}
             >
-              {toast.tone === "err" ? <AlertTriangle size={14} /> : <CheckCircle2 size={14} />}
+              {toast.tone === "err" ? <AlertTriangle size={13} /> : <CheckCircle2 size={13} />}
               <span>{toast.text}</span>
               <button
                 type="button"
                 onClick={() => setToast(null)}
                 className="ml-auto rounded p-0.5 text-current/70 hover:text-current"
               >
-                <X size={13} />
+                <X size={12} />
               </button>
             </div>
           )}
         </div>
       )}
 
-      {/* WORKBENCH WORKSPACE */}
-      <main id="app-tab-panel" className="mx-auto flex w-full max-w-[1760px] flex-1 flex-col px-3 py-3 lg:px-5 lg:py-4">
-        <div className="flex flex-1 flex-col gap-4 lg:flex-row lg:items-stretch">
-          {showExplorer && (
-            <ProjectExplorer
-              project={project}
+      {/* DOCKED POLYBOARD WORKSPACE: Left Tree | Center Viewport (+ Right Properties) */}
+      <main id="app-tab-panel" className="flex flex-1 min-h-0 flex-col lg:flex-row overflow-hidden">
+        {showExplorer && (
+          <ProjectExplorer
+            project={project}
+            cabinets={cabinets}
+            panels={panels}
+            settings={settings}
+            healthByCab={healthByCab}
+            selectedId={selectedId}
+            selectedZone={selectedZone}
+            collapsed={explorerCollapsed}
+            onToggleCollapse={() => setExplorerCollapsed((v) => !v)}
+            onSelectCabinet={(id) => {
+              setSelectedId(id);
+              setSelectedZone(null);
+              if (stage === "design" && designView !== "studio") {
+                setDesignView("studio");
+              }
+            }}
+            onSelectZone={(zone) => {
+              setSelectedId(zone.cabinetId);
+              setSelectedZone(zone);
+              setStage("design");
+              setDesignView("studio");
+            }}
+            onDuplicateCabinet={handleDuplicateCabinet}
+            onDeleteCabinet={handleDeleteCabinet}
+            onOpenProjectManager={() => navigateToLegacyTab("project")}
+            onOpenSettings={() => navigateToLegacyTab("settings")}
+            onOpenRoom={() => navigateToLegacyTab("plan")}
+            onAddFromCatalog={(payload) =>
+              addCabinetFromCatalog(payload, {
+                openStudio: stage === "design",
+                placeInLayout: stage === "layout",
+              })
+            }
+            onOpenWizard={() => setWizardOpen(true)}
+          />
+        )}
+
+        <div className={`flex min-w-0 min-h-0 flex-1 flex-col ${isViewportLockedHeight ? "lg:overflow-hidden" : "overflow-y-auto p-3 lg:p-4"}`}>
+          {stage === "design" && designView === "studio" && (
+            cabinets.length === 0 ? (
+              <div
+                className="cad-pane flex flex-1 flex-col items-center justify-center p-8"
+                onDragOver={(e) => {
+                  if (!e.dataTransfer.types.includes(CATALOG_DRAG_MIME)) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  e.dataTransfer.dropEffect = "copy";
+                }}
+                onDrop={(e) => {
+                  const raw = e.dataTransfer.getData(CATALOG_DRAG_MIME);
+                  if (!raw) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  try {
+                    const payload = JSON.parse(raw) as CatalogDragPayload;
+                    if (payload?.presetId && findCatalogPreset(payload.presetId)) {
+                      addCabinetFromCatalog(payload, { openStudio: true });
+                    }
+                  } catch {}
+                }}
+              >
+                <Empty
+                  title="No cabinets in this project"
+                  sub="Drag any preset from the Catalog sidebar here, launch the 3-step Guided Builder, or open Project & Library."
+                  icon={<Box size={28} />}
+                />
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <Btn variant="ok" onClick={() => setWizardOpen(true)}>
+                    <Sparkles size={14} /> Guided Kitchen Builder
+                  </Btn>
+                  <Btn onClick={() => setDesignView("project")}>
+                    <Plus size={14} /> Open Project & Library
+                  </Btn>
+                </div>
+              </div>
+            ) : (
+              <EditTab
+                cabinets={cabinets}
+                settings={settings}
+                selectedId={selectedId}
+                setSelectedId={(id) => {
+                  setSelectedId(id);
+                  setSelectedZone(null);
+                }}
+                updateCabinet={updateCabinet}
+                clipboard={clipboard}
+                setClipboard={setClipboard}
+                onDuplicate={handleDuplicateCabinet}
+                setLibrary={setLibraryState}
+                focusedZone={selectedZone}
+                onSelectZone={setSelectedZone}
+                onDropCatalogPreset={(payload) => addCabinetFromCatalog(payload, { openStudio: true })}
+                onOpenMethods={() => setMethodsModalOpen(true)}
+                onSaveCabinetAsMethod={(cab) => {
+                  const created = extractMethodFromCabinet(cab, settings);
+                  setSettingsState((prev) => ({
+                    ...prev,
+                    manufacturingMethods: [
+                      ...(prev.manufacturingMethods ?? defaultManufacturingMethods()),
+                      created,
+                    ],
+                  }));
+                  updateCabinet(cab.id, (c) => ({ ...c, methodId: created.id }));
+                  showToast(`Saved "${created.name}" & linked it to ${cab.name}.`, "ok");
+                }}
+                viewportSplit={viewportSplit}
+                onViewportSplitChange={setViewportSplit}
+                doorsOpen={doorsOpen}
+                onToggleDoors={() => setDoorsOpen((v) => !v)}
+                drawersOpen={drawersOpen}
+                onToggleDrawers={() => setDrawersOpen((v) => !v)}
+                explodeAmount={explodeAmount}
+                onExplodeChange={setExplodeAmount}
+                showDims={showDims}
+                onToggleDims={() => setShowDims((v) => !v)}
+                inspectorCollapsed={inspectorCollapsed}
+                onToggleInspector={() => setInspectorCollapsed((v) => !v)}
+              />
+            )
+          )}
+
+          {stage === "design" && designView === "project" && (
+            <ProjectTab
               cabinets={cabinets}
-              panels={panels}
               settings={settings}
-              healthByCab={healthByCab}
-              selectedId={selectedId}
-              selectedZone={selectedZone}
-              collapsed={explorerCollapsed}
-              onToggleCollapse={() => setExplorerCollapsed((v) => !v)}
-              onSelectCabinet={(id) => {
+              setCabinets={setCabinets}
+              project={project}
+              setProject={setProjectState}
+              customers={customers}
+              setCustomers={setCustomers}
+              library={library}
+              setLibrary={setLibraryState}
+              panels={panels}
+              setPanels={setPanels}
+              onOpenWizard={() => setWizardOpen(true)}
+              onEdit={(id) => {
                 setSelectedId(id);
                 setSelectedZone(null);
-                if (stage === "design" && designView !== "studio") {
-                  setDesignView("studio");
-                }
-              }}
-              onSelectZone={(zone) => {
-                setSelectedId(zone.cabinetId);
-                setSelectedZone(zone);
-                setStage("design");
                 setDesignView("studio");
               }}
-              onDuplicateCabinet={handleDuplicateCabinet}
-              onDeleteCabinet={handleDeleteCabinet}
-              onOpenProjectManager={() => {
-                setStage("design");
-                setDesignView("project");
-              }}
-              onOpenSettings={() => {
-                setStage("design");
-                setDesignView("settings");
-              }}
-              onOpenRoom={() => {
-                setStage("layout");
-                setLayoutView("plan");
-              }}
-              onAddFromCatalog={(payload) =>
-                addCabinetFromCatalog(payload, {
-                  openStudio: stage === "design",
-                  placeInLayout: stage === "layout",
-                })
-              }
-              onOpenWizard={() => setWizardOpen(true)}
             />
           )}
 
-          <div className="flex min-w-0 flex-1 flex-col gap-3">
-            {/* STAGE SUB-BAR */}
-            {stage === "design" && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-white/[0.06] bg-white dark:bg-ink-900/75 px-3 py-1.5">
-                <div className="flex items-center gap-1 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
-                  <button
-                    type="button"
-                    onClick={() => setDesignView("studio")}
-                    className={`subview-btn ${designView === "studio" ? "active" : ""}`}
-                  >
-                    <PencilRuler size={13} />
-                    <span>Cabinet Studio</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDesignView("project")}
-                    className={`subview-btn ${designView === "project" ? "active" : ""}`}
-                  >
-                    <FolderKanban size={13} />
-                    <span>Project, Library & Panels</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDesignView("settings")}
-                    className={`subview-btn ${designView === "settings" ? "active" : ""}`}
-                  >
-                    <Settings2 size={13} />
-                    <span>Machine & Shop Settings</span>
-                  </button>
-                </div>
+          {stage === "design" && designView === "settings" && (
+            <SettingsTab
+              settings={settings}
+              setSettings={setSettingsState}
+              onSaveSettings={saveActiveUserNow}
+              users={users}
+              activeUserId={activeUserId}
+              onSwitchUser={switchToUser}
+              onCreateUser={handleCreateUser}
+              onRenameUser={handleRenameUser}
+              onDeleteUser={handleDeleteUser}
+            />
+          )}
 
-                <div className="hidden sm:flex items-center gap-2 font-mono text-[11.5px] tabular-nums text-ink-400">
-                  <span><b className="text-ink-100">{stats.units}</b> units</span>
-                  <span>·</span>
-                  <span><b className="text-sky-700 dark:text-sky-300">{stats.parts}</b> parts</span>
-                  <span>·</span>
-                  <span><b className="text-teal-700 dark:text-teal-300">{stats.holes}</b> holes</span>
-                </div>
-              </div>
-            )}
+          {stage === "layout" && layoutView === "view3d" && (
+            <View3DTab
+              cabinets={cabinets}
+              settings={settings}
+              setSettings={setSettingsState}
+              panels={panels}
+              room={project.room ?? null}
+              selectedId={selectedId}
+              onSelectCabinet={(id) => {
+                setSelectedId(id);
+                setSelectedZone(null);
+              }}
+              onEditCabinet={(id) => {
+                setSelectedId(id);
+                setSelectedZone(null);
+                setStage("design");
+                setDesignView("studio");
+              }}
+              onDropCatalogPreset={(payload) => addCabinetFromCatalog(payload, { placeInLayout: true })}
+              doorsOpen={doorsOpen}
+              onToggleDoors={() => setDoorsOpen((v) => !v)}
+              drawersOpen={drawersOpen}
+              onToggleDrawers={() => setDrawersOpen((v) => !v)}
+              explodeAmount={explodeAmount}
+              onExplodeChange={setExplodeAmount}
+              showDims={showDims}
+              onToggleDims={() => setShowDims((v) => !v)}
+            />
+          )}
 
-            {stage === "layout" && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-white/[0.06] bg-white dark:bg-ink-900/75 px-3 py-1.5">
-                <div className="flex items-center gap-1 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
-                  <button
-                    type="button"
-                    onClick={() => setLayoutView("view3d")}
-                    className={`subview-btn ${layoutView === "view3d" ? "active" : ""}`}
-                  >
-                    <Move3d size={13} />
-                    <span>3D Full Run</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLayoutView("view2d")}
-                    className={`subview-btn ${layoutView === "view2d" ? "active" : ""}`}
-                  >
-                    <Layers2 size={13} />
-                    <span>2D Front Elevation</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLayoutView("plan")}
-                    className={`subview-btn ${layoutView === "plan" ? "active" : ""}`}
-                  >
-                    <LayoutList size={13} />
-                    <span>Room Mode & Floor Plan</span>
-                  </button>
-                </div>
+          {stage === "layout" && layoutView === "view2d" && (
+            <View2DTab
+              cabinets={cabinets}
+              settings={settings}
+              setCabinets={setCabinets}
+              panels={panels}
+              setPanels={setPanels}
+              onDropCatalogPreset={(payload) => addCabinetFromCatalog(payload, { placeInLayout: true })}
+            />
+          )}
 
-                <div className="hidden sm:flex items-center gap-2 font-mono text-[11.5px] tabular-nums text-ink-400">
-                  <span>{cabinets.length} cabinet{cabinets.length === 1 ? "" : "s"}</span>
-                  <span>·</span>
-                  <span>{panels.length} raw panel{panels.length === 1 ? "" : "s"}</span>
-                </div>
-              </div>
-            )}
+          {stage === "layout" && layoutView === "plan" && (
+            <PlanTab
+              cabinets={cabinets}
+              settings={settings}
+              setCabinets={setCabinets}
+              panels={panels}
+              setPanels={setPanels}
+              project={project}
+              setProject={setProjectState}
+              onDropCatalogPreset={(payload) => addCabinetFromCatalog(payload, { placeInLayout: true })}
+            />
+          )}
 
-            {stage === "nest" && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-white/[0.06] bg-white dark:bg-ink-900/75 px-3 py-1.5">
-                <div className="flex items-center gap-1 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
-                  <button
-                    type="button"
-                    onClick={() => setNestView("cut")}
-                    className={`subview-btn ${nestView === "cut" ? "active" : ""}`}
-                  >
-                    <LayoutList size={13} />
-                    <span>Cut List</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setNestView("nest")}
-                    className={`subview-btn ${nestView === "nest" ? "active" : ""}`}
-                  >
-                    <Package size={13} />
-                    <span>Sheet Nesting</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setNestView("bom")}
-                    className={`subview-btn ${nestView === "bom" ? "active" : ""}`}
-                  >
-                    <FolderKanban size={13} />
-                    <span>BOM & Costing</span>
-                  </button>
-                </div>
+          {stage === "nest" && nestView === "cut" && (
+            <CutListTab
+              cabinets={cabinets}
+              settings={settings}
+              grain={grain}
+              setGrain={setGrainState}
+              panels={panels}
+              project={project}
+              rotation={rotation}
+              setRotation={setRotationState}
+              skipNest={skipNest}
+              setSkipNest={setSkipNestState}
+              sizeOverride={sizeOverride}
+              setSizeOverride={setSizeOverrideState}
+              cutListOverrides={cutListOverrides}
+              setCutListOverrides={setCutListOverridesState}
+              onNavigateToIssue={navigateToProductionIssue}
+            />
+          )}
 
-                <div className="hidden md:flex items-center gap-2 font-mono text-[11.5px] tabular-nums text-ink-300">
-                  <span><b className="text-ink-100">{stats.units}</b> units</span>
-                  <span className="text-ink-500">·</span>
-                  <span><b className="text-sky-700 dark:text-sky-300">{stats.parts}</b> parts</span>
-                  {nestSummary && (
-                    <>
-                      <span className="text-ink-500">·</span>
-                      <span><b className="text-sky-700 dark:text-cyan-300">{nestSummary.sheets}</b> sheets</span>
-                      <span className="text-ink-500">·</span>
-                      <span><b className="text-emerald-700 dark:text-emerald-300">{nestSummary.avgUtil}%</b> avg util</span>
-                    </>
-                  )}
-                </div>
-              </div>
-            )}
+          {stage === "nest" && nestView === "nest" && (
+            <NestingTab
+              cabinets={cabinets}
+              settings={settings}
+              grain={grain}
+              setSettings={setSettingsState}
+              panels={panels}
+              project={project}
+              rotation={rotation}
+              skipNest={skipNest}
+              sizeOverride={sizeOverride}
+              cutListOverrides={cutListOverrides}
+              setCutListOverrides={setCutListOverridesState}
+              onSummaryChange={setNestSummary}
+            />
+          )}
 
-            {stage === "cam" && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-white/[0.06] bg-white dark:bg-ink-900/75 px-3 py-1.5">
-                <div className="flex items-center gap-1 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
-                  <button
-                    type="button"
-                    onClick={() => setCamView("drill")}
-                    className={`subview-btn ${camView === "drill" ? "active" : ""}`}
-                  >
-                    <Crosshair size={13} />
-                    <span>Drilling Map</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCamView("cnc")}
-                    className={`subview-btn ${camView === "cnc" ? "active" : ""}`}
-                  >
-                    <Cpu size={13} />
-                    <span>CNC Toolpath Sim</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCamView("dxf")}
-                    className={`subview-btn ${camView === "dxf" ? "active" : ""}`}
-                  >
-                    <FolderDown size={13} />
-                    <span>DXF Export & Preflight</span>
-                  </button>
-                </div>
+          {stage === "nest" && nestView === "bom" && (
+            <BomTab
+              cabinets={cabinets}
+              settings={settings}
+              panels={panels}
+              grain={grain}
+              rotation={rotation}
+              project={project}
+              setProject={setProjectState}
+              customers={customers}
+              skipNest={skipNest}
+              sizeOverride={sizeOverride}
+              cutListOverrides={cutListOverrides}
+            />
+          )}
 
-                <div className="hidden md:flex items-center gap-2 font-mono text-[11.5px] tabular-nums text-ink-300">
-                  <span><b className="text-sky-700 dark:text-cyan-300">{stats.holes}</b> drill ops</span>
-                  <span className="text-ink-500">·</span>
-                  <span
-                    className={
-                      checksPending
-                        ? "text-ink-400"
-                        : projectPreflight.blocking > 0
-                          ? "text-red-700 dark:text-red-300 font-semibold"
-                          : projectPreflight.warningCount > 0
-                            ? "text-orange-700 dark:text-orange-300 font-semibold"
-                            : "text-emerald-700 dark:text-emerald-300 font-semibold"
-                    }
-                  >
-                    {checksPending
-                      ? "Checking…"
-                      : projectPreflight.blocking > 0
-                        ? `${projectPreflight.blocking} blocking issue${projectPreflight.blocking === 1 ? "" : "s"}`
-                        : projectPreflight.warningCount > 0
-                          ? `${projectPreflight.warningCount} warning${projectPreflight.warningCount === 1 ? "" : "s"}`
-                          : "Preflight ready"}
-                  </span>
-                </div>
-              </div>
-            )}
+          {stage === "cam" && camView === "drill" && (
+            <DrillTab
+              cabinets={cabinets}
+              settings={settings}
+              setSettings={setSettingsState}
+              grain={grain}
+              panels={panels}
+              rotation={rotation}
+              updateCabinet={updateCabinet}
+              focusCabinetId={selectedId}
+            />
+          )}
 
-            {/* ACTIVE WORKSPACE CONTENT */}
-            <div className="flex-1 min-w-0">
-              {stage === "design" && designView === "studio" && (
-                cabinets.length === 0 ? (
-                  <div
-                    className="workbench-pane flex flex-col items-center p-8"
-                    onDragOver={(e) => {
-                      if (!e.dataTransfer.types.includes(CATALOG_DRAG_MIME)) return;
-                      e.preventDefault();
-                      e.stopPropagation();
-                      e.dataTransfer.dropEffect = "copy";
-                    }}
-                    onDrop={(e) => {
-                      const raw = e.dataTransfer.getData(CATALOG_DRAG_MIME);
-                      if (!raw) return;
-                      e.preventDefault();
-                      e.stopPropagation();
-                      try {
-                        const payload = JSON.parse(raw) as CatalogDragPayload;
-                        if (payload?.presetId && findCatalogPreset(payload.presetId)) {
-                          addCabinetFromCatalog(payload, { openStudio: true });
-                        }
-                      } catch {}
-                    }}
-                  >
-                    <Empty
-                      title="No cabinets in this project"
-                      sub="Drag any preset from the Catalog sidebar here, launch the 3-step Guided Builder, or open Project & Library."
-                      icon={<Box size={28} />}
-                    />
-                    <div className="flex flex-wrap items-center justify-center gap-2">
-                      <Btn variant="ok" onClick={() => setWizardOpen(true)}>
-                        <Sparkles size={14} /> Guided Kitchen Builder
-                      </Btn>
-                      <Btn onClick={() => setDesignView("project")}>
-                        <Plus size={14} /> Open Project & Library
-                      </Btn>
-                    </div>
-                  </div>
-                ) : (
-                  <EditTab
-                    cabinets={cabinets}
-                    settings={settings}
-                    selectedId={selectedId}
-                    setSelectedId={(id) => {
-                      setSelectedId(id);
-                      setSelectedZone(null);
-                    }}
-                    updateCabinet={updateCabinet}
-                    clipboard={clipboard}
-                    setClipboard={setClipboard}
-                    onDuplicate={handleDuplicateCabinet}
-                    setLibrary={setLibraryState}
-                    focusedZone={selectedZone}
-                    onSelectZone={setSelectedZone}
-                    onDropCatalogPreset={(payload) => addCabinetFromCatalog(payload, { openStudio: true })}
-                    onOpenMethods={() => setMethodsModalOpen(true)}
-                    onSaveCabinetAsMethod={(cab) => {
-                      const created = extractMethodFromCabinet(cab, settings);
-                      setSettingsState((prev) => ({
-                        ...prev,
-                        manufacturingMethods: [
-                          ...(prev.manufacturingMethods ?? defaultManufacturingMethods()),
-                          created,
-                        ],
-                      }));
-                      updateCabinet(cab.id, (c) => ({ ...c, methodId: created.id }));
-                      showToast(`Saved "${created.name}" & linked it to ${cab.name}.`, "ok");
-                    }}
-                    viewportSplit={viewportSplit}
-                    onViewportSplitChange={setViewportSplit}
-                  />
-                )
-              )}
+          {stage === "cam" && camView === "cnc" && (
+            <CncTab
+              cabinets={cabinets}
+              settings={settings}
+              grain={grain}
+              setSettings={setSettingsState}
+              panels={panels}
+              rotation={rotation}
+              skipNest={skipNest}
+              sizeOverride={sizeOverride}
+              cutListOverrides={cutListOverrides}
+            />
+          )}
 
-              {stage === "design" && designView === "project" && (
-                <ProjectTab
-                  cabinets={cabinets}
-                  settings={settings}
-                  setCabinets={setCabinets}
-                  project={project}
-                  setProject={setProjectState}
-                  customers={customers}
-                  setCustomers={setCustomers}
-                  library={library}
-                  setLibrary={setLibraryState}
-                  panels={panels}
-                  setPanels={setPanels}
-                  onOpenWizard={() => setWizardOpen(true)}
-                  onEdit={(id) => {
-                    setSelectedId(id);
-                    setSelectedZone(null);
-                    setDesignView("studio");
-                  }}
-                />
-              )}
-
-              {stage === "design" && designView === "settings" && (
-                <SettingsTab
-                  settings={settings}
-                  setSettings={setSettingsState}
-                  onSaveSettings={saveActiveUserNow}
-                  users={users}
-                  activeUserId={activeUserId}
-                  onSwitchUser={switchToUser}
-                  onCreateUser={handleCreateUser}
-                  onRenameUser={handleRenameUser}
-                  onDeleteUser={handleDeleteUser}
-                />
-              )}
-
-              {stage === "layout" && layoutView === "view3d" && (
-                <View3DTab
-                  cabinets={cabinets}
-                  settings={settings}
-                  setSettings={setSettingsState}
-                  panels={panels}
-                  room={project.room ?? null}
-                  selectedId={selectedId}
-                  onSelectCabinet={(id) => {
-                    setSelectedId(id);
-                    setSelectedZone(null);
-                  }}
-                  onEditCabinet={(id) => {
-                    setSelectedId(id);
-                    setSelectedZone(null);
-                    setStage("design");
-                    setDesignView("studio");
-                  }}
-                  onDropCatalogPreset={(payload) => addCabinetFromCatalog(payload, { placeInLayout: true })}
-                />
-              )}
-
-              {stage === "layout" && layoutView === "view2d" && (
-                <View2DTab
-                  cabinets={cabinets}
-                  settings={settings}
-                  setCabinets={setCabinets}
-                  panels={panels}
-                  setPanels={setPanels}
-                  onDropCatalogPreset={(payload) => addCabinetFromCatalog(payload, { placeInLayout: true })}
-                />
-              )}
-
-              {stage === "layout" && layoutView === "plan" && (
-                <PlanTab
-                  cabinets={cabinets}
-                  settings={settings}
-                  setCabinets={setCabinets}
-                  panels={panels}
-                  setPanels={setPanels}
-                  project={project}
-                  setProject={setProjectState}
-                  onDropCatalogPreset={(payload) => addCabinetFromCatalog(payload, { placeInLayout: true })}
-                />
-              )}
-
-              {stage === "nest" && nestView === "cut" && (
-                <CutListTab
-                  cabinets={cabinets}
-                  settings={settings}
-                  grain={grain}
-                  setGrain={setGrainState}
-                  panels={panels}
-                  project={project}
-                  rotation={rotation}
-                  setRotation={setRotationState}
-                  skipNest={skipNest}
-                  setSkipNest={setSkipNestState}
-                  sizeOverride={sizeOverride}
-                  setSizeOverride={setSizeOverrideState}
-                  cutListOverrides={cutListOverrides}
-                  setCutListOverrides={setCutListOverridesState}
-                  onNavigateToIssue={navigateToProductionIssue}
-                />
-              )}
-
-              {stage === "nest" && nestView === "nest" && (
-                <NestingTab
-                  cabinets={cabinets}
-                  settings={settings}
-                  grain={grain}
-                  setSettings={setSettingsState}
-                  panels={panels}
-                  project={project}
-                  rotation={rotation}
-                  skipNest={skipNest}
-                  sizeOverride={sizeOverride}
-                  cutListOverrides={cutListOverrides}
-                  setCutListOverrides={setCutListOverridesState}
-                  onSummaryChange={setNestSummary}
-                />
-              )}
-
-              {stage === "nest" && nestView === "bom" && (
-                <BomTab
-                  cabinets={cabinets}
-                  settings={settings}
-                  panels={panels}
-                  grain={grain}
-                  rotation={rotation}
-                  project={project}
-                  setProject={setProjectState}
-                  customers={customers}
-                  skipNest={skipNest}
-                  sizeOverride={sizeOverride}
-                  cutListOverrides={cutListOverrides}
-                />
-              )}
-
-              {stage === "cam" && camView === "drill" && (
-                <DrillTab
-                  cabinets={cabinets}
-                  settings={settings}
-                  setSettings={setSettingsState}
-                  grain={grain}
-                  panels={panels}
-                  rotation={rotation}
-                  updateCabinet={updateCabinet}
-                  focusCabinetId={selectedId}
-                />
-              )}
-
-              {stage === "cam" && camView === "cnc" && (
-                <CncTab
-                  cabinets={cabinets}
-                  settings={settings}
-                  grain={grain}
-                  setSettings={setSettingsState}
-                  panels={panels}
-                  rotation={rotation}
-                  skipNest={skipNest}
-                  sizeOverride={sizeOverride}
-                  cutListOverrides={cutListOverrides}
-                />
-              )}
-
-              {stage === "cam" && camView === "dxf" && (
-                <DxfTab
-                  cabinets={cabinets}
-                  settings={settings}
-                  grain={grain}
-                  setSettings={setSettingsState}
-                  panels={panels}
-                  rotation={rotation}
-                  skipNest={skipNest}
-                  sizeOverride={sizeOverride}
-                  cutListOverrides={cutListOverrides}
-                  onNavigateToIssue={navigateToProductionIssue}
-                />
-              )}
-            </div>
-          </div>
+          {stage === "cam" && camView === "dxf" && (
+            <DxfTab
+              cabinets={cabinets}
+              settings={settings}
+              grain={grain}
+              setSettings={setSettingsState}
+              panels={panels}
+              rotation={rotation}
+              skipNest={skipNest}
+              sizeOverride={sizeOverride}
+              cutListOverrides={cutListOverrides}
+              onNavigateToIssue={navigateToProductionIssue}
+            />
+          )}
         </div>
       </main>
+
+      {/* BOTTOM CAD STATUS BAR */}
+      <footer className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 dark:border-white/[0.08] bg-ink-900 dark:bg-[#08101c] px-3 py-1 text-[11px] font-mono tabular-nums text-ink-300">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="font-sans font-semibold text-ink-100 truncate max-w-[260px]">{selectionBreadcrumb}</span>
+          {activeCab && (
+            <>
+              <span className="text-ink-500">·</span>
+              <span>{activeCab.width} × {activeCab.height} × {activeCab.depth} mm</span>
+            </>
+          )}
+          <span className="text-ink-500 hidden sm:inline">·</span>
+          <span className="hidden sm:inline">{stats.units} units · {stats.parts} parts · {stats.holes} holes</span>
+          {nestSummary && (
+            <>
+              <span className="text-ink-500 hidden md:inline">·</span>
+              <span className="hidden md:inline text-sky-700 dark:text-sky-300">{nestSummary.sheets} sheets · {nestSummary.avgUtil}% util</span>
+            </>
+          )}
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigateToLegacyTab("dxf")}
+            className={`hover:underline ${
+              checksPending
+                ? "text-ink-400"
+                : projectPreflight.blocking > 0
+                  ? "text-red-700 dark:text-red-300 font-semibold"
+                  : projectPreflight.warningCount > 0
+                    ? "text-orange-700 dark:text-orange-300 font-semibold"
+                    : "text-emerald-700 dark:text-emerald-300 font-semibold"
+            }`}
+          >
+            {checksPending
+              ? "Checking preflight…"
+              : projectPreflight.blocking > 0
+                ? `${projectPreflight.blocking} blocking issue${projectPreflight.blocking === 1 ? "" : "s"}`
+                : projectPreflight.warningCount > 0
+                  ? `${projectPreflight.warningCount} warning${projectPreflight.warningCount === 1 ? "" : "s"}`
+                  : "Preflight ready"}
+          </button>
+          <span className="text-ink-500">·</span>
+          <span className="text-ink-400">{isDirty ? "Autosaving…" : `Saved ${lastSavedLabel}`}</span>
+        </div>
+      </footer>
     </div>
   );
 }

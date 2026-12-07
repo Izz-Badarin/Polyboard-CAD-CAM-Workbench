@@ -33171,7 +33171,28 @@ function createSyntecAtcProfile(id) {
 
 // src/lib/polyboard.ts
 var DEFAULT_METHOD_ID = "method-standard-flush";
+var WORKSHOP_METHOD_ID = "method-workshop-white";
 var NO_FITTING = { type: "none", edgeInsetMm: 37, countRule: "auto" };
+var WORKSHOP_165_SNAPSHOT = {
+  bodyThk: 16.5,
+  mdfThk: 19,
+  backThk: 5,
+  dividerDeduct: 33,
+  shelfHoleCenter: 39,
+  shelfHoleSpacing: 32,
+  shelfHolesPerSide: 3,
+  shelfFrontSetback: 5,
+  shelfIncrease: 0.5,
+  slotWidth: 18.5,
+  slotFromFront: 80,
+  kickInNesting: false,
+  clampHoles: false,
+  bandMarkers: false,
+  mdfSheet: "3050x1220",
+  plyName: "Polyboard WHITE",
+  plyColor: "#ffffff",
+  plySolid: true
+};
 function defaultManufacturingMethods() {
   return [
     {
@@ -33185,7 +33206,10 @@ function defaultManufacturingMethods() {
         backMode: "applied",
         backGrooveDepthMm: 8,
         backRearClearanceMm: 12,
-        plinthMode: "separate-box"
+        plinthMode: "separate-box",
+        dividerOppositeSideL: true,
+        dividerCenterY: true,
+        shortDividerThresholdMm: 330
       },
       edgeRules: "carcassFrontOnly",
       edgeThicknessMm: 1,
@@ -33196,6 +33220,33 @@ function defaultManufacturingMethods() {
         fixedShelfJoin: { ...NO_FITTING },
         backJoin: { ...NO_FITTING }
       }
+    },
+    {
+      id: WORKSHOP_METHOD_ID,
+      name: "Workshop 16.5mm White (JSON Spec)",
+      description: "Imported shop profile: 16.5mm Polyboard WHITE carcass, 19mm MDF, 5mm back, 33mm divider deduct, 39/32\xD73 shelf boring, mirrored Side L dividers.",
+      builtin: true,
+      structure: {
+        topPriority: "underpass",
+        bottomPriority: "underpass",
+        backMode: "applied",
+        backGrooveDepthMm: 8,
+        backRearClearanceMm: 12,
+        plinthMode: "separate-box",
+        dividerOppositeSideL: true,
+        dividerCenterY: true,
+        shortDividerThresholdMm: 330
+      },
+      edgeRules: "carcassFrontOnly",
+      edgeThicknessMm: 1,
+      fittings: {
+        topSide: { ...NO_FITTING },
+        bottomSide: { ...NO_FITTING },
+        divisionJoin: { ...NO_FITTING },
+        fixedShelfJoin: { ...NO_FITTING },
+        backJoin: { ...NO_FITTING }
+      },
+      workshopSettings: { ...WORKSHOP_165_SNAPSHOT }
     },
     {
       id: "method-euro-minifix",
@@ -33300,7 +33351,10 @@ function migrateManufacturingMethods(raw) {
         backMode: item.structure?.backMode === "grooved" || item.structure?.backMode === "rabbeted" || item.structure?.backMode === "inset" ? item.structure.backMode : "applied",
         backGrooveDepthMm: Number.isFinite(item.structure?.backGrooveDepthMm) ? Math.max(4, Math.min(14, Number(item.structure.backGrooveDepthMm))) : matchingBuiltin.structure.backGrooveDepthMm,
         backRearClearanceMm: Number.isFinite(item.structure?.backRearClearanceMm) ? Math.max(0, Math.min(40, Number(item.structure.backRearClearanceMm))) : matchingBuiltin.structure.backRearClearanceMm,
-        plinthMode: item.structure?.plinthMode === "integrated-sides" || item.structure?.plinthMode === "legs" ? item.structure.plinthMode : "separate-box"
+        plinthMode: item.structure?.plinthMode === "integrated-sides" || item.structure?.plinthMode === "legs" ? item.structure.plinthMode : "separate-box",
+        dividerOppositeSideL: item.structure?.dividerOppositeSideL ?? true,
+        dividerCenterY: item.structure?.dividerCenterY ?? true,
+        shortDividerThresholdMm: Number.isFinite(item.structure?.shortDividerThresholdMm) ? Math.max(80, Math.min(1e3, Number(item.structure.shortDividerThresholdMm))) : 330
       },
       edgeRules: item.edgeRules === "visibleSidesAndFront" || item.edgeRules === "allSides" ? item.edgeRules : "carcassFrontOnly",
       edgeThicknessMm: thk,
@@ -33310,10 +33364,13 @@ function migrateManufacturingMethods(raw) {
         divisionJoin: cleanRule(item.fittings?.divisionJoin, matchingBuiltin.fittings.divisionJoin),
         fixedShelfJoin: cleanRule(item.fittings?.fixedShelfJoin, matchingBuiltin.fittings.fixedShelfJoin),
         backJoin: cleanRule(item.fittings?.backJoin, matchingBuiltin.fittings.backJoin)
-      }
+      },
+      ...item.workshopSettings ? { workshopSettings: { ...item.workshopSettings } } : matchingBuiltin.workshopSettings ? { workshopSettings: { ...matchingBuiltin.workshopSettings } } : {}
     });
   }
   if (!out.some((m2) => m2.id === DEFAULT_METHOD_ID)) out.unshift(std);
+  const wsPreset = builtins.find((b) => b.id === WORKSHOP_METHOD_ID);
+  if (wsPreset && !out.some((m2) => m2.id === WORKSHOP_METHOD_ID)) out.splice(1, 0, wsPreset);
   return out;
 }
 function resolveCabinetMethod(cab, S2) {
@@ -33738,6 +33795,10 @@ function migrateSettings(raw) {
   const savedCncSimulation = raw?.cncSimulation;
   const cncDefaults = DEFAULT_SETTINGS.cncSimulation;
   const positiveCncValue = (value, fallback) => typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
+  const validControllers = /* @__PURE__ */ new Set(["grbl", "mach3", "linuxcnc", "syntec-atc", "artcam-atc", "iso-tap"]);
+  const validOffsets = /* @__PURE__ */ new Set(["G54", "G55", "G56", "G57", "G58", "G59"]);
+  const validHoldDown = /* @__PURE__ */ new Set(["tabs", "onion-skin", "both"]);
+  const validPark = /* @__PURE__ */ new Set(["safe-z", "g28", "g53-z0"]);
   base.cncSimulation = {
     safeZ: positiveCncValue(savedCncSimulation?.safeZ, cncDefaults.safeZ),
     origin: savedCncSimulation?.origin === "bottom-right" || savedCncSimulation?.origin === "top-left" || savedCncSimulation?.origin === "top-right" ? savedCncSimulation.origin : cncDefaults.origin,
@@ -33747,7 +33808,19 @@ function migrateSettings(raw) {
     tabThickness: positiveCncValue(savedCncSimulation?.tabThickness, cncDefaults.tabThickness),
     playbackSpeed: positiveCncValue(savedCncSimulation?.playbackSpeed, cncDefaults.playbackSpeed),
     showToolEnvelope: typeof savedCncSimulation?.showToolEnvelope === "boolean" ? savedCncSimulation.showToolEnvelope : cncDefaults.showToolEnvelope,
-    showTabMarkers: typeof savedCncSimulation?.showTabMarkers === "boolean" ? savedCncSimulation.showTabMarkers : cncDefaults.showTabMarkers
+    showTabMarkers: typeof savedCncSimulation?.showTabMarkers === "boolean" ? savedCncSimulation.showTabMarkers : cncDefaults.showTabMarkers,
+    controller: savedCncSimulation?.controller && validControllers.has(savedCncSimulation.controller) ? savedCncSimulation.controller : cncDefaults.controller,
+    emitMetricG21: typeof savedCncSimulation?.emitMetricG21 === "boolean" ? savedCncSimulation.emitMetricG21 : cncDefaults.emitMetricG21,
+    workOffset: savedCncSimulation?.workOffset && validOffsets.has(savedCncSimulation.workOffset) ? savedCncSimulation.workOffset : cncDefaults.workOffset,
+    rampEnabled: typeof savedCncSimulation?.rampEnabled === "boolean" ? savedCncSimulation.rampEnabled : cncDefaults.rampEnabled,
+    rampLengthMm: positiveCncValue(savedCncSimulation?.rampLengthMm, cncDefaults.rampLengthMm ?? 24),
+    holdDownMode: savedCncSimulation?.holdDownMode && validHoldDown.has(savedCncSimulation.holdDownMode) ? savedCncSimulation.holdDownMode : cncDefaults.holdDownMode,
+    onionSkinMm: positiveCncValue(savedCncSimulation?.onionSkinMm, cncDefaults.onionSkinMm ?? 0.3),
+    useCannedDrill: typeof savedCncSimulation?.useCannedDrill === "boolean" ? savedCncSimulation.useCannedDrill : cncDefaults.useCannedDrill,
+    vacuumControl: typeof savedCncSimulation?.vacuumControl === "boolean" ? savedCncSimulation.vacuumControl : cncDefaults.vacuumControl,
+    parkMode: savedCncSimulation?.parkMode && validPark.has(savedCncSimulation.parkMode) ? savedCncSimulation.parkMode : cncDefaults.parkMode,
+    optimizeRapids: typeof savedCncSimulation?.optimizeRapids === "boolean" ? savedCncSimulation.optimizeRapids : cncDefaults.optimizeRapids,
+    viewMode: savedCncSimulation?.viewMode === "3d" ? "3d" : "2d"
   };
   for (const profile of base.machineProfiles) {
     let activeCutTool = profile.tools.find(
@@ -33845,6 +33918,33 @@ function migrateSettings(raw) {
   base.sheetW = 2440;
   base.sheetH = 1220;
   if (base.mdfSheet !== "3050x1220" && base.mdfSheet !== "2440x1220") base.mdfSheet = "auto";
+  const normDim = (v, fb) => typeof v === "number" && Number.isFinite(v) && v >= 200 ? Math.round(v) : fb;
+  const savedSheets = raw?.materialSheets;
+  base.materialSheets = {
+    plywood: {
+      w: normDim(savedSheets?.plywood?.w, 2440),
+      h: normDim(savedSheets?.plywood?.h, 1220)
+    },
+    back: {
+      w: normDim(savedSheets?.back?.w, 2440),
+      h: normDim(savedSheets?.back?.h, 1220)
+    },
+    mdf: {
+      w: normDim(savedSheets?.mdf?.w, base.mdfSheet === "3050x1220" ? 3050 : 2440),
+      h: normDim(savedSheets?.mdf?.h, 1220)
+    }
+  };
+  base.offcutLibrary = Array.isArray(raw?.offcutLibrary) ? raw.offcutLibrary.filter((o) => o && typeof o.id === "string" && Number.isFinite(o.w) && o.w >= 100 && Number.isFinite(o.h) && o.h >= 100 && Number.isFinite(o.thickness) && o.thickness > 0).map((o) => ({
+    id: o.id,
+    material: o.material,
+    matId: o.matId ?? null,
+    thickness: Number(o.thickness),
+    w: Math.round(o.w),
+    h: Math.round(o.h),
+    ...typeof o.label === "string" && o.label.trim() ? { label: o.label.trim() } : {},
+    ...typeof o.createdAt === "string" ? { createdAt: o.createdAt } : {}
+  })) : [];
+  base.useSavedOffcuts = raw?.useSavedOffcuts === true;
   const savedLib = Array.isArray((raw ?? {}).plyMaterials) ? (raw ?? {}).plyMaterials : null;
   const lib = (savedLib && savedLib.length ? savedLib : defaultPlyMaterials()).map((m2) => ({
     id: m2.id || uid(),
@@ -33852,7 +33952,9 @@ function migrateSettings(raw) {
     color: /^#[0-9a-fA-F]{6}$/.test(m2.color || "") ? m2.color : DEFAULT_PLY_COLOR,
     opacity: Math.min(1, Math.max(0.05, Number(m2.opacity) || 1)),
     solid: m2.solid === true,
-    grainRot: m2.grainRot === 90 ? 90 : 0
+    grainRot: m2.grainRot === 90 ? 90 : 0,
+    ...typeof m2.sheetW === "number" && Number.isFinite(m2.sheetW) && m2.sheetW >= 200 ? { sheetW: Math.round(m2.sheetW) } : {},
+    ...typeof m2.sheetH === "number" && Number.isFinite(m2.sheetH) && m2.sheetH >= 200 ? { sheetH: Math.round(m2.sheetH) } : {}
   }));
   for (const m2 of lib) {
     if (m2.id === DEFAULT_PLY_ID && m2.name === STOCK_PLY_NAME && m2.color === DEFAULT_PLY_COLOR && !m2.solid) {
@@ -33997,11 +34099,30 @@ var DEFAULT_SETTINGS = {
     tabThickness: 2,
     playbackSpeed: 1,
     showToolEnvelope: true,
-    showTabMarkers: true
+    showTabMarkers: true,
+    controller: "syntec-atc",
+    emitMetricG21: true,
+    workOffset: "G54",
+    rampEnabled: true,
+    rampLengthMm: 24,
+    holdDownMode: "tabs",
+    onionSkinMm: 0.3,
+    useCannedDrill: false,
+    vacuumControl: true,
+    parkMode: "safe-z",
+    optimizeRapids: true,
+    viewMode: "2d"
   },
   toolpathValidationRecords: [],
   manufacturingMethods: defaultManufacturingMethods(),
-  activeMethodId: DEFAULT_METHOD_ID
+  activeMethodId: DEFAULT_METHOD_ID,
+  materialSheets: {
+    plywood: { w: 2440, h: 1220 },
+    back: { w: 2440, h: 1220 },
+    mdf: { w: 2440, h: 1220 }
+  },
+  offcutLibrary: [],
+  useSavedOffcuts: false
 };
 function wastePctOf(S2) {
   const v = Number(S2?.bomWastePct);
@@ -34467,15 +34588,29 @@ function placedOutline(pp) {
   ];
   return pp.rotated ? base.map(([x, y]) => rotPoint(x, y, p.w)) : base;
 }
-function sheetDimsFor(material, S2) {
+function sheetDimsFor(material, S2, matId) {
   if (material === "mdf" && S2.mdfSheet === "3050x1220") return { w: 3050, h: 1220 };
+  if (S2.sheetW !== 2440 || S2.sheetH !== 1220) {
+    return { w: S2.sheetW, h: S2.sheetH };
+  }
+  if (material === "plywood" && matId) {
+    const pm = plyMaterialById(S2, matId);
+    if (pm.sheetW && pm.sheetH && Number.isFinite(pm.sheetW) && Number.isFinite(pm.sheetH) && pm.sheetW >= 200 && pm.sheetH >= 200) {
+      return { w: pm.sheetW, h: pm.sheetH };
+    }
+  }
+  const configured = material === "plywood" || material === "back" || material === "mdf" ? S2.materialSheets?.[material] : void 0;
+  if (configured && Number.isFinite(configured.w) && Number.isFinite(configured.h) && configured.w >= 200 && configured.h >= 200) {
+    return { w: configured.w, h: configured.h };
+  }
   return { w: S2.sheetW, h: S2.sheetH };
 }
 var SHEET_3050_TAG = "@3050";
 function dimsForGroup(key, S2) {
   const segs = key.split("@");
   if (segs[0] === "mdf" && segs[3] === "3050") return { w: 3050, h: 1220 };
-  return sheetDimsFor(segs[0], S2);
+  const matId = segs[2] && segs[2] !== "def" ? segs[2] : null;
+  return sheetDimsFor(segs[0], S2, matId);
 }
 var NEST_ORIGIN_EDGE_CLEARANCE = 25;
 var NEST_OTHER_EDGE_CLEARANCE = 4;
@@ -34627,15 +34762,19 @@ function refineSheetRemnants(sheets, itemsIn, SW, SH, packW, packH, clr, allowRo
 var SORTS = {
   height_desc: (a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h) || b.w * b.h - a.w * a.h,
   height_width: (a, b) => b.h - a.h || b.w - a.w,
-  area_desc: (a, b) => b.w * b.h - a.w * a.h,
+  area_desc: (a, b) => b.w * b.h - a.w * a.h || Math.max(b.w, b.h) - Math.max(a.w, a.h),
   width_desc: (a, b) => b.w - a.w || b.h - a.h,
-  max_side: (a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h),
-  perimeter: (a, b) => 2 * (b.w + b.h) - 2 * (a.w + a.h)
+  max_side: (a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h) || b.w * b.h - a.w * a.h,
+  min_side: (a, b) => Math.min(b.w, b.h) - Math.min(a.w, a.h) || Math.max(b.w, b.h) - Math.max(a.w, a.h),
+  diff_desc: (a, b) => Math.abs(b.w - b.h) - Math.abs(a.w - a.h) || b.w * b.h - a.w * a.h,
+  perimeter: (a, b) => 2 * (b.w + b.h) - 2 * (a.w + a.h) || b.w * b.h - a.w * a.h
 };
 var SHELF_SORTS = ["height_desc", "height_width", "area_desc", "width_desc", "max_side", "perimeter"];
 var MR_SORTS = ["area_desc", "height_desc", "width_desc", "perimeter"];
+var CORE_MR_SORTS = ["area_desc", "height_desc", "width_desc", "perimeter", "max_side", "min_side", "diff_desc"];
 var FFD_SORTS = ["area_desc", "height_desc", "max_side"];
-var MR_HEUR = ["BAF", "BSSF", "BLSF", "WSSF"];
+var MR_HEUR = ["CP", "BL", "BAF", "BSSF", "BLSF", "WSSF"];
+var SMART_HEUR = ["CP", "BL", "BSSF", "BAF", "WSSF"];
 var REMNANT_HEURISTICS = ["BAF", "BSSF", "BLSF"];
 var GUILLOTINE_SPLITS = ["SAS", "SLAS"];
 function randomMaxRectsTrials(itemCount) {
@@ -34655,6 +34794,23 @@ function seededShuffle(itemsIn, seed) {
     [items[i], items[j]] = [items[j], items[i]];
   }
   return items;
+}
+function noisyDescendingOrder(itemsIn, sortKey, seed) {
+  let state = seed * 9127 + 131 | 0;
+  const random = () => {
+    state = Math.imul(state, 1664525) + 1013904223 | 0;
+    return (state >>> 0) / 4294967296;
+  };
+  const amp = seed % 2 === 0 ? 0.22 : 0.42;
+  const keyOf = (it) => {
+    if (sortKey === "max_side" || sortKey === "height_desc") return Math.max(it.w, it.h);
+    if (sortKey === "min_side") return Math.min(it.w, it.h);
+    if (sortKey === "perimeter") return it.w + it.h;
+    if (sortKey === "width_desc") return it.w;
+    if (sortKey === "diff_desc") return Math.abs(it.w - it.h);
+    return it.w * it.h;
+  };
+  return itemsIn.map((it) => ({ it, key: keyOf(it) * (1 + (random() - 0.5) * amp) })).sort((a, b) => b.key - a.key).map((entry) => entry.it);
 }
 function shelfPack(itemsIn, SW, SH, sortKey, allowRot, clr, maxSheets) {
   const items = [...itemsIn].sort(SORTS[sortKey]);
@@ -34775,31 +34931,64 @@ function splitFreeRects(freeRects, w, h, at, minSide = 30) {
   freeRects.length = 0;
   freeRects.push(...pruned);
 }
-function maxRectsPack(itemsIn, SW, SH, sortKey, heur, allowRot, clr, maxSheets, minOff, shuffleSeed = 0, minFreeSide = 30) {
-  const items = shuffleSeed ? seededShuffle(itemsIn, shuffleSeed) : [...itemsIn].sort(SORTS[sortKey]);
+function maxRectsPack(itemsIn, SW, SH, sortKey, heur, allowRot, clr, maxSheets, minOff, shuffleSeed = 0, minFreeSide = 30, optsArg) {
+  const items = shuffleSeed ? seededShuffle(itemsIn, shuffleSeed) : optsArg?.noisySeed ? noisyDescendingOrder(itemsIn, sortKey, optsArg.noisySeed) : [...itemsIn].sort(SORTS[sortKey]);
   const unplaced = [];
   const open = [{ sheet: newShell(0), free: [{ x: 0, y: 0, w: SW, h: SH }] }];
+  const sheetFirst = optsArg?.sheetFirst === true;
+  const rotFirst = optsArg?.rotFirst === true;
   for (const it of items) {
     const pw = it.w + clr;
     const ph = it.h + clr;
     const canRot = allowRot && it.canRotate;
-    const opts = canRot && it.w !== it.h ? [false, true] : [false];
+    const opts = canRot && it.w !== it.h ? rotFirst ? [true, false] : [false, true] : [false];
     let best = null;
     for (let si = 0; si < open.length; si++) {
+      const sheetPlaced = heur === "CP" ? open[si].sheet.placed : null;
       for (const fr of open[si].free) {
         for (const rot of opts) {
           const w = rot ? ph : pw;
           const h = rot ? pw : ph;
           if (w > fr.w + 1e-6 || h > fr.h + 1e-6) continue;
           let score;
-          if (heur === "BAF") score = fr.w * fr.h - w * h;
-          else if (heur === "BSSF") score = Math.min(fr.w - w, fr.h - h);
-          else if (heur === "WSSF") score = Math.min(fr.w - w, fr.h - h) * 1e3 + Math.max(fr.w - w, fr.h - h);
-          else score = Math.max(fr.w - w, fr.h - h);
-          score += si * 1e-4;
+          if (heur === "CP") {
+            let contact = 0;
+            if (fr.x <= 0.5) contact += h;
+            if (fr.x + w >= SW - 0.5) contact += h;
+            if (fr.y <= 0.5) contact += w;
+            if (fr.y + h >= SH - 0.5) contact += w;
+            if (sheetPlaced) {
+              for (let pi = 0; pi < sheetPlaced.length; pi++) {
+                const p = sheetPlaced[pi];
+                const px2 = p.x + p.w + clr;
+                const py2 = p.y + p.h + clr;
+                if (Math.abs(fr.x - px2) < 0.5 || Math.abs(fr.x + w - p.x) < 0.5) {
+                  const ov = Math.min(fr.y + h, py2) - Math.max(fr.y, p.y);
+                  if (ov > 0) contact += ov;
+                }
+                if (Math.abs(fr.y - py2) < 0.5 || Math.abs(fr.y + h - p.y) < 0.5) {
+                  const ov = Math.min(fr.x + w, px2) - Math.max(fr.x, p.x);
+                  if (ov > 0) contact += ov;
+                }
+              }
+            }
+            score = -contact * 1e3 + Math.min(fr.w - w, fr.h - h) * 0.01 + fr.y * 1e-3 + fr.x * 1e-4;
+          } else if (heur === "BL") {
+            score = (fr.y + h) * 1e4 + fr.x;
+          } else if (heur === "BAF") {
+            score = fr.w * fr.h - w * h;
+          } else if (heur === "BSSF") {
+            score = Math.min(fr.w - w, fr.h - h);
+          } else if (heur === "WSSF") {
+            score = Math.min(fr.w - w, fr.h - h) * 1e3 + Math.max(fr.w - w, fr.h - h);
+          } else {
+            score = Math.max(fr.w - w, fr.h - h);
+          }
+          if (!sheetFirst) score += si * 1e-4;
           if (!best || score < best.score) best = { si, rect: fr, w, h, rot, score };
         }
       }
+      if (sheetFirst && best) break;
     }
     if (!best) {
       if (open.length >= maxSheets) {
@@ -34812,7 +35001,7 @@ function maxRectsPack(itemsIn, SW, SH, sortKey, heur, allowRot, clr, maxSheets, 
         unplaced.push(it);
         continue;
       }
-      const rot = !fits && fitsRot;
+      const rot = opts.find((r3) => r3 ? fitsRot : fits) ?? (!fits && fitsRot);
       const shell = { sheet: newShell(open.length), free: [{ x: 0, y: 0, w: SW, h: SH }] };
       open.push(shell);
       const w = rot ? ph : pw;
@@ -34835,6 +35024,80 @@ function maxRectsPack(itemsIn, SW, SH, sortKey, heur, allowRot, clr, maxSheets, 
   function splitFree(freeRects, w, h, at) {
     splitFreeRects(freeRects, w, h, at, minFreeSide);
   }
+}
+function consolidateSparseSheets(best, itemsIn, SW, SH, packW, packH, clr, allowRot, minOff) {
+  if (best.unplaced > 0 || best.sheets.length < 3) return false;
+  const sheetArea = SW * SH;
+  const itemPool = /* @__PURE__ */ new Map();
+  itemsIn.forEach((item) => {
+    const arr = itemPool.get(item.part) ?? [];
+    arr.push(item);
+    itemPool.set(item.part, arr);
+  });
+  const takeItemsFor = (sheets) => {
+    const taken = /* @__PURE__ */ new Map();
+    const out = [];
+    for (const sheet of sheets) {
+      for (const pp of sheet.placed) {
+        const idx = taken.get(pp.part) ?? 0;
+        const arr = itemPool.get(pp.part);
+        const it = arr?.[idx];
+        if (it) out.push(it);
+        taken.set(pp.part, idx + 1);
+      }
+    }
+    return out;
+  };
+  let reduced = false;
+  let improvedRound = true;
+  while (improvedRound && best.sheets.length >= 3) {
+    improvedRound = false;
+    const order = best.sheets.map((s, idx) => ({ idx, area: s.usedArea })).sort((a, b) => a.area - b.area).map((e) => e.idx);
+    for (let k = 2; k <= Math.min(4, best.sheets.length); k++) {
+      const targetIndices = order.slice(0, k);
+      const subsetSheets = targetIndices.map((idx) => best.sheets[idx]);
+      const subsetArea = subsetSheets.reduce((a, s) => a + s.usedArea, 0);
+      if (subsetArea > (k - 1) * sheetArea * 0.995) continue;
+      const subsetItems = takeItemsFor(subsetSheets);
+      if (subsetItems.length === 0) continue;
+      let replacement = null;
+      const tryCandidate = (res) => {
+        if (res.unplaced.length > 0 || res.sheets.length >= k) return false;
+        attachLargestOffcut(res.sheets, res.freeFinal, SW, SH, minOff);
+        trimOffcutsToUsableSheet(res.sheets, SW, SH, minOff);
+        if (!layoutIsValid(res.sheets, SW, SH)) return false;
+        replacement = res.sheets;
+        return true;
+      };
+      const rotFlag = allowRot;
+      outerLns: for (const minFree of [20, 10]) {
+        for (const sort of CORE_MR_SORTS) {
+          for (const heur of SMART_HEUR) {
+            for (const rf of rotFlag ? [false, true] : [false]) {
+              if (tryCandidate(maxRectsPack(subsetItems, packW, packH, sort, heur, rotFlag, clr, k - 1, minOff, 0, minFree, { sheetFirst: true, rotFirst: rf }))) {
+                break outerLns;
+              }
+            }
+          }
+        }
+        for (let seed = 1; seed <= 24; seed++) {
+          if (tryCandidate(maxRectsPack(subsetItems, packW, packH, seed % 2 ? "area_desc" : "max_side", seed % 3 === 0 ? "BSSF" : "CP", rotFlag, clr, k - 1, minOff, 0, minFree, { sheetFirst: true, rotFirst: seed % 2 === 1, noisySeed: seed }))) {
+            break outerLns;
+          }
+        }
+      }
+      if (replacement) {
+        const dropSet = new Set(targetIndices);
+        best.sheets = [...best.sheets.filter((_, idx) => !dropSet.has(idx)), ...replacement];
+        best.score = scoreOf(best.unplaced, best.sheets, sheetArea);
+        if (!best.strategy.includes("+lns")) best.strategy = `${best.strategy}+lns`;
+        improvedRound = true;
+        reduced = true;
+        break;
+      }
+    }
+  }
+  return reduced;
 }
 function maxRectsFFD(itemsIn, SW, SH, sortKey, allowRot, clr, maxSheets) {
   const items = [...itemsIn].sort(SORTS[sortKey]);
@@ -35041,6 +35304,21 @@ function nestGroupSync(items, key, S2) {
     candidates.push({ sheets: res.sheets, unplaced: res.unplaced.length, unplacedItems: res.unplaced, score: sc, strategy });
   };
   const rotOpts = allowRot ? [true, false] : [false];
+  const smartRotOpts = allowRot ? [false, true] : [false];
+  for (const rf of smartRotOpts) {
+    for (const sort of CORE_MR_SORTS) {
+      for (const heur of SMART_HEUR) {
+        const res = maxRectsPack(items, packW, packH, sort, heur, allowRot, clr, S2.maxSheets, S2.minOffcut, 0, 20, {
+          sheetFirst: true,
+          rotFirst: rf
+        });
+        push(
+          { sheets: res.sheets, unplaced: res.unplaced, freeFinal: res.freeFinal },
+          `maxrects/${sort}/${heur}+sf${rf ? "+rf" : ""}`
+        );
+      }
+    }
+  }
   for (const rot of rotOpts) {
     for (const sort of SHELF_SORTS) {
       const res = shelfPack(items, packW, packH, sort, rot, clr, S2.maxSheets);
@@ -35071,7 +35349,24 @@ function nestGroupSync(items, key, S2) {
   }
   const minimumSheetsByArea = Math.ceil(items.reduce((area2, item) => area2 + item.w * item.h, 0) / sheetArea);
   if (!candidates.some((candidate) => candidate.unplaced === 0 && candidate.sheets.length === minimumSheetsByArea)) {
-    for (let seed = 1; seed <= randomMaxRectsTrials(items.length); seed++) {
+    const noisyTrials = items.length <= 80 ? 48 : 24;
+    for (let seed = 1; seed <= noisyTrials; seed++) {
+      const before = candidates.length;
+      const sort = CORE_MR_SORTS[seed % CORE_MR_SORTS.length];
+      const heur = seed % 3 === 0 ? "BSSF" : "CP";
+      const res = maxRectsPack(items, packW, packH, sort, heur, allowRot, clr, S2.maxSheets, S2.minOffcut, 0, 20, {
+        sheetFirst: true,
+        rotFirst: seed % 2 === 1,
+        noisySeed: seed
+      });
+      push({ sheets: res.sheets, unplaced: res.unplaced, freeFinal: res.freeFinal }, `maxrects/noisy-${heur}/${seed}`);
+      const candidate = candidates.length > before ? candidates[candidates.length - 1] : null;
+      if (candidate?.unplaced === 0 && candidate.sheets.length === minimumSheetsByArea) break;
+    }
+  }
+  if (!candidates.some((candidate) => candidate.unplaced === 0 && candidate.sheets.length === minimumSheetsByArea)) {
+    const randLimit = items.length <= 100 ? randomMaxRectsTrials(items.length) : 32;
+    for (let seed = 1; seed <= randLimit; seed++) {
       const before = candidates.length;
       const res = maxRectsPack(items, packW, packH, "area_desc", "WSSF", allowRot, clr, S2.maxSheets, S2.minOffcut, seed, 10);
       push({ sheets: res.sheets, unplaced: res.unplaced, freeFinal: res.freeFinal }, `maxrects/multistart-wssf/${seed}`);
@@ -35084,6 +35379,7 @@ function nestGroupSync(items, key, S2) {
   candidates.forEach((c) => {
     if (better(c.score, best.score)) best = c;
   });
+  consolidateSparseSheets(best, items, SW, SH, packW, packH, clr, allowRot, S2.minOffcut);
   if (refineSheetRemnants(best.sheets, items, SW, SH, packW, packH, clr, allowRot, S2.minOffcut)) {
     best.score = scoreOf(best.unplaced, best.sheets, sheetArea);
     best.strategy = `${best.strategy}+remnant`;
@@ -35117,16 +35413,17 @@ function nestGroupSync(items, key, S2) {
 function groupParts(parts, S2) {
   const groups = /* @__PURE__ */ new Map();
   const pool = parts.filter((p) => p.skipNest !== true);
-  const dims24 = usableSheetSize(2440, 1220, S2);
+  const mdfBaseDims = S2 ? sheetDimsFor("mdf", S2) : { w: 2440, h: 1220 };
+  const dims24 = usableSheetSize(mdfBaseDims.w, mdfBaseDims.h, S2);
   const dims30 = usableSheetSize(3050, 1220, S2);
-  const uw24 = dims24.width, uh = dims24.height, uw30 = dims30.width;
+  const uw24 = dims24.width, uh = dims24.height, uw30 = dims30.width, uh30 = dims30.height;
   const fits = (w, h, UW, UH, locked) => w <= UW + 1e-6 && h <= UH + 1e-6 || !locked && h <= UW + 1e-6 && w <= UH + 1e-6;
   pool.forEach((p) => {
     const [, materialId] = nestingMaterialGroupKey(p, S2).split("@");
     let key = `${p.material}@${p.thickness}@${materialId}`;
     if (S2 && p.material === "mdf" && S2.mdfSheet === "auto") {
       const locked = !!p.grain;
-      if (!fits(p.w, p.h, uw24, uh, locked) && fits(p.w, p.h, uw30, uh, locked)) key += SHEET_3050_TAG;
+      if (!fits(p.w, p.h, uw24, uh, locked) && fits(p.w, p.h, uw30, uh30, locked)) key += SHEET_3050_TAG;
     }
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(p);
@@ -35178,26 +35475,123 @@ function chooseNestDirection(items, dims, S2) {
   const alternateFits = fitsInDirection(items, dims, S2, alternate);
   return alternateFits > preferredFits ? alternate : S2.nestDirection;
 }
+function prepackSavedOffcuts(itemsIn, key, S2, direction) {
+  if (!S2.useSavedOffcuts || !S2.offcutLibrary?.length || !itemsIn.length) {
+    return { offcutSheets: [], remaining: itemsIn };
+  }
+  const [matStr, thkStr, midStr] = key.split("@");
+  const material = matStr;
+  const thickness = parseFloat(thkStr);
+  const groupMatId = midStr && midStr !== "def" ? midStr : defaultPlyId(S2);
+  const matching = S2.offcutLibrary.filter((o) => {
+    if (o.material !== material || Math.abs(o.thickness - thickness) > 0.05) return false;
+    if (material === "plywood" || material === "back") {
+      const offcutMatId = o.matId ?? defaultPlyId(S2);
+      return offcutMatId === groupMatId;
+    }
+    return true;
+  }).sort((a, b) => b.w * b.h - a.w * a.h);
+  if (!matching.length) return { offcutSheets: [], remaining: itemsIn };
+  const clr = S2.partClearance || S2.bitDiameter * 1.05;
+  const allowRot = !S2.grainLock;
+  let remaining = [...itemsIn];
+  const offcutSheets = [];
+  for (const offcut of matching) {
+    if (!remaining.length) break;
+    const transposed = direction === "Y";
+    const rawW = transposed ? offcut.h : offcut.w;
+    const rawH = transposed ? offcut.w : offcut.h;
+    const frameS = {
+      ...S2,
+      sheetW: rawW,
+      sheetH: rawH,
+      cncSimulation: transposed ? { ...S2.cncSimulation, origin: transposeOrigin(S2.cncSimulation.origin) } : S2.cncSimulation
+    };
+    const { width: oSW, height: oSH } = usableSheetSize(rawW, rawH, frameS);
+    if (oSW <= 20 || oSH <= 20) continue;
+    const res = maxRectsPack(remaining, oSW + clr, oSH + clr, "area_desc", "CP", allowRot, clr, 1, S2.minOffcut, 0, 20, {
+      sheetFirst: true,
+      rotFirst: true
+    });
+    if (!res.sheets.length || !res.sheets[0].placed.length) continue;
+    attachLargestOffcut(res.sheets, res.freeFinal, oSW, oSH, S2.minOffcut);
+    trimOffcutsToUsableSheet(res.sheets, oSW, oSH, S2.minOffcut);
+    if (!layoutIsValid(res.sheets, oSW, oSH)) continue;
+    const sheet = res.sheets[0];
+    sheet.key = key;
+    sheet.material = material;
+    sheet.matId = midStr && midStr !== "def" ? midStr : null;
+    sheet.thickness = thickness;
+    sheet.sheetW = offcut.w;
+    sheet.sheetH = offcut.h;
+    sheet.isOffcut = true;
+    sheet.offcutId = offcut.id;
+    sheet.strategy = "offcut-reuse";
+    sheet.util = sheet.usedArea / (oSW * oSH);
+    applySheetEdgeOffsets([sheet], frameS);
+    if (transposed) {
+      sheet.placed = sheet.placed.map((p) => ({ ...p, x: p.y, y: p.x, w: p.h, h: p.w }));
+      sheet.offcuts = sheet.offcuts.map((o) => ({ ...o, x: o.y, y: o.x, w: o.h, h: o.w }));
+    }
+    offcutSheets.push(sheet);
+    remaining = res.unplaced;
+  }
+  return { offcutSheets, remaining };
+}
+function finalizeGroupWithOffcuts(g, offcutSheets, allItems) {
+  if (!offcutSheets.length) return g;
+  const sheets = [...offcutSheets, ...g.sheets].map((s, idx) => ({ ...s, index: idx }));
+  const totalArea = allItems.reduce((a, i) => a + i.w * i.h, 0);
+  const avgUtil = sheets.length ? sheets.reduce((a, s) => a + s.util, 0) / sheets.length : 0;
+  return {
+    ...g,
+    sheets,
+    partCount: allItems.length,
+    totalArea,
+    avgUtil,
+    strategy: g.sheets.length ? `${offcutSheets.length} offcut + ${g.strategy}` : `${offcutSheets.length} offcut`
+  };
+}
 function nestParts(parts, S2) {
   const out = [];
   groupParts(parts, S2).forEach((plist, key) => {
     const dims = dimsForGroup(key, S2);
-    let items = expand(plist, S2);
-    const direction = chooseNestDirection(items, dims, S2);
+    const rawItems = expand(plist, S2);
+    const direction = chooseNestDirection(rawItems, dims, S2);
+    const itemsInFrame = direction === "Y" ? rawItems.map((i) => ({ ...i, w: i.h, h: i.w })) : rawItems;
+    const { offcutSheets, remaining } = prepackSavedOffcuts(itemsInFrame, key, S2, direction);
     const S22 = { ...S2, sheetW: dims.w, sheetH: dims.h };
     if (direction === "Y") {
-      items = items.map((i) => ({ ...i, w: i.h, h: i.w }));
       S22.sheetW = dims.h;
       S22.sheetH = dims.w;
       S22.cncSimulation = { ...S2.cncSimulation, origin: transposeOrigin(S2.cncSimulation.origin) };
     }
-    const g = nestGroupSync(items, key, S22);
+    let g;
+    if (remaining.length === 0 && offcutSheets.length > 0) {
+      const [mat, thk, mid] = key.split("@");
+      g = {
+        key,
+        material: mat,
+        matId: mid && mid !== "def" ? mid : null,
+        thickness: parseFloat(thk),
+        sheets: [],
+        partCount: 0,
+        totalArea: 0,
+        avgUtil: 0,
+        unplaced: 0,
+        unplacedParts: [],
+        strategy: "offcut-reuse"
+      };
+    } else {
+      g = nestGroupSync(remaining, key, S22);
+      g.sheets.forEach((s) => {
+        s.sheetW = dims.w;
+        s.sheetH = dims.h;
+      });
+      if (direction === "Y") untransposeGroup(g);
+    }
     g.clampAxis = direction;
-    g.sheets.forEach((s) => {
-      s.sheetW = dims.w;
-      s.sheetH = dims.h;
-    });
-    if (direction === "Y") untransposeGroup(g);
+    g = finalizeGroupWithOffcuts(g, offcutSheets, rawItems);
     out.push(g);
   });
   out.sort((a, b) => a.key.localeCompare(b.key));
@@ -35698,8 +36092,10 @@ function buildBody(cab, S2, mk, T) {
         note: "row divider \xB7 banding: front",
         noRotate: true
       });
+    const oppositeL = method.structure.dividerOppositeSideL !== false;
     lays.forEach((lay, ci) => {
       if (lay.last) return;
+      const dvBand = oppositeL ? { left: true } : { right: true };
       const dv = mk({
         panelKey: `upright:${row2.id}:${lay.col.id}`,
         name: `Vertical divider R${ri + 1}C${ci + 1}`,
@@ -35707,8 +36103,8 @@ function buildBody(cab, S2, mk, T) {
         h: Math.max(20, row2.h - S2.dividerDeduct),
         material: "plywood",
         thickness: T,
-        band: methodDefaultBand("divider", method, { right: true }),
-        note: `side depth \xD7 row \u2212 ${S2.dividerDeduct}mm \xB7 banding: front`
+        band: methodDefaultBand("divider", method, dvBand),
+        note: `side depth \xD7 row \u2212 ${S2.dividerDeduct}mm \xB7 banding: front${oppositeL ? " (opposite Side L)" : ""}`
       });
       lay.divider = dv;
     });
@@ -35726,7 +36122,11 @@ function buildBody(cab, S2, mk, T) {
         fullH: BH,
         suppressDoor: fullDoorCols.has(ci),
         depthMm: D,
-        sideYOffset: joint.sideYOffset
+        sideYOffset: joint.sideYOffset,
+        centerDividerY: method.structure.dividerCenterY !== false,
+        shortDividerThresholdMm: method.structure.shortDividerThresholdMm ?? 330,
+        dividerRowH: row2.h,
+        dividerRowY: y0
       });
     });
     y0 += row2.h;
@@ -35831,16 +36231,19 @@ function buildStackedBody(cab, S2, mk, T) {
           note: `box ${bi + 1} row divider \xB7 banding: front`,
           noRotate: true
         });
+      const stackMethod = resolveCabinetMethod(cab, S2);
+      const stackOppositeL = stackMethod.structure.dividerOppositeSideL !== false;
       lays.forEach((lay, ci) => {
         if (lay.last) return;
+        const dvBand = stackOppositeL ? { left: true } : { right: true };
         const dv = mk({
           name: `Vertical divider R${i + 1}C${ci + 1}${bTag}`,
           w: D,
           h: Math.max(20, r3.h - S2.dividerDeduct),
           material: "plywood",
           thickness: T,
-          band: { right: true },
-          note: `side depth \xD7 row \u2212 ${S2.dividerDeduct}mm \xB7 banding: front`
+          band: methodDefaultBand("divider", stackMethod, dvBand),
+          note: `side depth \xD7 row \u2212 ${S2.dividerDeduct}mm \xB7 banding: front${stackOppositeL ? " (opposite Side L)" : ""}`
         });
         lay.divider = dv;
       });
@@ -35857,7 +36260,11 @@ function buildStackedBody(cab, S2, mk, T) {
           rowY: y0,
           fullH,
           suppressDoor: fullDoorCols.has(ci),
-          suppressAllDoors: cabDoor ? true : void 0
+          suppressAllDoors: cabDoor ? true : void 0,
+          centerDividerY: stackMethod.structure.dividerCenterY !== false,
+          shortDividerThresholdMm: stackMethod.structure.shortDividerThresholdMm ?? 330,
+          dividerRowH: r3.h,
+          dividerRowY: y0
         });
       });
       y0 += r3.h;
@@ -35870,8 +36277,12 @@ function buildColumn(cab, S2, mk, lay, faceW, rowH, y0, tag, sides) {
   const col = lay.col;
   const D = sides.depthMm ?? effectiveCarcassDepth(cab, S2);
   const ySideOff = sides.sideYOffset ?? 0;
+  const centerDivY = sides.centerDividerY !== false;
+  const shortDivThreshold = sides.shortDividerThresholdMm ?? 330;
   const hasDr = columnHasDrawers(col);
   const rowY = sides.rowY ?? 0;
+  const divBaseH = sides.dividerRowH ?? rowH;
+  const divBaseY = sides.dividerRowY ?? rowY;
   const nested = col.rows ?? [];
   if (nested.length > 0) {
     const total = nested.reduce((a, r3) => a + r3.h, 0) || 1;
@@ -35901,8 +36312,8 @@ function buildColumn(cab, S2, mk, lay, faceW, rowH, y0, tag, sides) {
             h: Math.max(20, subH - S2.dividerDeduct),
             material: "plywood",
             thickness: T,
-            band: { right: true },
-            note: "row \u2192 column divider \xB7 banding: front",
+            band: { left: true },
+            note: "row \u2192 column divider \xB7 banding: front (opposite Side L)",
             grain: true
           });
         const subFaceW = subLays.length === 1 ? lay.w : sl.w + T;
@@ -35915,26 +36326,36 @@ function buildColumn(cab, S2, mk, lay, faceW, rowH, y0, tag, sides) {
           dividerR: sides.dividerR,
           rowY: sy,
           depthMm: D,
-          sideYOffset: ySideOff
+          sideYOffset: ySideOff,
+          centerDividerY: centerDivY,
+          shortDividerThresholdMm: shortDivThreshold,
+          dividerRowH: divBaseH,
+          dividerRowY: divBaseY
         });
       });
       sy += subH;
     });
     return;
   }
-  const drillLeft = (x, y, dia, kind) => {
+  const drillLeft = (x, y, dia, kind, forcedY) => {
     const part = sides.first ? sides.L : sides.dividerL;
     if (!part) return;
-    const rawY = sides.first ? y - ySideOff : y - rowY;
-    part.holes.push({ x, y: clamp2(rawY, 8, part.h - 8), dia, depth: 12, kind });
-    if (kind === "slide") part.drawerSlideFrontEdge = "right";
+    const divYOff = !sides.first && centerDivY ? Math.max(0, (divBaseH - part.h) / 2) : 0;
+    const rawY = !sides.first && forcedY !== void 0 ? forcedY : sides.first ? y - ySideOff : y - divBaseY - divYOff;
+    const flipX = !sides.first && !!part.band.left && !part.band.right;
+    const holeX = flipX ? D - x : x;
+    part.holes.push({ x: holeX, y: clamp2(rawY, 8, part.h - 8), dia, depth: 12, kind });
+    if (kind === "slide") part.drawerSlideFrontEdge = flipX ? "left" : "right";
   };
-  const drillRight = (x, y, dia, kind) => {
+  const drillRight = (x, y, dia, kind, forcedY) => {
     const part = sides.last ? sides.R : sides.dividerR;
     if (!part) return;
-    const rawY = sides.last ? y - ySideOff : y - rowY;
-    part.holes.push({ x: D - x, y: clamp2(rawY, 8, part.h - 8), dia, depth: 12, kind });
-    if (kind === "slide") part.drawerSlideFrontEdge = "left";
+    const divYOff = !sides.last && centerDivY ? Math.max(0, (divBaseH - part.h) / 2) : 0;
+    const rawY = !sides.last && forcedY !== void 0 ? forcedY : sides.last ? y - ySideOff : y - divBaseY - divYOff;
+    const flipX = sides.last || !!part.band.left && !part.band.right;
+    const holeX = flipX ? D - x : x;
+    part.holes.push({ x: holeX, y: clamp2(rawY, 8, part.h - 8), dia, depth: 12, kind });
+    if (kind === "slide") part.drawerSlideFrontEdge = flipX ? "left" : "right";
   };
   const bank = hasDr ? drawerBank(col, rowH, S2) : { y: 0, h: 0 };
   const aboveBank = col.drawerAlign !== "top";
@@ -35958,13 +36379,18 @@ function buildColumn(cab, S2, mk, lay, faceW, rowH, y0, tag, sides) {
       noRotate: true
     });
     const n = Math.max(1, Math.round(S2.shelfHolesPerSide));
+    const leftDivShortCenter = !sides.first && !!sides.dividerL && sides.dividerL.h < shortDivThreshold && col.shelves === 1 && !hasDr && col.shelfMode !== "manual";
+    const rightDivShortCenter = !sides.last && !!sides.dividerR && sides.dividerR.h < shortDivThreshold && col.shelves === 1 && !hasDr && col.shelfMode !== "manual";
     for (let k = 0; k < col.shelves; k++) {
       const sy = shelfZoneY + positions[k];
       for (let j = 0; j < n; j++) {
-        const yy = clamp2(sy + (j - (n - 1) / 2) * S2.shelfHoleSpacing, S2.bodyThk + 4, ySideOff + sides.L.h - S2.bodyThk - 4);
+        const offsetJ = (j - (n - 1) / 2) * S2.shelfHoleSpacing;
+        const yy = clamp2(sy + offsetJ, S2.bodyThk + 4, ySideOff + sides.L.h - S2.bodyThk - 4);
+        const yyLeftDiv = leftDivShortCenter && sides.dividerL ? sides.dividerL.h / 2 + offsetJ : void 0;
+        const yyRightDiv = rightDivShortCenter && sides.dividerR ? sides.dividerR.h / 2 + offsetJ : void 0;
         [S2.shelfHoleCenter, D - S2.shelfHoleCenter].forEach((x) => {
-          drillLeft(x, yy, S2.holeDiameter, "shelf");
-          drillRight(x, yy, S2.holeDiameter, "shelf");
+          drillLeft(x, yy, S2.holeDiameter, "shelf", yyLeftDiv);
+          drillRight(x, yy, S2.holeDiameter, "shelf", yyRightDiv);
         });
       }
     }
@@ -37115,11 +37541,10 @@ function offsetEntities(fragment2, dx, dy) {
 }
 
 // src/tabs/View2DTab.tsx
-var import_react5 = __toESM(require_react(), 1);
+var import_react4 = __toESM(require_react(), 1);
 
 // src/components/ui.tsx
 var import_react2 = __toESM(require_react(), 1);
-var import_react3 = __toESM(require_react(), 1);
 
 // src/lib/theme.ts
 var import_react = __toESM(require_react(), 1);
@@ -37509,21 +37934,29 @@ function bomReportHtml(cabinets, settings, panels = [], grain = {}, project, cus
   if (plyMats.length > 0) {
     plyMats.forEach((pm) => {
       const area2 = materials[pm.id] ?? 0;
-      if (area2 > 0) bomRows.push({ category: "Materials", item: `${pm.name} (2440x1220)`, qty: sheetCount[`plywood@${pm.id}`] ?? 0, unit: "sheets", note: `${area2.toFixed(2)} m2 - ${pm.solid ? "solid" : "grain"} - nesting` });
+      if (area2 > 0) {
+        const plyDims = pm.sheetW && pm.sheetH ? { w: pm.sheetW, h: pm.sheetH } : settings.materialSheets?.plywood ?? { w: settings.sheetW, h: settings.sheetH };
+        bomRows.push({ category: "Materials", item: `${pm.name} (${plyDims.w}x${plyDims.h})`, qty: sheetCount[`plywood@${pm.id}`] ?? 0, unit: "sheets", note: `${area2.toFixed(2)} m2 - ${pm.solid ? "solid" : "grain"} - nesting` });
+      }
     });
   }
   if (materials["plywood"] && plyMats.length === 0) {
     const a = materials["plywood"] ?? 0;
-    if (a > 0) bomRows.push({ category: "Materials", item: "Plywood (2440x1220)", qty: Math.ceil(a / (2.44 * 1.22)), unit: "sheets", note: `${a.toFixed(2)} m2` });
+    const plyDims = settings.materialSheets?.plywood ?? { w: settings.sheetW, h: settings.sheetH };
+    if (a > 0) bomRows.push({ category: "Materials", item: `Plywood (${plyDims.w}x${plyDims.h})`, qty: Math.ceil(a / (plyDims.w / 1e3 * (plyDims.h / 1e3))), unit: "sheets", note: `${a.toFixed(2)} m2` });
   }
-  if (materials["mdf"]) bomRows.push({ category: "Materials", item: `MDF (${settings.mdfSheet})`, qty: sheetCount["mdf@def"] ?? Math.ceil(materials["mdf"] / (settings.mdfSheet === "3050x1220" ? 3.05 * 1.22 : 2.44 * 1.22)), unit: "sheets", note: `${materials["mdf"].toFixed(2)} m2 - nesting` });
+  if (materials["mdf"]) {
+    const mdfDims = settings.mdfSheet === "3050x1220" ? { w: 3050, h: 1220 } : settings.materialSheets?.mdf ?? { w: settings.sheetW, h: settings.sheetH };
+    bomRows.push({ category: "Materials", item: `MDF (${settings.mdfSheet})`, qty: sheetCount["mdf@def"] ?? Math.ceil(materials["mdf"] / (mdfDims.w / 1e3 * (mdfDims.h / 1e3))), unit: "sheets", note: `${materials["mdf"].toFixed(2)} m2 - nesting` });
+  }
   Object.entries(backArea).sort((a, b) => b[1] - a[1]).forEach(([key, area2]) => {
     const mid = key.slice("back:".length);
     const pm = plyMaterialById(settings, mid === "def" ? null : mid);
+    const backDims = settings.materialSheets?.back ?? { w: settings.sheetW, h: settings.sheetH };
     bomRows.push({
       category: "Materials",
-      item: `Veneer back \u2014 ${pm.name} (2440x1220)`,
-      qty: sheetCount[`back@${mid}`] ?? Math.ceil(area2 / (2.44 * 1.22)),
+      item: `Veneer back \u2014 ${pm.name} (${backDims.w}x${backDims.h})`,
+      qty: sheetCount[`back@${mid}`] ?? Math.ceil(area2 / (backDims.w / 1e3 * (backDims.h / 1e3))),
       unit: "sheets",
       note: `${area2.toFixed(2)} m2 - follows ${pm.name} - nesting`
     });
@@ -37748,7 +38181,7 @@ async function readProjectFile(file) {
 }
 
 // src/lib/useDebounced.ts
-var import_react4 = __toESM(require_react(), 1);
+var import_react3 = __toESM(require_react(), 1);
 
 // src/tabs/View2DTab.tsx
 var import_jsx_runtime2 = __toESM(require_jsx_runtime(), 1);
@@ -41178,6 +41611,7 @@ var CabinetViewer = class {
   controls;
   ro;
   raf = 0;
+  resizeTimer = 0;
   afterDrawTimer = 0;
   renderBusy = false;
   renderDirty = false;
@@ -41260,7 +41694,10 @@ var CabinetViewer = class {
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, quality === "light" ? 1.25 : 2)
     );
-    this.renderer.setSize(w, h);
+    this.renderer.setSize(w, h, false);
+    this.renderer.domElement.style.width = "100%";
+    this.renderer.domElement.style.height = "100%";
+    this.renderer.domElement.style.display = "block";
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = PCFSoftShadowMap;
     this.renderer.toneMapping = ACESFilmicToneMapping;
@@ -41345,7 +41782,13 @@ var CabinetViewer = class {
     this.scene.add(this.builtWrap);
     this.scene.add(this.roomGroup);
     this.scene.add(this.selectionGroup);
-    this.ro = new ResizeObserver(() => this.resize());
+    this.ro = new ResizeObserver(() => {
+      if (this.resizeTimer || this.disposed) return;
+      this.resizeTimer = window.setTimeout(() => {
+        this.resizeTimer = 0;
+        if (!this.disposed) this.resize();
+      }, 0);
+    });
     this.ro.observe(container);
     this.io = new IntersectionObserver((es) => {
       this.visible = es.some((e) => e.isIntersecting);
@@ -41473,14 +41916,15 @@ var CabinetViewer = class {
     else finish();
   };
   resize() {
-    const w = this.container.clientWidth || 800;
-    const h = this.container.clientHeight || 500;
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    if (w < 1 || h < 1) return;
     if (w === this.lastW && h === this.lastH) return;
     this.lastW = w;
     this.lastH = h;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(w, h);
+    this.renderer.setSize(w, h, false);
     this.requestRender();
   }
   setData(cabs, S2, opts) {
@@ -41773,6 +42217,7 @@ var CabinetViewer = class {
   dispose() {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
+    clearTimeout(this.resizeTimer);
     clearTimeout(this.afterDrawTimer);
     this.io?.disconnect();
     this.ro.disconnect();

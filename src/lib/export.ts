@@ -593,18 +593,22 @@ export function clientQuoteHtml(cabs: Cabinet[], S: Settings, opts: ClientQuoteO
     const area = materials[pm.id] ?? 0;
     if (area > 0) {
       const q = sheetCount[`plywood@${pm.id}`] ?? 0;
-      lines.push({ category: "Materials", item: `${pm.name} (2440×1220)`, qty: q, unit: "sheets", orderQty: q });
+      const plyDims = pm.sheetW && pm.sheetH ? { w: pm.sheetW, h: pm.sheetH } : (S.materialSheets?.plywood ?? { w: S.sheetW, h: S.sheetH });
+      lines.push({ category: "Materials", item: `${pm.name} (${plyDims.w}×${plyDims.h})`, qty: q, unit: "sheets", orderQty: q });
     }
   });
   if (materials["mdf"]) {
-    const q = sheetCount["mdf@def"] ?? Math.ceil(materials["mdf"] / (S.mdfSheet === "3050x1220" ? 3.05 * 1.22 : 2.44 * 1.22));
-    lines.push({ category: "Materials", item: `MDF (${S.mdfSheet})`, qty: q, unit: "sheets", orderQty: q });
+    const mdfDims = S.mdfSheet === "3050x1220" ? { w: 3050, h: 1220 } : (S.materialSheets?.mdf ?? { w: S.sheetW, h: S.sheetH });
+    const q = sheetCount["mdf@def"] ?? Math.ceil(materials["mdf"] / ((mdfDims.w / 1000) * (mdfDims.h / 1000)));
+    const mdfLabel = S.mdfSheet === "auto" ? `${mdfDims.w}×${mdfDims.h} auto` : S.mdfSheet;
+    lines.push({ category: "Materials", item: `MDF (${mdfLabel})`, qty: q, unit: "sheets", orderQty: q });
   }
   Object.entries(backArea).forEach(([key, area]) => {
     const mid = key.slice("back:".length);
     const pm = plyMaterialById(S, mid === "def" ? null : mid);
-    const q = sheetCount[`back@${mid}`] ?? Math.ceil(area / (2.44 * 1.22));
-    lines.push({ category: "Materials", item: `Veneer back — ${pm.name} (2440×1220)`, qty: q, unit: "sheets", orderQty: q });
+    const backDims = S.materialSheets?.back ?? { w: S.sheetW, h: S.sheetH };
+    const q = sheetCount[`back@${mid}`] ?? Math.ceil(area / ((backDims.w / 1000) * (backDims.h / 1000)));
+    lines.push({ category: "Materials", item: `Veneer back — ${pm.name} (${backDims.w}×${backDims.h})`, qty: q, unit: "sheets", orderQty: q });
   });
   banding.forEach((b) => {
     const q = Math.round(b.meters * 10) / 10;
@@ -920,14 +924,21 @@ export function bomReportHtml(
   if (plyMats.length > 0) {
     plyMats.forEach((pm) => {
       const area = materials[pm.id] ?? 0;
-      if (area > 0) bomRows.push({ category: "Materials", item: `${pm.name} (2440x1220)`, qty: sheetCount[`plywood@${pm.id}`] ?? 0, unit: "sheets", note: `${area.toFixed(2)} m2 - ${pm.solid ? "solid" : "grain"} - nesting` });
+      if (area > 0) {
+        const plyDims = pm.sheetW && pm.sheetH ? { w: pm.sheetW, h: pm.sheetH } : (settings.materialSheets?.plywood ?? { w: settings.sheetW, h: settings.sheetH });
+        bomRows.push({ category: "Materials", item: `${pm.name} (${plyDims.w}x${plyDims.h})`, qty: sheetCount[`plywood@${pm.id}`] ?? 0, unit: "sheets", note: `${area.toFixed(2)} m2 - ${pm.solid ? "solid" : "grain"} - nesting` });
+      }
     });
   }
   if (materials["plywood"] && plyMats.length === 0) {
     const a = materials["plywood"] ?? 0;
-    if (a > 0) bomRows.push({ category: "Materials", item: "Plywood (2440x1220)", qty: Math.ceil(a / (2.44 * 1.22)), unit: "sheets", note: `${a.toFixed(2)} m2` });
+    const plyDims = settings.materialSheets?.plywood ?? { w: settings.sheetW, h: settings.sheetH };
+    if (a > 0) bomRows.push({ category: "Materials", item: `Plywood (${plyDims.w}x${plyDims.h})`, qty: Math.ceil(a / ((plyDims.w / 1000) * (plyDims.h / 1000))), unit: "sheets", note: `${a.toFixed(2)} m2` });
   }
-  if (materials["mdf"]) bomRows.push({ category: "Materials", item: `MDF (${settings.mdfSheet})`, qty: sheetCount["mdf@def"] ?? Math.ceil(materials["mdf"] / (settings.mdfSheet === "3050x1220" ? 3.05 * 1.22 : 2.44 * 1.22)), unit: "sheets", note: `${materials["mdf"].toFixed(2)} m2 - nesting` });
+  if (materials["mdf"]) {
+    const mdfDims = settings.mdfSheet === "3050x1220" ? { w: 3050, h: 1220 } : (settings.materialSheets?.mdf ?? { w: settings.sheetW, h: settings.sheetH });
+    bomRows.push({ category: "Materials", item: `MDF (${settings.mdfSheet})`, qty: sheetCount["mdf@def"] ?? Math.ceil(materials["mdf"] / ((mdfDims.w / 1000) * (mdfDims.h / 1000))), unit: "sheets", note: `${materials["mdf"].toFixed(2)} m2 - nesting` });
+  }
   // every veneer back material gets its own BOM line, named after the plywood
   // it follows — sheet count from the actual nesting output (back@<plyId>)
   Object.entries(backArea)
@@ -935,10 +946,11 @@ export function bomReportHtml(
     .forEach(([key, area]) => {
       const mid = key.slice("back:".length);
       const pm = plyMaterialById(settings, mid === "def" ? null : mid);
+      const backDims = settings.materialSheets?.back ?? { w: settings.sheetW, h: settings.sheetH };
       bomRows.push({
         category: "Materials",
-        item: `Veneer back — ${pm.name} (2440x1220)`,
-        qty: sheetCount[`back@${mid}`] ?? Math.ceil(area / (2.44 * 1.22)),
+        item: `Veneer back — ${pm.name} (${backDims.w}x${backDims.h})`,
+        qty: sheetCount[`back@${mid}`] ?? Math.ceil(area / ((backDims.w / 1000) * (backDims.h / 1000))),
         unit: "sheets",
         note: `${area.toFixed(2)} m2 - follows ${pm.name} - nesting`,
       });

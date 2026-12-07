@@ -17,6 +17,14 @@ export function View3DTab({
   onSelectCabinet,
   onEditCabinet,
   onDropCatalogPreset,
+  doorsOpen: controlledDoors,
+  onToggleDoors,
+  drawersOpen: controlledDrawers,
+  onToggleDrawers,
+  explodeAmount: controlledExplode,
+  onExplodeChange,
+  showDims: controlledDims,
+  onToggleDims,
 }: {
   cabinets: Cabinet[];
   settings: Settings;
@@ -27,13 +35,34 @@ export function View3DTab({
   onSelectCabinet?: (id: string) => void;
   onEditCabinet?: (id: string) => void;
   onDropCatalogPreset?: (payload: CatalogDragPayload) => void;
+  doorsOpen?: boolean;
+  onToggleDoors?: () => void;
+  drawersOpen?: boolean;
+  onToggleDrawers?: () => void;
+  explodeAmount?: number;
+  onExplodeChange?: (value: number) => void;
+  showDims?: boolean;
+  onToggleDims?: () => void;
 }) {
   const viewer = useRef<CabinetViewer | null>(null);
   const [spacing, setSpacing] = useState(0);
-  const [doorsOpen, setDoorsOpen] = useState(false);
-  const [drawersOpen, setDrawersOpen] = useState(false);
-  const [explodeAmount, setExplodeAmount] = useState(0);
-  const [showDims, setShowDims] = useState(false);
+
+  const [internalDoors, setInternalDoors] = useState(false);
+  const doorsOpen = controlledDoors ?? internalDoors;
+  const toggleDoors = onToggleDoors ?? (() => setInternalDoors((v) => !v));
+
+  const [internalDrawers, setInternalDrawers] = useState(false);
+  const drawersOpen = controlledDrawers ?? internalDrawers;
+  const toggleDrawers = onToggleDrawers ?? (() => setInternalDrawers((v) => !v));
+
+  const [internalExplode, setInternalExplode] = useState(0);
+  const explodeAmount = controlledExplode ?? internalExplode;
+  const setExplodeAmount = onExplodeChange ?? setInternalExplode;
+
+  const [internalDims, setInternalDims] = useState(false);
+  const showDims = controlledDims ?? internalDims;
+  const toggleDims = onToggleDims ?? (() => setInternalDims((v) => !v));
+
   const [layers, setLayers] = useState<Record<string, boolean>>({});
   const [followLayout, setFollowLayout] = useState(true);
   const [selectionLocked, setSelectionLocked] = useState(false);
@@ -53,7 +82,7 @@ export function View3DTab({
   if (cabinets.length === 0 && panels.length === 0) {
     return (
       <div
-        className={`workbench-pane p-4 anim-rise ${catalogDragOver ? "ring-2 ring-sky-500/70 bg-sky-500/5" : ""}`}
+        className={`flex flex-1 min-h-0 flex-col items-center justify-center p-6 bg-ink-900 dark:bg-[#0b121e] ${catalogDragOver ? "ring-2 ring-sky-500/70 bg-sky-500/5" : ""}`}
         onDragOver={(e) => {
           if (!onDropCatalogPreset || !e.dataTransfer.types.includes(CATALOG_DRAG_MIME)) return;
           e.preventDefault();
@@ -89,10 +118,10 @@ export function View3DTab({
   }
 
   return (
-    <div className="workbench-pane flex flex-col overflow-hidden min-h-[540px] xl:h-[calc(100vh-146px)] anim-rise">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-white/[0.06] px-4 py-2.5">
-        <div className="flex flex-wrap items-center gap-2 text-[12px]">
-          <span className="font-display text-[14px] font-semibold text-ink-100">3D Full Run</span>
+    <div className="flex flex-1 min-h-0 flex-col overflow-hidden bg-ink-900 dark:bg-[#0b121e]">
+      <div className="cad-pane-header flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2 text-[11.5px] normal-case tracking-normal">
+          <span className="font-display text-[13px] font-bold text-ink-100">3D Full Run</span>
           <span className="text-ink-500">·</span>
           <span className="font-mono tabular-nums text-ink-300">Run {Math.round(totalRun)} mm</span>
           <span className="text-ink-500">·</span>
@@ -102,25 +131,47 @@ export function View3DTab({
           {selectedCab && (
             <>
               <span className="text-ink-500">·</span>
-              <span className="font-medium text-sky-700 dark:text-sky-300">{selectedCab.name}</span>
+              <span className="font-semibold text-sky-700 dark:text-sky-300">{selectedCab.name}</span>
             </>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 normal-case tracking-normal">
           {selectedCab && onEditCabinet && (
             <Btn size="sm" variant="ok" onClick={() => onEditCabinet(selectedCab.id)}>
-              <PencilRuler size={13} /> Edit {selectedCab.name}
+              <PencilRuler size={12} /> Edit {selectedCab.name}
             </Btn>
           )}
-          <Btn size="sm" variant={drawerOpen ? "warn" : "default"} onClick={() => setDrawerOpen((v) => !v)}>
-            <SlidersHorizontal size={13} /> Spacing & Opacity
+          <Btn size="sm" variant={drawerOpen ? "primary" : "default"} onClick={() => setDrawerOpen((v) => !v)}>
+            <SlidersHorizontal size={12} /> Spacing & Opacity
           </Btn>
         </div>
       </div>
 
+      <ViewportDock
+        docked
+        onPreset={(preset) => viewer.current?.setView(preset)}
+        doorsOpen={doorsOpen}
+        onToggleDoors={toggleDoors}
+        drawersOpen={drawersOpen}
+        onToggleDrawers={toggleDrawers}
+        explodeAmount={explodeAmount}
+        onExplodeChange={setExplodeAmount}
+        showDims={showDims}
+        onToggleDims={toggleDims}
+        layers={layers}
+        onLayerChange={(k, v) => {
+          setLayers((s) => ({ ...s, [k]: v }));
+          viewer.current?.setLayer(k, v);
+        }}
+        followLayout={followLayout}
+        onToggleFollowLayout={() => setFollowLayout((v) => !v)}
+        selectionLocked={selectionLocked}
+        onToggleSelectionLock={() => setSelectionLocked((v) => !v)}
+      />
+
       <div
-        className="relative flex-1 min-h-[440px] bg-[#eef2f7] dark:bg-[#070b12]"
+        className="relative flex-1 min-h-[380px] bg-[#eef2f7] dark:bg-[#070b12]"
         onDragOver={(e) => {
           if (!onDropCatalogPreset || !e.dataTransfer.types.includes(CATALOG_DRAG_MIME)) return;
           e.preventDefault();
@@ -149,16 +200,16 @@ export function View3DTab({
         }}
       >
         {catalogDragOver && (
-          <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-xl border-2 border-dashed border-sky-500 dark:border-sky-400 bg-sky-500/10">
-            <span className="rounded-lg border border-sky-500/40 dark:border-sky-400/40 bg-white dark:bg-[#0c1523] px-3.5 py-2 text-[12.5px] font-semibold text-sky-800 dark:text-sky-200 shadow-lg">
+          <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-[5px] border-2 border-dashed border-sky-500 dark:border-sky-400 bg-sky-500/10">
+            <span className="rounded-[4px] border border-sky-500/40 dark:border-sky-400/40 bg-white dark:bg-[#0c1523] px-3.5 py-2 text-[12px] font-semibold text-sky-800 dark:text-sky-200 shadow-lg">
               Drop preset to add cabinet to room run
             </span>
           </div>
         )}
         {drawerOpen && (
-          <div className="absolute right-3 top-3 z-20 w-[280px] rounded-xl border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#0c1523] p-3.5 shadow-2xl space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-200">
+          <div className="absolute right-3 top-3 z-20 w-[270px] rounded-[5px] border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#0c1523] p-3 shadow-2xl space-y-2.5">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-white/[0.08] pb-1.5">
+              <span className="text-[10.5px] font-semibold uppercase tracking-wider text-ink-200">
                 Spacing & Material Opacity
               </span>
               <button
@@ -175,7 +226,7 @@ export function View3DTab({
             </Field>
 
             {setSettings && (
-              <div className="space-y-2 border-t border-slate-200 dark:border-white/[0.07] pt-2.5">
+              <div className="space-y-2 border-t border-slate-200 dark:border-white/[0.07] pt-2">
                 {([
                   ["opacityPlywood", "Plywood"],
                   ["opacityMdf", "MDF"],
@@ -223,27 +274,6 @@ export function View3DTab({
           }}
           onReady={(v) => (viewer.current = v)}
           className="h-full w-full"
-        />
-
-        <ViewportDock
-          onPreset={(preset) => viewer.current?.setView(preset)}
-          doorsOpen={doorsOpen}
-          onToggleDoors={() => setDoorsOpen((v) => !v)}
-          drawersOpen={drawersOpen}
-          onToggleDrawers={() => setDrawersOpen((v) => !v)}
-          explodeAmount={explodeAmount}
-          onExplodeChange={setExplodeAmount}
-          showDims={showDims}
-          onToggleDims={() => setShowDims((v) => !v)}
-          layers={layers}
-          onLayerChange={(k, v) => {
-            setLayers((s) => ({ ...s, [k]: v }));
-            viewer.current?.setLayer(k, v);
-          }}
-          followLayout={followLayout}
-          onToggleFollowLayout={() => setFollowLayout((v) => !v)}
-          selectionLocked={selectionLocked}
-          onToggleSelectionLock={() => setSelectionLocked((v) => !v)}
         />
       </div>
     </div>

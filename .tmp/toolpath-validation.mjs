@@ -59,7 +59,28 @@ function createSyntecAtcProfile(id) {
 
 // src/lib/polyboard.ts
 var DEFAULT_METHOD_ID = "method-standard-flush";
+var WORKSHOP_METHOD_ID = "method-workshop-white";
 var NO_FITTING = { type: "none", edgeInsetMm: 37, countRule: "auto" };
+var WORKSHOP_165_SNAPSHOT = {
+  bodyThk: 16.5,
+  mdfThk: 19,
+  backThk: 5,
+  dividerDeduct: 33,
+  shelfHoleCenter: 39,
+  shelfHoleSpacing: 32,
+  shelfHolesPerSide: 3,
+  shelfFrontSetback: 5,
+  shelfIncrease: 0.5,
+  slotWidth: 18.5,
+  slotFromFront: 80,
+  kickInNesting: false,
+  clampHoles: false,
+  bandMarkers: false,
+  mdfSheet: "3050x1220",
+  plyName: "Polyboard WHITE",
+  plyColor: "#ffffff",
+  plySolid: true
+};
 function defaultManufacturingMethods() {
   return [
     {
@@ -73,7 +94,10 @@ function defaultManufacturingMethods() {
         backMode: "applied",
         backGrooveDepthMm: 8,
         backRearClearanceMm: 12,
-        plinthMode: "separate-box"
+        plinthMode: "separate-box",
+        dividerOppositeSideL: true,
+        dividerCenterY: true,
+        shortDividerThresholdMm: 330
       },
       edgeRules: "carcassFrontOnly",
       edgeThicknessMm: 1,
@@ -84,6 +108,33 @@ function defaultManufacturingMethods() {
         fixedShelfJoin: { ...NO_FITTING },
         backJoin: { ...NO_FITTING }
       }
+    },
+    {
+      id: WORKSHOP_METHOD_ID,
+      name: "Workshop 16.5mm White (JSON Spec)",
+      description: "Imported shop profile: 16.5mm Polyboard WHITE carcass, 19mm MDF, 5mm back, 33mm divider deduct, 39/32\xD73 shelf boring, mirrored Side L dividers.",
+      builtin: true,
+      structure: {
+        topPriority: "underpass",
+        bottomPriority: "underpass",
+        backMode: "applied",
+        backGrooveDepthMm: 8,
+        backRearClearanceMm: 12,
+        plinthMode: "separate-box",
+        dividerOppositeSideL: true,
+        dividerCenterY: true,
+        shortDividerThresholdMm: 330
+      },
+      edgeRules: "carcassFrontOnly",
+      edgeThicknessMm: 1,
+      fittings: {
+        topSide: { ...NO_FITTING },
+        bottomSide: { ...NO_FITTING },
+        divisionJoin: { ...NO_FITTING },
+        fixedShelfJoin: { ...NO_FITTING },
+        backJoin: { ...NO_FITTING }
+      },
+      workshopSettings: { ...WORKSHOP_165_SNAPSHOT }
     },
     {
       id: "method-euro-minifix",
@@ -188,7 +239,10 @@ function migrateManufacturingMethods(raw) {
         backMode: item.structure?.backMode === "grooved" || item.structure?.backMode === "rabbeted" || item.structure?.backMode === "inset" ? item.structure.backMode : "applied",
         backGrooveDepthMm: Number.isFinite(item.structure?.backGrooveDepthMm) ? Math.max(4, Math.min(14, Number(item.structure.backGrooveDepthMm))) : matchingBuiltin.structure.backGrooveDepthMm,
         backRearClearanceMm: Number.isFinite(item.structure?.backRearClearanceMm) ? Math.max(0, Math.min(40, Number(item.structure.backRearClearanceMm))) : matchingBuiltin.structure.backRearClearanceMm,
-        plinthMode: item.structure?.plinthMode === "integrated-sides" || item.structure?.plinthMode === "legs" ? item.structure.plinthMode : "separate-box"
+        plinthMode: item.structure?.plinthMode === "integrated-sides" || item.structure?.plinthMode === "legs" ? item.structure.plinthMode : "separate-box",
+        dividerOppositeSideL: item.structure?.dividerOppositeSideL ?? true,
+        dividerCenterY: item.structure?.dividerCenterY ?? true,
+        shortDividerThresholdMm: Number.isFinite(item.structure?.shortDividerThresholdMm) ? Math.max(80, Math.min(1e3, Number(item.structure.shortDividerThresholdMm))) : 330
       },
       edgeRules: item.edgeRules === "visibleSidesAndFront" || item.edgeRules === "allSides" ? item.edgeRules : "carcassFrontOnly",
       edgeThicknessMm: thk,
@@ -198,10 +252,13 @@ function migrateManufacturingMethods(raw) {
         divisionJoin: cleanRule(item.fittings?.divisionJoin, matchingBuiltin.fittings.divisionJoin),
         fixedShelfJoin: cleanRule(item.fittings?.fixedShelfJoin, matchingBuiltin.fittings.fixedShelfJoin),
         backJoin: cleanRule(item.fittings?.backJoin, matchingBuiltin.fittings.backJoin)
-      }
+      },
+      ...item.workshopSettings ? { workshopSettings: { ...item.workshopSettings } } : matchingBuiltin.workshopSettings ? { workshopSettings: { ...matchingBuiltin.workshopSettings } } : {}
     });
   }
   if (!out.some((m) => m.id === DEFAULT_METHOD_ID)) out.unshift(std);
+  const wsPreset = builtins.find((b) => b.id === WORKSHOP_METHOD_ID);
+  if (wsPreset && !out.some((m) => m.id === WORKSHOP_METHOD_ID)) out.splice(1, 0, wsPreset);
   return out;
 }
 
@@ -335,6 +392,10 @@ function migrateSettings(raw) {
   const savedCncSimulation = raw?.cncSimulation;
   const cncDefaults = DEFAULT_SETTINGS.cncSimulation;
   const positiveCncValue = (value, fallback) => typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
+  const validControllers = /* @__PURE__ */ new Set(["grbl", "mach3", "linuxcnc", "syntec-atc", "artcam-atc", "iso-tap"]);
+  const validOffsets = /* @__PURE__ */ new Set(["G54", "G55", "G56", "G57", "G58", "G59"]);
+  const validHoldDown = /* @__PURE__ */ new Set(["tabs", "onion-skin", "both"]);
+  const validPark = /* @__PURE__ */ new Set(["safe-z", "g28", "g53-z0"]);
   base.cncSimulation = {
     safeZ: positiveCncValue(savedCncSimulation?.safeZ, cncDefaults.safeZ),
     origin: savedCncSimulation?.origin === "bottom-right" || savedCncSimulation?.origin === "top-left" || savedCncSimulation?.origin === "top-right" ? savedCncSimulation.origin : cncDefaults.origin,
@@ -344,7 +405,19 @@ function migrateSettings(raw) {
     tabThickness: positiveCncValue(savedCncSimulation?.tabThickness, cncDefaults.tabThickness),
     playbackSpeed: positiveCncValue(savedCncSimulation?.playbackSpeed, cncDefaults.playbackSpeed),
     showToolEnvelope: typeof savedCncSimulation?.showToolEnvelope === "boolean" ? savedCncSimulation.showToolEnvelope : cncDefaults.showToolEnvelope,
-    showTabMarkers: typeof savedCncSimulation?.showTabMarkers === "boolean" ? savedCncSimulation.showTabMarkers : cncDefaults.showTabMarkers
+    showTabMarkers: typeof savedCncSimulation?.showTabMarkers === "boolean" ? savedCncSimulation.showTabMarkers : cncDefaults.showTabMarkers,
+    controller: savedCncSimulation?.controller && validControllers.has(savedCncSimulation.controller) ? savedCncSimulation.controller : cncDefaults.controller,
+    emitMetricG21: typeof savedCncSimulation?.emitMetricG21 === "boolean" ? savedCncSimulation.emitMetricG21 : cncDefaults.emitMetricG21,
+    workOffset: savedCncSimulation?.workOffset && validOffsets.has(savedCncSimulation.workOffset) ? savedCncSimulation.workOffset : cncDefaults.workOffset,
+    rampEnabled: typeof savedCncSimulation?.rampEnabled === "boolean" ? savedCncSimulation.rampEnabled : cncDefaults.rampEnabled,
+    rampLengthMm: positiveCncValue(savedCncSimulation?.rampLengthMm, cncDefaults.rampLengthMm ?? 24),
+    holdDownMode: savedCncSimulation?.holdDownMode && validHoldDown.has(savedCncSimulation.holdDownMode) ? savedCncSimulation.holdDownMode : cncDefaults.holdDownMode,
+    onionSkinMm: positiveCncValue(savedCncSimulation?.onionSkinMm, cncDefaults.onionSkinMm ?? 0.3),
+    useCannedDrill: typeof savedCncSimulation?.useCannedDrill === "boolean" ? savedCncSimulation.useCannedDrill : cncDefaults.useCannedDrill,
+    vacuumControl: typeof savedCncSimulation?.vacuumControl === "boolean" ? savedCncSimulation.vacuumControl : cncDefaults.vacuumControl,
+    parkMode: savedCncSimulation?.parkMode && validPark.has(savedCncSimulation.parkMode) ? savedCncSimulation.parkMode : cncDefaults.parkMode,
+    optimizeRapids: typeof savedCncSimulation?.optimizeRapids === "boolean" ? savedCncSimulation.optimizeRapids : cncDefaults.optimizeRapids,
+    viewMode: savedCncSimulation?.viewMode === "3d" ? "3d" : "2d"
   };
   for (const profile2 of base.machineProfiles) {
     let activeCutTool = profile2.tools.find(
@@ -442,6 +515,33 @@ function migrateSettings(raw) {
   base.sheetW = 2440;
   base.sheetH = 1220;
   if (base.mdfSheet !== "3050x1220" && base.mdfSheet !== "2440x1220") base.mdfSheet = "auto";
+  const normDim = (v, fb) => typeof v === "number" && Number.isFinite(v) && v >= 200 ? Math.round(v) : fb;
+  const savedSheets = raw?.materialSheets;
+  base.materialSheets = {
+    plywood: {
+      w: normDim(savedSheets?.plywood?.w, 2440),
+      h: normDim(savedSheets?.plywood?.h, 1220)
+    },
+    back: {
+      w: normDim(savedSheets?.back?.w, 2440),
+      h: normDim(savedSheets?.back?.h, 1220)
+    },
+    mdf: {
+      w: normDim(savedSheets?.mdf?.w, base.mdfSheet === "3050x1220" ? 3050 : 2440),
+      h: normDim(savedSheets?.mdf?.h, 1220)
+    }
+  };
+  base.offcutLibrary = Array.isArray(raw?.offcutLibrary) ? raw.offcutLibrary.filter((o) => o && typeof o.id === "string" && Number.isFinite(o.w) && o.w >= 100 && Number.isFinite(o.h) && o.h >= 100 && Number.isFinite(o.thickness) && o.thickness > 0).map((o) => ({
+    id: o.id,
+    material: o.material,
+    matId: o.matId ?? null,
+    thickness: Number(o.thickness),
+    w: Math.round(o.w),
+    h: Math.round(o.h),
+    ...typeof o.label === "string" && o.label.trim() ? { label: o.label.trim() } : {},
+    ...typeof o.createdAt === "string" ? { createdAt: o.createdAt } : {}
+  })) : [];
+  base.useSavedOffcuts = raw?.useSavedOffcuts === true;
   const savedLib = Array.isArray((raw ?? {}).plyMaterials) ? (raw ?? {}).plyMaterials : null;
   const lib = (savedLib && savedLib.length ? savedLib : defaultPlyMaterials()).map((m) => ({
     id: m.id || uid(),
@@ -449,7 +549,9 @@ function migrateSettings(raw) {
     color: /^#[0-9a-fA-F]{6}$/.test(m.color || "") ? m.color : DEFAULT_PLY_COLOR,
     opacity: Math.min(1, Math.max(0.05, Number(m.opacity) || 1)),
     solid: m.solid === true,
-    grainRot: m.grainRot === 90 ? 90 : 0
+    grainRot: m.grainRot === 90 ? 90 : 0,
+    ...typeof m.sheetW === "number" && Number.isFinite(m.sheetW) && m.sheetW >= 200 ? { sheetW: Math.round(m.sheetW) } : {},
+    ...typeof m.sheetH === "number" && Number.isFinite(m.sheetH) && m.sheetH >= 200 ? { sheetH: Math.round(m.sheetH) } : {}
   }));
   for (const m of lib) {
     if (m.id === DEFAULT_PLY_ID && m.name === STOCK_PLY_NAME && m.color === DEFAULT_PLY_COLOR && !m.solid) {
@@ -594,11 +696,30 @@ var DEFAULT_SETTINGS = {
     tabThickness: 2,
     playbackSpeed: 1,
     showToolEnvelope: true,
-    showTabMarkers: true
+    showTabMarkers: true,
+    controller: "syntec-atc",
+    emitMetricG21: true,
+    workOffset: "G54",
+    rampEnabled: true,
+    rampLengthMm: 24,
+    holdDownMode: "tabs",
+    onionSkinMm: 0.3,
+    useCannedDrill: false,
+    vacuumControl: true,
+    parkMode: "safe-z",
+    optimizeRapids: true,
+    viewMode: "2d"
   },
   toolpathValidationRecords: [],
   manufacturingMethods: defaultManufacturingMethods(),
-  activeMethodId: DEFAULT_METHOD_ID
+  activeMethodId: DEFAULT_METHOD_ID,
+  materialSheets: {
+    plywood: { w: 2440, h: 1220 },
+    back: { w: 2440, h: 1220 },
+    mdf: { w: 2440, h: 1220 }
+  },
+  offcutLibrary: [],
+  useSavedOffcuts: false
 };
 function wastePctOf(S) {
   const v = Number(S?.bomWastePct);

@@ -1,6 +1,5 @@
-import { useState } from "react";
-import { Children, cloneElement, Fragment, isValidElement, useId, type ReactNode } from "react";
-import { Inbox } from "lucide-react";
+import { useState, Children, cloneElement, Fragment, isValidElement, useId, type ReactNode } from "react";
+import { ChevronDown, ChevronRight, Inbox } from "lucide-react";
 import { useUiTheme } from "../lib/theme";
 import { cn } from "../utils/cn";
 
@@ -32,16 +31,16 @@ export function Btn({
   ariaControls?: string;
 }) {
   const base =
-    "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_6px_14px_-8px_rgba(15,23,42,0.35)] dark:hover:shadow-[0_8px_18px_-10px_rgba(15,23,42,0.8)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70 focus-visible:ring-offset-2 focus-visible:ring-offset-ink-950 disabled:opacity-40 disabled:pointer-events-none select-none";
-  const sizes = { sm: "px-2.5 py-1.5 text-[12px]", md: "px-4 py-2 text-[13px]" };
+    "inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-[5px] font-medium transition-colors duration-100 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70 focus-visible:ring-offset-1 focus-visible:ring-offset-ink-950 disabled:opacity-40 disabled:pointer-events-none select-none";
+  const sizes = { sm: "px-2.5 py-1 text-[11.5px]", md: "px-3.5 py-1.5 text-[12.5px]" };
   const variants = {
-    default: "bg-ink-900 dark:bg-ink-700 text-ink-100 hover:bg-ink-800 dark:hover:bg-ink-600 border border-slate-200 dark:border-white/[0.08]",
+    default: "bg-ink-900 dark:bg-ink-700 text-ink-100 hover:bg-ink-800 dark:hover:bg-ink-600 border border-slate-300/90 dark:border-white/[0.1]",
     primary:
-      "bg-gradient-to-b from-sky-500 to-sky-700 dark:from-sky-400 dark:to-sky-500 text-white dark:text-slate-950 font-semibold shadow-[0_2px_10px_-3px_rgba(2,132,199,0.45)] hover:brightness-105",
-    ok: "bg-gradient-to-b from-teal-500 to-teal-700 dark:from-teal-400 dark:to-teal-500 text-white dark:text-slate-950 font-semibold hover:brightness-105 shadow-[0_2px_10px_-4px_rgba(15,118,110,0.45)]",
-    warn: "bg-gradient-to-b from-orange-500 to-amber-600 text-white font-semibold hover:brightness-105",
-    danger: "bg-red-50 dark:bg-ink-700 text-red-700 dark:text-red-300 border border-red-300 dark:border-red-500/30 hover:bg-red-100 dark:hover:bg-red-500/15",
-    ghost: "text-ink-300 hover:text-ink-100 hover:bg-slate-900/[0.05] dark:hover:bg-white/5",
+      "bg-sky-600 dark:bg-sky-400 text-white dark:text-slate-950 font-semibold hover:bg-sky-700 dark:hover:bg-sky-300",
+    ok: "bg-teal-600 dark:bg-teal-400 text-white dark:text-slate-950 font-semibold hover:bg-teal-700 dark:hover:bg-teal-300",
+    warn: "bg-amber-600 text-white font-semibold hover:bg-amber-700",
+    danger: "bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-300 border border-red-300 dark:border-red-500/30 hover:bg-red-100 dark:hover:bg-red-500/20",
+    ghost: "text-ink-300 hover:text-ink-100 hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.06]",
   };
   return (
     <button
@@ -111,6 +110,56 @@ export function Field({
       <label id={labelId} htmlFor={hasSingleControl ? fieldId : undefined} className="field-label">{label}</label>
       {description && <span id={descriptionId} className="mb-1 block text-[10px] text-ink-400">{description}</span>}
       {labeledChildren}
+    </div>
+  );
+}
+
+export function PropSection({
+  title,
+  icon,
+  right,
+  defaultOpen = true,
+  children,
+}: {
+  title: string;
+  icon?: ReactNode;
+  right?: ReactNode;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className="cad-prop-section">
+      <div className="cad-prop-header">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+        >
+          {open ? <ChevronDown size={12} className="text-ink-400 shrink-0" /> : <ChevronRight size={12} className="text-ink-400 shrink-0" />}
+          {icon}
+          <span className="truncate">{title}</span>
+        </button>
+        {right && <div className="flex items-center gap-1.5 shrink-0">{right}</div>}
+      </div>
+      {open && <div>{children}</div>}
+    </section>
+  );
+}
+
+export function PropRow({
+  label,
+  children,
+  className,
+}: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("cad-prop-row", className)}>
+      <div className="cad-prop-key">{label}</div>
+      <div className="cad-prop-val">{children}</div>
     </div>
   );
 }
@@ -187,7 +236,7 @@ export function Num({
 
 export function Chip({ children, tone = "slate", className }: { children: ReactNode; tone?: "slate" | "amber" | "green" | "red" | "cyan" | "cobalt"; className?: string }) {
   const tones = {
-    slate: "bg-slate-100 dark:bg-white/[0.05] text-ink-200 border-slate-200 dark:border-white/[0.07]",
+    slate: "bg-slate-100 dark:bg-white/[0.05] text-ink-200 border-slate-200 dark:border-white/[0.08]",
     amber: "bg-amber-50 dark:bg-amber-400/10 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-400/25",
     cobalt: "bg-sky-50 dark:bg-sky-400/12 text-sky-800 dark:text-sky-300 border-sky-300 dark:border-sky-400/25",
     green: "bg-teal-50 dark:bg-teal-400/10 text-teal-800 dark:text-teal-300 border-teal-300 dark:border-teal-400/25",
@@ -195,7 +244,7 @@ export function Chip({ children, tone = "slate", className }: { children: ReactN
     cyan: "bg-sky-50 dark:bg-cyan-400/10 text-sky-800 dark:text-cyan-300 border-sky-300 dark:border-cyan-400/25",
   };
   return (
-    <span className={cn("inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium font-mono", tones[tone], className)}>
+    <span className={cn("inline-flex items-center gap-1 rounded-[4px] border px-1.5 py-0.5 text-[10.5px] font-medium font-mono tabular-nums", tones[tone], className)}>
       {children}
     </span>
   );
@@ -203,10 +252,10 @@ export function Chip({ children, tone = "slate", className }: { children: ReactN
 
 export function Empty({ title, sub, icon }: { title: string; sub?: string; icon?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 py-14 text-center">
-      <div className="rounded-2xl border border-slate-200 dark:border-white/[0.07] bg-ink-800/80 dark:bg-ink-800/70 p-4 text-ink-400">{icon ?? <Inbox size={26} />}</div>
+    <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
+      <div className="rounded-md border border-slate-200 dark:border-white/[0.08] bg-ink-800/80 dark:bg-ink-800/70 p-3.5 text-ink-400">{icon ?? <Inbox size={24} />}</div>
       <div className="font-display text-sm font-semibold text-ink-200 mt-1">{title}</div>
-      {sub && <div className="text-xs text-ink-400 max-w-[300px]">{sub}</div>}
+      {sub && <div className="text-xs text-ink-400 max-w-[320px]">{sub}</div>}
     </div>
   );
 }
@@ -233,9 +282,9 @@ export function Stat({ label, value, unit, tone }: { label: string; value: strin
   const theme = useUiTheme();
   const resolvedTone = tone ? (theme === "light" ? LIGHT_STAT_TONES[tone.toLowerCase()] ?? tone : tone) : undefined;
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-white/[0.06] bg-ink-850 dark:bg-ink-900/70 px-3.5 py-2.5 min-w-[110px]">
-      <div className="text-[10px] uppercase tracking-[0.14em] text-ink-400 font-semibold">{label}</div>
-      <div className="font-mono text-lg font-semibold mt-0.5 text-ink-100" style={resolvedTone ? { color: resolvedTone } : undefined}>
+    <div className="rounded-[5px] border border-slate-200 dark:border-white/[0.07] bg-ink-850 dark:bg-ink-900/70 px-3 py-2 min-w-[104px]">
+      <div className="text-[10px] tracking-[0.06em] text-ink-400 font-semibold">{label}</div>
+      <div className="font-mono text-base font-semibold mt-0.5 text-ink-100 tabular-nums" style={resolvedTone ? { color: resolvedTone } : undefined}>
         {value}
         {unit && <span className="text-[11px] text-ink-400 ml-1">{unit}</span>}
       </div>

@@ -16,19 +16,19 @@ export function LayerToggles({
   onChange: (key: string, v: boolean) => void;
 }) {
   return (
-    <div className="grid grid-cols-3 gap-2">
+    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
       {LAYERS.map((l) => (
         <label
           key={l.key}
-          className="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-white/[0.06] bg-ink-850 dark:bg-ink-900/60 px-2.5 py-1.5 text-[12px] text-ink-200 cursor-pointer hover:border-amber-500/40 dark:hover:border-amber-400/30 transition-colors"
+          className="flex items-center gap-2 rounded-[4px] border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#0a1322] px-2 py-1 text-[11.5px] text-ink-200 cursor-pointer hover:border-sky-500/45 dark:hover:border-sky-400/40 transition-colors"
         >
           <input
             type="checkbox"
-            className="chk"
+            className="chk !h-3.5 !w-3.5"
             checked={vis[l.key] !== false}
             onChange={(e) => onChange(l.key, e.target.checked)}
           />
-          {l.label}
+          <span>{l.label}</span>
         </label>
       ))}
     </div>

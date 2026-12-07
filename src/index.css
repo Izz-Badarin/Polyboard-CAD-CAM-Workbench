@@ -96,12 +96,10 @@ input[type="number"]:hover::-webkit-inner-spin-button {
   opacity: 1;
 }
 .list-perf {
-  content-visibility: auto;
-  contain-intrinsic-size: 72px;
+  contain: layout style;
 }
 .nest-sheet-card {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 440px;
+  contain: layout style;
 }
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -194,19 +192,61 @@ input[type="radio"].chk {
 
 /* ---------- workbench surfaces ---------- */
 .card {
-  @apply rounded-xl bg-ink-900 dark:bg-ink-850/95;
+  @apply rounded-md bg-ink-900 dark:bg-ink-850/95;
   border: 1px solid var(--ui-border);
   box-shadow: var(--ui-card-shadow);
 }
 
 .workbench-pane {
-  @apply rounded-xl bg-ink-900;
+  @apply bg-ink-900 dark:bg-ink-900;
   border: 1px solid var(--ui-border);
-  box-shadow: var(--ui-card-shadow);
+}
+
+.cad-pane {
+  @apply bg-ink-900 dark:bg-[#0b121e];
+}
+
+.cad-pane-header {
+  @apply flex items-center justify-between gap-2 border-b border-slate-200 dark:border-white/[0.08] bg-slate-50/95 dark:bg-[#0f1826] px-2.5 py-1.5 text-[11.5px] font-semibold text-ink-200;
+}
+
+.cad-toolbar {
+  @apply flex flex-wrap items-center gap-1.5 border-b border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#0b1322] px-2.5 py-1.5;
+}
+
+.cad-doctab {
+  @apply relative inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 border-r border-slate-200 dark:border-white/[0.07] px-3 py-1.5 text-[11.5px] font-medium text-ink-300 transition-colors duration-100 hover:bg-slate-100/80 dark:hover:bg-white/[0.04] hover:text-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-500/70;
+}
+.cad-doctab.active {
+  @apply bg-white dark:bg-[#0b121e] text-sky-700 dark:text-sky-300 font-semibold;
+  box-shadow: inset 0 2px 0 0 var(--color-cad-accent);
+}
+
+.cad-toolbtn {
+  @apply inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-[4px] border border-transparent px-2 py-1 text-[11.5px] font-medium text-ink-200 transition-colors duration-100 hover:border-slate-300 dark:hover:border-white/[0.12] hover:bg-white dark:hover:bg-white/[0.06] hover:text-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70 disabled:opacity-40 disabled:pointer-events-none;
+}
+.cad-toolbtn.active {
+  @apply border-sky-500/45 bg-sky-50 dark:border-sky-400/40 dark:bg-sky-400/15 text-sky-800 dark:text-sky-200 font-semibold;
+}
+
+.cad-prop-section {
+  @apply border-b border-slate-200 dark:border-white/[0.08];
+}
+.cad-prop-header {
+  @apply flex w-full items-center justify-between gap-2 bg-slate-100/90 dark:bg-[#0f1826] px-2.5 py-1.5 text-left text-[11px] font-semibold tracking-wide text-ink-200 border-b border-slate-200/80 dark:border-white/[0.06] hover:bg-slate-200/60 dark:hover:bg-[#142033] transition-colors;
+}
+.cad-prop-row {
+  @apply grid grid-cols-[minmax(112px,42%)_minmax(0,1fr)] items-center border-b border-slate-200/75 dark:border-white/[0.05] text-[11.5px] last:border-b-0;
+}
+.cad-prop-key {
+  @apply h-full flex items-center bg-slate-50/80 dark:bg-[#09101a] px-2.5 py-1.5 text-[11px] font-medium text-ink-300 border-r border-slate-200/75 dark:border-white/[0.05];
+}
+.cad-prop-val {
+  @apply min-w-0 px-2 py-1 bg-white dark:bg-[#0b121e];
 }
 
 .card-h {
-  @apply font-display text-[14.5px] font-semibold tracking-tight text-ink-100 flex items-center gap-2;
+  @apply font-display text-[13.5px] font-semibold tracking-tight text-ink-100 flex items-center gap-2;
 }
 
 .hint {
@@ -216,23 +256,22 @@ input[type="radio"].chk {
 .sep {
   border: 0;
   border-top: 1px solid var(--ui-border);
-  margin: 1rem 0;
+  margin: 0.75rem 0;
 }
 
 /* ---------- stage navigation ---------- */
 .stage-btn {
-  @apply relative inline-flex items-center gap-2 whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-[12.5px] font-medium text-ink-300 transition-colors duration-150 hover:text-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70;
+  @apply relative inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-[4px] px-2.5 py-1 text-[12px] font-medium text-ink-300 transition-colors duration-100 hover:text-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70;
 }
 .stage-btn:hover {
   background: var(--ui-hover);
 }
 .stage-btn.active {
   @apply bg-sky-600 dark:bg-sky-400 text-white dark:text-slate-950 font-semibold;
-  box-shadow: 0 1px 4px rgba(2, 132, 199, 0.28);
 }
 
 .subview-btn {
-  @apply inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md px-3 py-1.5 text-[12px] font-medium text-ink-300 transition-colors duration-150 hover:text-ink-100;
+  @apply inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-[4px] px-2.5 py-1 text-[11.5px] font-medium text-ink-300 transition-colors duration-100 hover:text-ink-100;
 }
 .subview-btn:hover {
   background: var(--ui-hover);
@@ -242,7 +281,7 @@ input[type="radio"].chk {
 }
 
 .tab-btn {
-  @apply relative flex items-center gap-2 whitespace-nowrap shrink-0 rounded-lg bg-ink-900 px-3 py-1.5 text-[12px] font-medium text-ink-300 transition-colors duration-150 hover:text-ink-100 hover:border-sky-500/40 hover:bg-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70;
+  @apply relative flex items-center gap-2 whitespace-nowrap shrink-0 rounded-[4px] bg-ink-900 px-2.5 py-1 text-[12px] font-medium text-ink-300 transition-colors duration-100 hover:text-ink-100 hover:border-sky-500/40 hover:bg-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70;
   border: 1px solid var(--ui-border);
 }
 .tab-btn.active {
@@ -269,7 +308,7 @@ input[type="radio"].chk {
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -277,23 +316,23 @@ input[type="radio"].chk {
   }
 }
 .anim-rise {
-  animation: rise 0.16s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: rise 0.14s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 /* viewer canvas */
 .viewer-canvas canvas {
   display: block;
-  border-radius: 12px;
+  border-radius: 0;
   outline: none;
 }
 
 /* table */
 .tbl th {
-  @apply text-left text-[11px] font-semibold tracking-[0.04em] text-ink-300 px-3 py-2;
+  @apply text-left text-[11px] font-semibold tracking-[0.03em] text-ink-300 bg-slate-50/90 dark:bg-[#0f1826] px-2.5 py-1.5;
   border-bottom: 1px solid var(--ui-border);
 }
 .tbl td {
-  @apply px-3 py-1.5 text-[13px] text-ink-200;
+  @apply px-2.5 py-1.5 text-[12.5px] text-ink-200;
   border-bottom: 1px solid var(--ui-border-soft);
   font-variant-numeric: tabular-nums;
 }

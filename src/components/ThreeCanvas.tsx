@@ -199,12 +199,12 @@ export function ThreeCanvas({
   const interactive = !!(onCabinetClick || onSelectZone) && !selectionLocked;
 
   return (
-    <div className={`relative ${className ?? ""}`}>
+    <div className={`relative overflow-hidden ${className ?? ""}`}>
       <div
         ref={ref}
         role="img"
         aria-label={sceneLabel}
-        className="h-full w-full"
+        className="h-full w-full overflow-hidden"
         style={{ cursor: interactive ? "pointer" : "grab" }}
         onPointerDown={interactive ? onPointerDown : undefined}
         onClick={interactive ? onClick : undefined}

@@ -237,6 +237,10 @@ export function migrateSettings(raw: Partial<Settings> | undefined | null): Sett
   const cncDefaults = DEFAULT_SETTINGS.cncSimulation;
   const positiveCncValue = (value: number | undefined, fallback: number) =>
     typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
+  const validControllers = new Set(["grbl", "mach3", "linuxcnc", "syntec-atc", "artcam-atc", "iso-tap"]);
+  const validOffsets = new Set(["G54", "G55", "G56", "G57", "G58", "G59"]);
+  const validHoldDown = new Set(["tabs", "onion-skin", "both"]);
+  const validPark = new Set(["safe-z", "g28", "g53-z0"]);
   base.cncSimulation = {
     safeZ: positiveCncValue(savedCncSimulation?.safeZ, cncDefaults.safeZ),
     origin: savedCncSimulation?.origin === "bottom-right" || savedCncSimulation?.origin === "top-left" || savedCncSimulation?.origin === "top-right"
@@ -249,6 +253,18 @@ export function migrateSettings(raw: Partial<Settings> | undefined | null): Sett
     playbackSpeed: positiveCncValue(savedCncSimulation?.playbackSpeed, cncDefaults.playbackSpeed),
     showToolEnvelope: typeof savedCncSimulation?.showToolEnvelope === "boolean" ? savedCncSimulation.showToolEnvelope : cncDefaults.showToolEnvelope,
     showTabMarkers: typeof savedCncSimulation?.showTabMarkers === "boolean" ? savedCncSimulation.showTabMarkers : cncDefaults.showTabMarkers,
+    controller: savedCncSimulation?.controller && validControllers.has(savedCncSimulation.controller) ? savedCncSimulation.controller : cncDefaults.controller,
+    emitMetricG21: typeof savedCncSimulation?.emitMetricG21 === "boolean" ? savedCncSimulation.emitMetricG21 : cncDefaults.emitMetricG21,
+    workOffset: savedCncSimulation?.workOffset && validOffsets.has(savedCncSimulation.workOffset) ? savedCncSimulation.workOffset : cncDefaults.workOffset,
+    rampEnabled: typeof savedCncSimulation?.rampEnabled === "boolean" ? savedCncSimulation.rampEnabled : cncDefaults.rampEnabled,
+    rampLengthMm: positiveCncValue(savedCncSimulation?.rampLengthMm, cncDefaults.rampLengthMm ?? 24),
+    holdDownMode: savedCncSimulation?.holdDownMode && validHoldDown.has(savedCncSimulation.holdDownMode) ? savedCncSimulation.holdDownMode : cncDefaults.holdDownMode,
+    onionSkinMm: positiveCncValue(savedCncSimulation?.onionSkinMm, cncDefaults.onionSkinMm ?? 0.3),
+    useCannedDrill: typeof savedCncSimulation?.useCannedDrill === "boolean" ? savedCncSimulation.useCannedDrill : cncDefaults.useCannedDrill,
+    vacuumControl: typeof savedCncSimulation?.vacuumControl === "boolean" ? savedCncSimulation.vacuumControl : cncDefaults.vacuumControl,
+    parkMode: savedCncSimulation?.parkMode && validPark.has(savedCncSimulation.parkMode) ? savedCncSimulation.parkMode : cncDefaults.parkMode,
+    optimizeRapids: typeof savedCncSimulation?.optimizeRapids === "boolean" ? savedCncSimulation.optimizeRapids : cncDefaults.optimizeRapids,
+    viewMode: savedCncSimulation?.viewMode === "3d" ? "3d" : "2d",
   };
   for (const profile of base.machineProfiles) {
     let activeCutTool = profile.tools.find((tool) =>
@@ -361,11 +377,42 @@ export function migrateSettings(raw: Partial<Settings> | undefined | null): Sett
       return changed ? { ...profile, holePatterns, parametersByLength } : profile;
     });
   }
-  // sheet size is LOCKED to 2440×1220 (older saves may still carry it swapped portrait)
+  // sheet size baseline remains 2440×1220; per-material sheet sizes live in materialSheets
   base.sheetW = 2440;
   base.sheetH = 1220;
   // legacy mdfSheet values collapse to the new auto behaviour unless explicitly forced
   if (base.mdfSheet !== "3050x1220" && base.mdfSheet !== "2440x1220") base.mdfSheet = "auto";
+  const normDim = (v: unknown, fb: number) => (typeof v === "number" && Number.isFinite(v) && v >= 200 ? Math.round(v) : fb);
+  const savedSheets = raw?.materialSheets;
+  base.materialSheets = {
+    plywood: {
+      w: normDim(savedSheets?.plywood?.w, 2440),
+      h: normDim(savedSheets?.plywood?.h, 1220),
+    },
+    back: {
+      w: normDim(savedSheets?.back?.w, 2440),
+      h: normDim(savedSheets?.back?.h, 1220),
+    },
+    mdf: {
+      w: normDim(savedSheets?.mdf?.w, base.mdfSheet === "3050x1220" ? 3050 : 2440),
+      h: normDim(savedSheets?.mdf?.h, 1220),
+    },
+  };
+  base.offcutLibrary = Array.isArray(raw?.offcutLibrary)
+    ? raw.offcutLibrary
+        .filter((o) => o && typeof o.id === "string" && Number.isFinite(o.w) && o.w >= 100 && Number.isFinite(o.h) && o.h >= 100 && Number.isFinite(o.thickness) && o.thickness > 0)
+        .map((o) => ({
+          id: o.id,
+          material: o.material,
+          matId: o.matId ?? null,
+          thickness: Number(o.thickness),
+          w: Math.round(o.w),
+          h: Math.round(o.h),
+          ...(typeof o.label === "string" && o.label.trim() ? { label: o.label.trim() } : {}),
+          ...(typeof o.createdAt === "string" ? { createdAt: o.createdAt } : {}),
+        }))
+    : [];
+  base.useSavedOffcuts = raw?.useSavedOffcuts === true;
   // plywood material library — always a valid non-empty list with a resolvable default
   const savedLib = Array.isArray((raw ?? {}).plyMaterials) ? (raw ?? {}).plyMaterials : null;
   const lib = (savedLib && savedLib.length ? savedLib : defaultPlyMaterials()).map((m) => ({
@@ -375,6 +422,8 @@ export function migrateSettings(raw: Partial<Settings> | undefined | null): Sett
     opacity: Math.min(1, Math.max(0.05, Number(m.opacity) || 1)),
     solid: m.solid === true,
     grainRot: (m.grainRot === 90 ? 90 : 0) as 0 | 90,
+    ...(typeof m.sheetW === "number" && Number.isFinite(m.sheetW) && m.sheetW >= 200 ? { sheetW: Math.round(m.sheetW) } : {}),
+    ...(typeof m.sheetH === "number" && Number.isFinite(m.sheetH) && m.sheetH >= 200 ? { sheetH: Math.round(m.sheetH) } : {}),
   }));
   // upgrade an untouched stock "Default Polyboard" to the new white solid look
   for (const m of lib) {
@@ -521,10 +570,29 @@ export const DEFAULT_SETTINGS: Settings = {
     playbackSpeed: 1,
     showToolEnvelope: true,
     showTabMarkers: true,
+    controller: "syntec-atc",
+    emitMetricG21: true,
+    workOffset: "G54",
+    rampEnabled: true,
+    rampLengthMm: 24,
+    holdDownMode: "tabs",
+    onionSkinMm: 0.3,
+    useCannedDrill: false,
+    vacuumControl: true,
+    parkMode: "safe-z",
+    optimizeRapids: true,
+    viewMode: "2d",
   },
   toolpathValidationRecords: [],
   manufacturingMethods: defaultManufacturingMethods(),
   activeMethodId: DEFAULT_METHOD_ID,
+  materialSheets: {
+    plywood: { w: 2440, h: 1220 },
+    back: { w: 2440, h: 1220 },
+    mdf: { w: 2440, h: 1220 },
+  },
+  offcutLibrary: [],
+  useSavedOffcuts: false,
 };
 
 /**

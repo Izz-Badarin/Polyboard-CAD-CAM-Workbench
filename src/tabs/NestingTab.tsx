@@ -1,10 +1,10 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CircleStop, FileSpreadsheet, Maximize2, Minus, Package, PackageOpen, Play, Plus, Printer, Search, TriangleAlert, X, ZoomIn, ZoomOut } from "lucide-react";
-import type { Cabinet, PanelItem, ProjectInfo, Settings } from "../types";
+import { CircleStop, FileSpreadsheet, Maximize2, Minus, Package, PackageOpen, Play, Plus, Printer, Recycle, Search, TriangleAlert, Trash2, X, ZoomIn, ZoomOut } from "lucide-react";
+import type { Cabinet, OffcutStockItem, PanelItem, PartMaterial, ProjectInfo, Settings } from "../types";
 import { MATERIAL_LABEL } from "../types";
 import { allProjectPartsMerged, partToggleId, type CutListOverrides, type GrainOverrides, type RotationOverrides, type SizeOverrides, type SkipNestOverrides } from "../lib/model";
-import { partMatName, plyMaterialById } from "../lib/defaults";
+import { partMatName, plyMaterialById, uid } from "../lib/defaults";
 import { NEST_ORIGIN_EDGE_CLEARANCE, NEST_OTHER_EDGE_CLEARANCE, runNesting, nestingPartKey, nestingMaterialGroupKey, partColor, placedFeaturePoint, placedOutline, grainAxisOnSheet, type NestGroup, type NestRunProgress, type PlacedPart, type Sheet } from "../lib/nesting";
 import NestWorker from "../lib/nesting.worker?worker&inline";
 import { buildDxf, buildDxfFromSheets, dxfFileDefs, plyGroupMatch } from "../lib/dxf";
@@ -76,6 +76,10 @@ export function NestingTab({
     thickness: number;
   } | null>(null);
   const [targetSheetKey, setTargetSheetKey] = useState<string | null>(null);
+  const [newOffcutW, setNewOffcutW] = useState(900);
+  const [newOffcutH, setNewOffcutH] = useState(600);
+  const [newOffcutMat, setNewOffcutMat] = useState<PartMaterial>("plywood");
+  const savedOffcuts = settings.offcutLibrary ?? [];
 
   /* ---- rule N — nest ONE MATERIAL at a time (faster budget, cleaner DXF) ---- */
   const groupKeyOf = (p: (typeof parts)[number]) => nestingMaterialGroupKey(p, settings);
@@ -234,7 +238,7 @@ export function NestingTab({
 
   if (cabinets.length === 0 && panels.length === 0) {
     return (
-      <div className="card p-4 anim-rise">
+      <div className="cad-pane flex flex-1 min-h-0 items-center justify-center p-6">
         <Empty title="Nothing to nest" sub="Add cabinets (or raw panels), then generate optimized sheet layouts with live progress and offcut detection." icon={<PackageOpen size={26} />} />
       </div>
     );
@@ -379,38 +383,23 @@ export function NestingTab({
     }
   };
   return (
-    <div className="card p-5 anim-rise">
-      {parts.some((p) => p.sizeOverride) && (
-        <div className="mb-4 flex items-start gap-2 rounded-xl border border-amber-500/35 dark:border-amber-400/40 bg-amber-50 dark:bg-amber-400/10 px-3 py-2 text-[12px] text-amber-900 dark:text-amber-200">
-          <TriangleAlert size={15} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
-          <span>
-            <b>Nest-only size overrides active.</b> Some parts are cut at edited sizes that <b>don't match the 3D model</b> — nesting and DXF
-            use the overridden Length/Width, while the 3D cabinet and drilling stay on the real geometry. Verify before cutting.
+    <div className="cad-pane flex flex-1 min-h-0 flex-col overflow-hidden bg-ink-900 dark:bg-[#0b121e]">
+      {/* Header bar */}
+      <div className="cad-pane-header shrink-0 flex-wrap gap-2 py-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <Package size={15} className="text-sky-600 dark:text-sky-400 shrink-0" />
+          <span className="font-display text-[13px] font-semibold text-ink-100 truncate">Nesting Optimization — Sheet Layouts</span>
+          <span className="hidden md:inline-block text-[11px] font-mono tabular-nums text-ink-400">
+            · {sheetsTotal} sheet{sheetsTotal === 1 ? "" : "s"} · {(avgUtil * 100).toFixed(1)}% util · clearance {settings.partClearance}mm · margin {settings.sheetMargin}mm
           </span>
         </div>
-      )}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h2 className="card-h"><Package size={17} className="text-amber-600 dark:text-amber-400" /> Nesting Optimization — Sheet Layouts</h2>
-          <p className="hint mt-1">
-            Shelf packing · MaxRects (BAF/BSSF/BLSF/WSSF) with randomized fill search · guillotine saw patterns with offcut merging · every layout overlap-verified · clearance {settings.partClearance}mm · margin{" "}
-            {settings.sheetMargin}mm · budget {settings.timeBudget}s/material · from "{settings.nestFrom}" · direction {settings.nestDirection}
-            {settings.grainLock ? " · grain locked (no rotation)" : ""}
-            {parts.some((p) => p.note.includes("manual 90°")) ? " · cut-list 90° rotations applied" : ""}
-          </p>
-          <p className="hint mt-1">
-            Machine origin {settings.cncSimulation.origin}: reserve {NEST_ORIGIN_EDGE_CLEARANCE}mm on one X0- or Y0-side edge for clamp holes; the other three edges need only {NEST_OTHER_EDGE_CLEARANCE}mm or the configured sheet margin.{" "}
-            Parts are packed from the selected machine-origin clearances (not centered) to keep reusable offcuts together; DXF clamp holes are then placed in free areas. CNC and DXF use these same part positions.
-          </p>
-        </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-1.5 flex-wrap">
           {prog.running ? (
             <Btn size="sm" variant="danger" onClick={() => {
               stopRef.current = true;
               const w = workerRef.current;
               if (w) {
                 w.postMessage({ type: "stop" });
-                // give the worker a moment to flush its best result, then stop it
                 window.setTimeout(() => {
                   if (workerRef.current === w) {
                     w.terminate();
@@ -420,358 +409,445 @@ export function NestingTab({
                 }, 400);
               }
             }}>
-              <CircleStop size={14} /> Stop (keep best)
+              <CircleStop size={13} /> Stop (keep best)
             </Btn>
           ) : (
             <>
-              <Btn size="sm" variant="ok" onClick={() => start("labels")} title="Optimize sheets and save DXF output">
-                <Play size={14} /> Generate nesting + DXF
+              <Btn size="sm" variant="primary" onClick={() => start("labels")} title="Optimize sheets and save DXF output">
+                <Play size={13} /> Nest + DXF
               </Btn>
               <Btn size="sm" variant="ok" onClick={() => start("nolabel")} title="Optimize and export DXF without part text — fastest for CNC">
-                <Play size={14} /> Generate nesting (no label) + DXF
+                <Play size={13} /> Nest (no label) + DXF
               </Btn>
               <Btn size="sm" onClick={() => start("none")}>Optimize only</Btn>
             </>
           )}
           <Btn size="sm" onClick={() => download("nesting.csv", nestingCsv(cabinets, settings, panels, grain, rotation, skipNest, sizeOverride, cutListOverrides), "text/csv")}>
-            <FileSpreadsheet size={14} /> Nesting CSV
+            <FileSpreadsheet size={13} /> Nesting CSV
           </Btn>
         </div>
       </div>
 
-      {setCutListOverrides && (
-        <section className="mt-3 max-w-2xl rounded-xl border border-amber-500/30 dark:border-amber-400/25 bg-amber-50/60 dark:bg-amber-400/[0.04] p-3" aria-label="Existing nesting part quantities">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="text-[11.5px] font-semibold text-ink-100">Existing added panels</span>
-            <span className="text-[10px] text-ink-400">Adjust quantities without adding new panels</span>
-          </div>
-          {addedPanelParts.length > 0 ? (
-            <div className="max-h-52 space-y-1.5 overflow-y-auto">
-              {addedPanelParts.map((part) => {
-                const quantity = Math.max(1, Math.round(part.qty));
-                const id = partToggleId(part);
-                return (
-                  <div key={id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 dark:border-white/[0.06] bg-white dark:bg-white/[0.025] px-2.5 py-2">
-                    <div className="min-w-0">
-                      <div className="truncate text-[11px] font-medium text-ink-100">{part.name}</div>
-                      <div className="text-[10px] text-ink-400">
-                        {part.cabName} · {part.w} × {part.h} mm · {partMatName(settings, { material: part.material, matId: part.matId ?? null })} · {part.thickness} mm
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1.5" aria-label={`${part.name} quantity`}>
-                      <button
-                        type="button"
-                        className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-300 dark:border-white/10 text-ink-200 hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08] disabled:opacity-40"
-                        aria-label={`Decrease ${part.name} quantity`}
-                        title="Decrease quantity"
-                        disabled={quantity <= 1}
-                        onClick={() => setCutListOverrides((current) => ({ ...current, [id]: { ...current[id], qty: quantity - 1 } }))}
-                      >
-                        <Minus size={12} />
-                      </button>
-                      <span className="w-7 text-center text-[12px] font-semibold tabular-nums text-ink-100" aria-live="polite">{quantity}</span>
-                      <button
-                        type="button"
-                        className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-300 dark:border-white/10 text-ink-200 hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08]"
-                        aria-label={`Increase ${part.name} quantity`}
-                        title="Increase quantity"
-                        onClick={() => setCutListOverrides((current) => ({ ...current, [id]: { ...current[id], qty: quantity + 1 } }))}
-                      >
-                        <Plus size={12} />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <p className="text-[10.5px] text-ink-400">No panels have been added to this project yet.</p>
-          )}
-        </section>
-      )}
-
-      {/* rule N — nest one material at a time */}
-      {matGroups.length > 1 && (
-        <div className="mt-3 flex items-center gap-2 flex-wrap">
-          <span className="text-[11.5px] text-ink-400">Nest material:</span>
-          <select
-            className="inp !w-[240px] !py-1.5 text-[12px]"
-            value={matSelEff}
-            onChange={(e) => setMatSel(e.target.value)}
-            title="Nest and export ONE material at a time — the optimizer spends its full time budget on a single board size, and DXF export covers only that material"
-          >
-            <option value="all">All materials ({parts.reduce((a, p) => a + p.qty, 0)} parts)</option>
-            {matGroups.map(([k, e]) => (
-              <option key={k} value={k}>
-                {groupLabel(k)} {e.count} parts
-              </option>
-            ))}
-          </select>
-          {matSelEff !== "all" && (
-            <Chip tone="cyan">
-              nesting {nestedParts.reduce((a, p) => a + p.qty, 0)} parts · {groupLabel(matSelEff)}
-            </Chip>
-          )}
-        </div>
-      )}
-      <div className="mt-3 max-w-2xl">
-        <label className="flex items-center gap-2 text-[11px] text-ink-300">
-          <Search size={14} className="shrink-0 text-cyan-700 dark:text-cyan-300" />
-          <span className="sr-only">Find a cabinet part on a nesting sheet</span>
-          <input
-            className="inp !py-1.5 text-[11px]"
-            value={partSearch}
-            onChange={(event) => {
-              setPartSearch(event.target.value);
-              setPartTarget(null);
-              setTargetSheetKey(null);
-            }}
-            placeholder="Find part or cabinet across all cabinets"
-            aria-label="Find a part or cabinet across all nesting sheets"
-          />
-        </label>
-        {partSearch.trim() && (
-          <div className="mt-1 max-h-52 overflow-auto rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#090e16] p-1 shadow-lg dark:shadow-none" role="listbox" aria-label="Matching parts">
-            {partSearchResults.length ? partSearchResults.map((part) => {
-              const key = nestingPartKey(part);
-              return (
-                <button
-                  type="button"
-                  key={key}
-                  role="option"
-                  aria-selected={partTarget?.key === key}
-                  className="block w-full rounded px-2 py-1.5 text-left text-[10px] text-ink-200 hover:bg-cyan-500/10 dark:hover:bg-cyan-400/[0.08]"
-                  onClick={() => {
-                    setPartTarget({
-                      key,
-                      material: part.material,
-                      matId: part.matId ?? null,
-                      thickness: part.thickness,
-                    });
-                    setMatSel(groupKeyOf(part));
-                    setTargetSheetKey(null);
-                  }}
-                >
-                  <span className="font-semibold">{part.name}</span>
-                  <span className="text-ink-400"> · {part.cabName} · {partMatName(settings, { material: part.material, matId: part.matId ?? null })} {part.thickness}mm · {part.w}×{part.h} mm</span>
-                </button>
-              );
-            }) : <p className="px-2 py-1.5 text-[10px] text-ink-400">No matching parts.</p>}
-          </div>
-        )}
-        {partTarget && targetSheetKey && (
-          <p className="mt-1 text-[10px] text-cyan-800 dark:text-cyan-200" role="status">
-            Located in {partMatName(settings, { material: partTarget.material, matId: partTarget.matId })} {partTarget.thickness}mm · Sheet {Number(targetSheetKey.split("#")[1]) + 1}
-          </p>
-        )}
-      </div>
-
-      {/* quick-access toe kick toggle */}
-      {setSettings && (
-        <label
-          className={`mt-3 inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[12.5px] transition-colors ${
-            settings.kickInNesting !== false
-              ? "border-amber-500/40 dark:border-amber-400/35 bg-amber-50 dark:bg-amber-400/[0.08] text-amber-900 dark:text-amber-100"
-              : "border-slate-200 dark:border-white/[0.07] bg-slate-100/80 dark:bg-ink-900/60 text-ink-300"
-          }`}
-        >
-          <input
-            type="checkbox"
-            className="chk"
-            checked={settings.kickInNesting !== false}
-            onChange={(e) => setSettings({ ...settings, kickInNesting: e.target.checked })}
-          />
-          Include Toe Kick Parts
-          <span className="text-[10.5px] text-ink-400">(toe kick front + sides in the nesting output)</span>
-        </label>
-      )}
-
-      {/* quick-access clamping-hole toggle */}
-      {setSettings && (
-        <label
-          className={`ml-2 inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[12.5px] transition-colors ${
-            settings.clampHoles !== false
-              ? "border-cyan-500/40 dark:border-cyan-400/35 bg-cyan-50 dark:bg-cyan-400/[0.08] text-cyan-900 dark:text-cyan-100"
-              : "border-slate-200 dark:border-white/[0.07] bg-slate-100/80 dark:bg-ink-900/60 text-ink-300"
-          }`}
-        >
-          <input
-            type="checkbox"
-            className="chk"
-            checked={settings.clampHoles !== false}
-            onChange={(e) => setSettings({ ...settings, clampHoles: e.target.checked })}
-          />
-          Clamping Holes
-          <span className="text-[10.5px] text-ink-400">(10mm vacuum clamps in sheet free areas on DXF)</span>
-        </label>
-      )}
-
-      {/* quick-access edge-arrow (banding markers) toggle */}
-      {setSettings && (
-        <label
-          className={`ml-2 inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[12.5px] transition-colors ${
-            settings.bandMarkers !== false
-              ? "border-emerald-500/40 dark:border-emerald-400/35 bg-emerald-50 dark:bg-emerald-400/[0.08] text-emerald-900 dark:text-emerald-100"
-              : "border-slate-200 dark:border-white/[0.07] bg-slate-100/80 dark:bg-ink-900/60 text-ink-300"
-          }`}
-          title="Edge-banding arrows: 3 small triangle arrowheads per banded edge on the BANDING layer — uncheck to export DXF without them"
-        >
-          <input
-            type="checkbox"
-            className="chk"
-            checked={settings.bandMarkers !== false}
-            onChange={(e) => setSettings({ ...settings, bandMarkers: e.target.checked })}
-          />
-          Edge Arrows
-          <span className="text-[10.5px] text-ink-400">(edge-banding triangle arrows on the DXF BANDING layer)</span>
-        </label>
-      )}
-
-      {/* progress */}
-      <div className="mt-4">
-        <div className="flex items-center gap-3">
-          <div className="h-2 flex-1 overflow-hidden rounded-full bg-ink-700">
-            <div
-              className={`h-full rounded-full transition-all duration-300 ${prog.running ? "bg-gradient-to-r from-sky-500 to-teal-400" : "bg-teal-500"}`}
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-          <span className="font-mono text-[11px] text-ink-300 w-10 text-right">{pct}%</span>
-        </div>
-        <div className="mt-1.5 text-[12px] text-ink-300 flex items-center gap-2">
-          {prog.running && <span className="h-2 w-2 rounded-full bg-sky-400 pulse-dot" />}
-          {prog.phase}
-        </div>
-      </div>
-
-      <div className="flex gap-2.5 mt-4 flex-wrap">
-        <Stat label="Sheets" value={String(sheetsTotal)} tone="#0284c7" />
-        <Stat label="Material groups" value={String(groups.length)} />
-        <Stat label="Avg utilization" value={`${(avgUtil * 100).toFixed(1)}%`} tone="#2dd4bf" />
-        <Stat
-          label="Waste"
-          value={(
-            (sheetsTotal * settings.sheetW * settings.sheetH - groups.reduce((a, g) => a + g.totalArea, 0)) / 1e6
-          ).toFixed(2)}
-          unit="m²"
-          tone="#fb7185"
-        />
-        {unplaced > 0 && <Stat label="Unplaced parts" value={String(unplaced)} tone="#fb7185" />}
-      </div>
-
-      {/* per-board DXF selection */}
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Btn size="sm" variant="ok" disabled={selectedRefs.length === 0} onClick={() => exportSelected(true)}>
-          <Package size={13} /> Export selected sheet{selectedRefs.length === 1 ? "" : "s"} ({selectedRefs.length}) DXF
-        </Btn>
-        <Btn size="sm" disabled={selectedRefs.length === 0} onClick={() => exportSelected(false)}>
-          No labels
-        </Btn>
-        <Btn size="sm" onClick={() => setAllSheets(true)}>Select all</Btn>
-        <Btn size="sm" onClick={() => setAllSheets(false)}>Clear</Btn>
-        <span className="mx-1 hidden h-6 border-l border-slate-300 dark:border-white/10 sm:inline-block" />
-        <Btn size="sm" onClick={() => openSheetsPdf(previewRefs, "Nesting sheets")} disabled={previewRefs.length === 0} title="Open every sheet in a separate print-ready page">
-          <Printer size={14} /> All sheets · PDF
-        </Btn>
-        <Btn size="sm" onClick={() => openSheetsPdf(previewRefs.filter((ref) => selSheets.has(ref.key)), "Selected nesting sheets")} disabled={selectedRefs.length === 0} title="Open only selected sheets in a separate print-ready page">
-          <Printer size={14} /> Selected · PDF ({selectedRefs.length})
-        </Btn>
-        <Btn size="sm" variant="ok" onClick={exportOffcutInventory} disabled={offcutInventory.length === 0} title="Download a stock list of all full-sized, non-overlapping rectangular remnants">
-          <FileSpreadsheet size={13} /> Reusable offcuts · CSV ({offcutInventory.length})
-        </Btn>
-        <span className="text-[11px] text-ink-400">
-          PDF opens in a new tab; choose “Save as PDF” to download. Each sheet gets its own page. Offcut CSV is a keep-for-later inventory.
-        </span>
-      </div>
-      {offcutInventory.length > 0 && (
-        <section className="mt-4 overflow-hidden rounded-xl border border-emerald-500/30 dark:border-emerald-400/20 bg-emerald-50/60 dark:bg-emerald-400/[0.035]" aria-label="Reusable offcut inventory">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-500/15 dark:border-white/[0.07] px-4 py-3">
-            <div>
-              <h3 className="text-sm font-semibold text-emerald-900 dark:text-emerald-100">Reusable offcuts · current nesting</h3>
-              <p className="mt-0.5 text-[11px] text-ink-400">Ranked largest first. Dimensions are the cuttable rectangle; confirm grain and edge condition before reusing.</p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Stat label="Remnants" value={String(offcutInventory.length)} tone="#6ee7b7" />
-              <Stat label="Total area" value={(reusableOffcutArea / 1e6).toFixed(2)} unit="m²" tone="#6ee7b7" />
-              {largestOffcut && (
-                <Stat label="Largest" value={`${Math.round(largestOffcut.w)}×${Math.round(largestOffcut.h)}`} unit="mm" tone="#6ee7b7" />
+      {/* Primary CAM toolbar: material filter, search, flags, and batch selection */}
+      <div className="cad-toolbar shrink-0 justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {matGroups.length > 1 && (
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] text-ink-400">Material:</span>
+              <select
+                className="inp !w-[200px] !py-1 !px-2 text-[11.5px] rounded-[4px]"
+                value={matSelEff}
+                onChange={(e) => setMatSel(e.target.value)}
+                title="Nest and export ONE material at a time"
+              >
+                <option value="all">All materials ({parts.reduce((a, p) => a + p.qty, 0)} parts)</option>
+                {matGroups.map(([k, e]) => (
+                  <option key={k} value={k}>
+                    {groupLabel(k)} · {e.count} parts
+                  </option>
+                ))}
+              </select>
+              {matSelEff !== "all" && (
+                <Chip tone="cobalt">
+                  {nestedParts.reduce((a, p) => a + p.qty, 0)} parts
+                </Chip>
               )}
             </div>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="tbl w-full min-w-[700px]">
-              <thead className="bg-slate-100/90 dark:bg-ink-900/70">
-                <tr>
-                  <th>Material</th>
-                  <th>Source sheet</th>
-                  <th className="!text-right">Remnant size</th>
-                  <th className="!text-right">Area</th>
-                  <th className="!text-right">Origin position</th>
-                </tr>
-              </thead>
-              <tbody className="bg-white dark:bg-ink-850/40">
-                {rankedOffcuts.map(({ group, sheet, offcut }, index) => (
-                  <tr key={`${group.key}#${sheet.index}#${index}`}>
-                    <td>{groupLabel(group.key)} <span className="text-ink-400">{group.thickness}mm</span></td>
-                    <td className="text-ink-300">Sheet {sheet.index + 1}</td>
-                    <td className="!text-right font-mono">{offcut.w.toFixed(1)}×{offcut.h.toFixed(1)} mm</td>
-                    <td className="!text-right font-mono">{(offcut.w * offcut.h / 1e6).toFixed(3)} m²</td>
-                    <td className="!text-right font-mono text-ink-300">{(settings.sheetMargin + offcut.x).toFixed(1)}, {(settings.sheetMargin + offcut.y).toFixed(1)} mm</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-      {printError && (
-        <p role="alert" className="mt-2 text-[12px] text-red-700 dark:text-red-300">{printError}</p>
-      )}
+          )}
 
-      {/* dedicated Unplaced Parts panel */}
-      {unplaced > 0 && (
-        <div className="mt-5 rounded-xl border border-red-500/35 dark:border-red-400/30 bg-red-50/70 dark:bg-red-400/[0.06] p-4">
-          <div className="flex items-center gap-2 mb-2.5">
-            <TriangleAlert size={16} className="text-red-600 dark:text-red-300" />
-            <span className="font-display text-sm font-semibold text-red-800 dark:text-red-200">Unplaced parts — {unplaced}</span>
-            <Chip tone="red">not nested on any sheet</Chip>
+          <div className="relative w-56 sm:w-64">
+            <Search size={13} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-sky-700 dark:text-sky-300" />
+            <input
+              className="inp !py-1 !pl-7 !pr-2 text-[11px] rounded-[4px]"
+              value={partSearch}
+              onChange={(event) => {
+                setPartSearch(event.target.value);
+                setPartTarget(null);
+                setTargetSheetKey(null);
+              }}
+              placeholder="Find part or cabinet…"
+              aria-label="Find a part or cabinet across all nesting sheets"
+            />
+            {partSearch.trim() && (
+              <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-56 overflow-auto rounded-[5px] border border-slate-300 dark:border-white/[0.12] bg-white dark:bg-[#090e16] p-1 shadow-xl" role="listbox" aria-label="Matching parts">
+                {partSearchResults.length ? partSearchResults.map((part) => {
+                  const key = nestingPartKey(part);
+                  return (
+                    <button
+                      type="button"
+                      key={key}
+                      role="option"
+                      aria-selected={partTarget?.key === key}
+                      className="block w-full rounded-[4px] px-2 py-1.5 text-left text-[10.5px] text-ink-200 hover:bg-sky-500/10 dark:hover:bg-sky-400/[0.1]"
+                      onClick={() => {
+                        setPartTarget({
+                          key,
+                          material: part.material,
+                          matId: part.matId ?? null,
+                          thickness: part.thickness,
+                        });
+                        setMatSel(groupKeyOf(part));
+                        setTargetSheetKey(null);
+                      }}
+                    >
+                      <span className="font-semibold">{part.name}</span>
+                      <span className="text-ink-400"> · {part.cabName} · {partMatName(settings, { material: part.material, matId: part.matId ?? null })} {part.thickness}mm · {part.w}×{part.h}</span>
+                    </button>
+                  );
+                }) : <p className="px-2 py-1.5 text-[10.5px] text-ink-400">No matching parts.</p>}
+              </div>
+            )}
           </div>
-          <div className="overflow-x-auto rounded-lg border border-red-200 dark:border-white/[0.07]">
-            <table className="tbl w-full min-w-[620px]">
-              <thead className="bg-red-100/60 dark:bg-ink-900/80">
-                <tr>
-                  <th>Cabinet</th><th>Part</th><th>Material</th>
-                  <th className="!text-right">Size</th><th>Why it could not be placed</th>
-                </tr>
-              </thead>
-              <tbody className="bg-white dark:bg-ink-850/60">
-                {groups.flatMap((g) => g.unplacedParts.map((u) => ({ ...u, matId: g.matId }))).map((u, i) => (
-                  <tr key={i}>
-                    <td className="text-ink-300">{u.cabName}</td>
-                    <td>{u.name}</td>
-                    <td className="text-ink-300">{u.material === "back" ? partMatName(settings, { material: "back", matId: u.matId }) : MATERIAL_LABEL[u.material]} {u.thickness}</td>
-                    <td className="!text-right font-mono">{u.w}×{u.h}</td>
-                    <td className="text-[12px] text-red-700 dark:text-red-200/90">{u.reason}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+
+          {setSettings && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <label className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[4px] border px-2 py-1 text-[11px] transition-colors ${
+                settings.kickInNesting !== false
+                  ? "border-sky-500/45 bg-sky-50 text-sky-900 dark:border-sky-400/35 dark:bg-sky-400/12 dark:text-sky-100 font-medium"
+                  : "border-slate-200 dark:border-white/[0.08] bg-white dark:bg-ink-900/60 text-ink-300"
+              }`}>
+                <input
+                  type="checkbox"
+                  className="chk !h-3.5 !w-3.5"
+                  checked={settings.kickInNesting !== false}
+                  onChange={(e) => setSettings({ ...settings, kickInNesting: e.target.checked })}
+                />
+                Toe Kicks
+              </label>
+              <label className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[4px] border px-2 py-1 text-[11px] transition-colors ${
+                settings.clampHoles !== false
+                  ? "border-sky-500/45 bg-sky-50 text-sky-900 dark:border-sky-400/35 dark:bg-sky-400/12 dark:text-sky-100 font-medium"
+                  : "border-slate-200 dark:border-white/[0.08] bg-white dark:bg-ink-900/60 text-ink-300"
+              }`} title="10mm vacuum clamps in sheet free areas on DXF">
+                <input
+                  type="checkbox"
+                  className="chk !h-3.5 !w-3.5"
+                  checked={settings.clampHoles !== false}
+                  onChange={(e) => setSettings({ ...settings, clampHoles: e.target.checked })}
+                />
+                Clamps
+              </label>
+              <label className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[4px] border px-2 py-1 text-[11px] transition-colors ${
+                settings.bandMarkers !== false
+                  ? "border-teal-500/45 bg-teal-50 text-teal-900 dark:border-teal-400/35 dark:bg-teal-400/12 dark:text-teal-100 font-medium"
+                  : "border-slate-200 dark:border-white/[0.08] bg-white dark:bg-ink-900/60 text-ink-300"
+              }`} title="Edge-banding triangle arrows on the DXF BANDING layer">
+                <input
+                  type="checkbox"
+                  className="chk !h-3.5 !w-3.5"
+                  checked={settings.bandMarkers !== false}
+                  onChange={(e) => setSettings({ ...settings, bandMarkers: e.target.checked })}
+                />
+                Edge Arrows
+              </label>
+              <label className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[4px] border px-2 py-1 text-[11px] transition-colors ${
+                settings.useSavedOffcuts === true
+                  ? "border-emerald-500/45 bg-emerald-50 text-emerald-900 dark:border-emerald-400/35 dark:bg-emerald-400/12 dark:text-emerald-100 font-medium"
+                  : "border-slate-200 dark:border-white/[0.08] bg-white dark:bg-ink-900/60 text-ink-300"
+              }`} title="Pack matching saved remnants from the Offcut Library before opening full stock sheets">
+                <input
+                  type="checkbox"
+                  className="chk !h-3.5 !w-3.5"
+                  checked={settings.useSavedOffcuts === true}
+                  onChange={(e) => setSettings({ ...settings, useSavedOffcuts: e.target.checked })}
+                />
+                Use Offcuts ({savedOffcuts.length})
+              </label>
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Btn size="sm" variant="ok" disabled={selectedRefs.length === 0} onClick={() => exportSelected(true)}>
+            <Package size={12} /> Selected ({selectedRefs.length}) DXF
+          </Btn>
+          <Btn size="sm" disabled={selectedRefs.length === 0} onClick={() => exportSelected(false)}>
+            No labels
+          </Btn>
+          <Btn size="sm" onClick={() => setAllSheets(true)}>All</Btn>
+          <Btn size="sm" onClick={() => setAllSheets(false)}>Clear</Btn>
+          <span className="h-4 w-px bg-slate-300 dark:bg-white/[0.1]" />
+          <Btn size="sm" onClick={() => openSheetsPdf(previewRefs, "Nesting sheets")} disabled={previewRefs.length === 0} title="Open every sheet in a separate print-ready page">
+            <Printer size={12} /> All PDF
+          </Btn>
+          <Btn size="sm" onClick={() => openSheetsPdf(previewRefs.filter((ref) => selSheets.has(ref.key)), "Selected nesting sheets")} disabled={selectedRefs.length === 0} title="Open only selected sheets in a separate print-ready page">
+            <Printer size={12} /> Sel PDF
+          </Btn>
+          <Btn size="sm" variant="ok" onClick={exportOffcutInventory} disabled={offcutInventory.length === 0} title="Download stock list of all reusable remnants">
+            <FileSpreadsheet size={12} /> Offcuts CSV ({offcutInventory.length})
+          </Btn>
+        </div>
+      </div>
+
+      {/* Live solver progress strip */}
+      <div className="shrink-0 flex items-center gap-3 border-b border-slate-200 dark:border-white/[0.07] bg-slate-50/70 dark:bg-[#09101a] px-3 py-1">
+        <div className="h-1.5 w-36 sm:w-48 overflow-hidden rounded-[2px] bg-slate-200 dark:bg-ink-700 shrink-0">
+          <div
+            className={`h-full transition-all duration-300 ${prog.running ? "bg-sky-500" : "bg-teal-500"}`}
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+        <span className="font-mono text-[11px] font-semibold tabular-nums text-ink-200">{pct}%</span>
+        <span className="text-[11px] text-ink-300 truncate">{prog.phase}</span>
+        {partTarget && targetSheetKey && (
+          <span className="ml-auto text-[11px] font-medium text-sky-700 dark:text-sky-300" role="status">
+            Located in {partMatName(settings, { material: partTarget.material, matId: partTarget.matId })} {partTarget.thickness}mm · Sheet {Number(targetSheetKey.split("#")[1]) + 1}
+          </span>
+        )}
+        {printError && (
+          <span role="alert" className="ml-auto text-[11px] text-red-700 dark:text-red-300">{printError}</span>
+        )}
+      </div>
+
+      {parts.some((p) => p.sizeOverride) && (
+        <div className="shrink-0 flex items-center gap-2 border-b border-amber-500/35 bg-amber-50 dark:bg-amber-400/10 px-3 py-1.5 text-[11.5px] text-amber-900 dark:text-amber-200">
+          <TriangleAlert size={14} className="shrink-0 text-amber-600 dark:text-amber-400" />
+          <span>
+            <b>Nest-only size overrides active.</b> Nesting &amp; DXF use overridden dimensions while 3D model and drilling keep real geometry.
+          </span>
         </div>
       )}
 
-      {groups.map((g) => (
-        <GroupView
-          key={g.key}
-          g={g}
-          S={settings}
-          selected={selSheets}
-          onToggle={toggleSheet}
-          sheetKey={(s) => sheetKey(g, s)}
-          targetSheetKey={targetSheetKey}
-          targetPartKey={partTarget?.key ?? null}
-        />
-      ))}
+      {/* Docked Workspace Split: Left Summary/Offcuts/Panels | Right Sheets Canvas */}
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+        <aside className="lg:w-[320px] xl:w-[340px] shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-white/[0.08] bg-slate-50/50 dark:bg-[#09101a] overflow-y-auto">
+          <div className="cad-pane-header">
+            <span>Batch Summary &amp; Offcuts</span>
+            <span className="font-mono text-[10.5px] tabular-nums text-ink-400">{sheetsTotal} sheets</span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5 p-2.5 border-b border-slate-200 dark:border-white/[0.07]">
+            <Stat label="Sheets" value={String(sheetsTotal)} tone="#0284c7" />
+            <Stat label="Materials" value={String(groups.length)} />
+            <Stat label="Avg util" value={`${(avgUtil * 100).toFixed(1)}%`} tone="#2dd4bf" />
+            <Stat
+              label="Waste"
+              value={(
+                (groups.reduce((a, g) => a + g.sheets.reduce((sa, s) => sa + (s.sheetW || settings.sheetW) * (s.sheetH || settings.sheetH), 0), 0) - groups.reduce((a, g) => a + g.totalArea, 0)) / 1e6
+              ).toFixed(2)}
+              unit="m²"
+              tone="#fb7185"
+            />
+            {unplaced > 0 && <Stat label="Unplaced" value={String(unplaced)} tone="#fb7185" />}
+          </div>
+
+          <div className="border-b border-slate-200 dark:border-white/[0.07] px-2.5 py-2 text-[10.5px] leading-relaxed text-ink-400">
+            Origin {settings.cncSimulation.origin}: {NEST_ORIGIN_EDGE_CLEARANCE}mm on X0/Y0 clamp edge; {NEST_OTHER_EDGE_CLEARANCE}mm on other edges. Direction {settings.nestDirection}, from &ldquo;{settings.nestFrom}&rdquo;{settings.grainLock ? ", grain locked" : ""}.
+          </div>
+
+          {setCutListOverrides && (
+            <section className="border-b border-slate-200 dark:border-white/[0.07]" aria-label="Existing nesting part quantities">
+              <div className="cad-prop-header">
+                <span>Added Standalone Panels ({addedPanelParts.length})</span>
+              </div>
+              {addedPanelParts.length > 0 ? (
+                <div className="max-h-48 overflow-y-auto divide-y divide-slate-200/70 dark:divide-white/[0.05]">
+                  {addedPanelParts.map((part) => {
+                    const quantity = Math.max(1, Math.round(part.qty));
+                    const id = partToggleId(part);
+                    return (
+                      <div key={id} className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-white dark:bg-[#0b121e]">
+                        <div className="min-w-0">
+                          <div className="truncate text-[11px] font-medium text-ink-100">{part.name}</div>
+                          <div className="truncate text-[10px] font-mono tabular-nums text-ink-400">
+                            {part.w}×{part.h}mm · {partMatName(settings, { material: part.material, matId: part.matId ?? null })}
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1" aria-label={`${part.name} quantity`}>
+                          <button
+                            type="button"
+                            className="flex h-6 w-6 items-center justify-center rounded-[4px] border border-slate-300 dark:border-white/10 text-ink-200 hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08] disabled:opacity-40"
+                            aria-label={`Decrease ${part.name} quantity`}
+                            disabled={quantity <= 1}
+                            onClick={() => setCutListOverrides((current) => ({ ...current, [id]: { ...current[id], qty: quantity - 1 } }))}
+                          >
+                            <Minus size={11} />
+                          </button>
+                          <span className="w-6 text-center text-[11.5px] font-semibold tabular-nums text-ink-100" aria-live="polite">{quantity}</span>
+                          <button
+                            type="button"
+                            className="flex h-6 w-6 items-center justify-center rounded-[4px] border border-slate-300 dark:border-white/10 text-ink-200 hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08]"
+                            aria-label={`Increase ${part.name} quantity`}
+                            onClick={() => setCutListOverrides((current) => ({ ...current, [id]: { ...current[id], qty: quantity + 1 } }))}
+                          >
+                            <Plus size={11} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="px-2.5 py-2 text-[10.5px] text-ink-400">No standalone panels added.</p>
+              )}
+            </section>
+          )}
+
+          {setSettings && (
+            <section className="border-b border-slate-200 dark:border-white/[0.07]" aria-label="Saved offcut stock library">
+              <div className="cad-prop-header">
+                <span className="flex items-center gap-1"><Recycle size={11} className="text-emerald-600 dark:text-emerald-400" /> Offcut Stock Library ({savedOffcuts.length})</span>
+                <span className="font-mono text-[10px] tabular-nums text-ink-400">{settings.useSavedOffcuts ? "ON" : "OFF"}</span>
+              </div>
+              <div className="p-2 space-y-1.5 bg-white dark:bg-[#0b121e]">
+                <div className="flex items-center gap-1">
+                  <select className="inp !w-auto !py-1 !px-1.5 text-[10.5px]" value={newOffcutMat} onChange={(e) => setNewOffcutMat(e.target.value as PartMaterial)} aria-label="Offcut material">
+                    <option value="plywood">Ply {settings.bodyThk}mm</option>
+                    <option value="back">Back {settings.backThk}mm</option>
+                    <option value="mdf">MDF {settings.mdfThk}mm</option>
+                  </select>
+                  <input type="number" min={100} step={10} className="inp !w-16 !py-1 !px-1.5 text-[10.5px] font-mono" value={newOffcutW} onChange={(e) => setNewOffcutW(Math.max(100, Number(e.target.value) || 100))} aria-label="Offcut width mm" />
+                  <span className="text-[10px] text-ink-400">×</span>
+                  <input type="number" min={100} step={10} className="inp !w-16 !py-1 !px-1.5 text-[10.5px] font-mono" value={newOffcutH} onChange={(e) => setNewOffcutH(Math.max(100, Number(e.target.value) || 100))} aria-label="Offcut height mm" />
+                  <Btn size="sm" onClick={() => {
+                    const thk = newOffcutMat === "back" ? settings.backThk : newOffcutMat === "mdf" ? settings.mdfThk : settings.bodyThk;
+                    const item: OffcutStockItem = {
+                      id: uid(),
+                      material: newOffcutMat,
+                      matId: newOffcutMat === "mdf" ? null : settings.defaultPlyId,
+                      thickness: thk,
+                      w: Math.round(newOffcutW),
+                      h: Math.round(newOffcutH),
+                      createdAt: new Date().toISOString().slice(0, 10),
+                    };
+                    setSettings({ ...settings, offcutLibrary: [...savedOffcuts, item] });
+                  }} title="Add remnant stock sheet">
+                    <Plus size={11} /> Add
+                  </Btn>
+                </div>
+                {savedOffcuts.length > 0 ? (
+                  <div className="max-h-36 overflow-auto divide-y divide-slate-200/70 dark:divide-white/[0.05] rounded-[4px] border border-slate-200 dark:border-white/[0.07]">
+                    {savedOffcuts.map((o) => (
+                      <div key={o.id} className="flex items-center justify-between gap-1.5 px-2 py-1 text-[10.5px]">
+                        <span className="truncate text-ink-200 font-mono tabular-nums">
+                          {partMatName(settings, { material: o.material, matId: o.matId })} · {o.thickness}mm · <b>{o.w}×{o.h}</b>
+                        </span>
+                        <button type="button" className="text-ink-400 hover:text-red-500 p-0.5" aria-label="Remove saved offcut" onClick={() => setSettings({ ...settings, offcutLibrary: savedOffcuts.filter((x) => x.id !== o.id) })}>
+                          <Trash2 size={11} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[10px] text-ink-400">Save detected remnants below or add leftover boards to reuse them first.</p>
+                )}
+              </div>
+            </section>
+          )}
+
+          {offcutInventory.length > 0 && (
+            <section className="border-b border-slate-200 dark:border-white/[0.07]" aria-label="Reusable offcut inventory">
+              <div className="cad-prop-header">
+                <span>Detected Remnants ({offcutInventory.length})</span>
+                <span className="font-mono text-[10px] tabular-nums text-teal-700 dark:text-teal-300">{(reusableOffcutArea / 1e6).toFixed(2)} m²</span>
+              </div>
+              {largestOffcut && (
+                <div className="px-2.5 py-1.5 text-[10.5px] text-ink-300 border-b border-slate-200/70 dark:border-white/[0.05] bg-white dark:bg-[#0b121e]">
+                  Largest remnant: <span className="font-mono font-semibold tabular-nums text-teal-700 dark:text-teal-300">{Math.round(largestOffcut.w)}×{Math.round(largestOffcut.h)} mm</span>
+                </div>
+              )}
+              <div className="max-h-56 overflow-auto">
+                <table className="tbl w-full">
+                  <thead>
+                    <tr>
+                      <th>Mat / Sht</th>
+                      <th className="!text-right">Size (mm)</th>
+                      <th className="!text-right">Save</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rankedOffcuts.map(({ group, sheet, offcut }, index) => (
+                      <tr key={`${group.key}#${sheet.index}#${index}`}>
+                        <td className="!text-[11px]">
+                          {groupLabel(group.key)} <span className="text-ink-400">#{sheet.index + 1}</span>
+                        </td>
+                        <td className="!text-right font-mono !text-[11px]">{offcut.w.toFixed(0)}×{offcut.h.toFixed(0)}</td>
+                        <td className="!text-right">
+                          {setSettings && (
+                            <button
+                              type="button"
+                              className="rounded-[3px] border border-emerald-500/35 bg-emerald-50/80 dark:bg-emerald-400/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
+                              title="Save this remnant to the Offcut Stock Library"
+                              onClick={() => {
+                                const w = Math.round(offcut.w);
+                                const h = Math.round(offcut.h);
+                                const exists = savedOffcuts.some((x) => x.material === group.material && (x.matId ?? null) === (group.matId ?? null) && x.w === w && x.h === h);
+                                if (exists) return;
+                                setSettings({
+                                  ...settings,
+                                  offcutLibrary: [
+                                    ...savedOffcuts,
+                                    {
+                                      id: uid(),
+                                      material: group.material,
+                                      matId: group.matId,
+                                      thickness: group.thickness,
+                                      w,
+                                      h,
+                                      label: `Sheet #${sheet.index + 1}`,
+                                      createdAt: new Date().toISOString().slice(0, 10),
+                                    },
+                                  ],
+                                });
+                              }}
+                            >
+                              + Stock
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          {unplaced > 0 && (
+            <div className="p-2.5 bg-red-50/70 dark:bg-red-400/[0.06]" aria-label="Unplaced parts">
+              <div className="flex items-center gap-1.5 mb-2">
+                <TriangleAlert size={14} className="text-red-600 dark:text-red-300 shrink-0" />
+                <span className="text-[12px] font-semibold text-red-800 dark:text-red-200">Unplaced Parts ({unplaced})</span>
+              </div>
+              <div className="overflow-x-auto rounded-[4px] border border-red-200 dark:border-white/[0.08]">
+                <table className="tbl w-full">
+                  <thead>
+                    <tr>
+                      <th>Part</th>
+                      <th className="!text-right">Size</th>
+                      <th>Reason</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {groups.flatMap((g) => g.unplacedParts.map((u) => ({ ...u, matId: g.matId }))).map((u, i) => (
+                      <tr key={i}>
+                        <td className="!text-[11px]">{u.cabName} · {u.name}</td>
+                        <td className="!text-right font-mono !text-[11px]">{u.w}×{u.h}</td>
+                        <td className="!text-[10.5px] text-red-700 dark:text-red-200/90">{u.reason}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </aside>
+
+        <div className="flex-1 min-h-0 overflow-y-auto p-3 lg:p-4 blueprint-grid">
+          {groups.map((g) => (
+            <GroupView
+              key={g.key}
+              g={g}
+              S={settings}
+              selected={selSheets}
+              onToggle={toggleSheet}
+              sheetKey={(s) => sheetKey(g, s)}
+              targetSheetKey={targetSheetKey}
+              targetPartKey={partTarget?.key ?? null}
+            />
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
@@ -794,11 +870,11 @@ function GroupView({
   targetPartKey: string | null;
 }) {
   return (
-    <div className="mt-7">
-      <div className="flex items-center gap-2 mb-2.5 flex-wrap">
-        {g.material === "plywood" && <span className="inline-block h-3 w-3 rounded-full" style={{ background: plyMaterialById(S, g.matId).color }} />}
-        {g.material === "back" && <span className="inline-block h-3 w-3 rounded-full opacity-70" style={{ background: plyMaterialById(S, g.matId).color }} />}
-        <span className="font-display text-sm font-semibold">
+    <div className="mb-6 last:mb-0">
+      <div className="flex items-center gap-2 mb-2.5 flex-wrap rounded-[4px] border border-slate-200 dark:border-white/[0.08] bg-white/90 dark:bg-[#0f1826] px-2.5 py-1.5">
+        {g.material === "plywood" && <span className="inline-block h-3 w-3 rounded-[2px] border border-black/15" style={{ background: plyMaterialById(S, g.matId).color }} />}
+        {g.material === "back" && <span className="inline-block h-3 w-3 rounded-[2px] border border-black/15 opacity-70" style={{ background: plyMaterialById(S, g.matId).color }} />}
+        <span className="font-display text-[13px] font-semibold text-ink-100">
           {g.material === "plywood"
             ? plyMaterialById(S, g.matId).name
             : g.material === "back"
@@ -806,13 +882,13 @@ function GroupView({
               : MATERIAL_LABEL[g.material]}{" "}
           — {g.thickness}mm
         </span>
-        <Chip tone="amber">{g.sheets.length} sheet{g.sheets.length > 1 ? "s" : ""}</Chip>
+        <Chip tone="cobalt">{g.sheets.length} sheet{g.sheets.length > 1 ? "s" : ""}</Chip>
         <Chip>{g.partCount} parts</Chip>
         <Chip tone="green">{(g.totalArea / 1e6).toFixed(2)} m² net</Chip>
         <Chip tone="cyan">{g.strategy}</Chip>
         {g.unplaced > 0 && <Chip tone="red">{g.unplaced} unplaced</Chip>}
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-3.5 xl:grid-cols-2">
         {g.sheets.map((s) => {
           const k = sheetKey(s);
           return (
@@ -906,25 +982,25 @@ const SheetView = memo(function SheetView({
     <>
       <div
         id={sheetKey ? `nesting-sheet-${encodeURIComponent(sheetKey)}` : undefined}
-        className={`nest-sheet-card relative cursor-pointer rounded-xl border p-2 transition-colors ${
+        className={`nest-sheet-card relative cursor-pointer rounded-[5px] border p-2 transition-colors ${
           highlighted
-            ? "border-cyan-500 dark:border-cyan-300 bg-cyan-50/70 dark:bg-cyan-400/[0.06] ring-2 ring-cyan-500/50 dark:ring-cyan-400/60"
+            ? "border-sky-500 dark:border-sky-400 bg-sky-50/70 dark:bg-sky-400/[0.08] ring-2 ring-sky-500/40"
             : selected
-              ? "border-amber-500 dark:border-amber-400/70 bg-amber-50/60 dark:bg-amber-400/[0.04]"
-              : "border-slate-200 dark:border-white/[0.07] bg-white dark:bg-[#0a0f18] hover:border-slate-300 dark:hover:border-white/[0.16]"
+              ? "border-sky-600 dark:border-sky-400/80 bg-sky-50/50 dark:bg-sky-400/[0.06]"
+              : "border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0a0f18] hover:border-slate-300 dark:hover:border-white/[0.18]"
         }`}
         onClick={onToggle}
         title={selected ? "Selected — click to unmark" : "Click to select this board for DXF export"}
       >
         <div
-          className={`absolute left-3 top-3 z-10 flex h-5 w-5 items-center justify-center rounded border text-[11px] font-bold ${
-            selected ? "border-amber-500 bg-amber-400 text-slate-950" : "border-slate-400/70 dark:border-white/30 bg-white/85 dark:bg-black/60 text-transparent"
+          className={`absolute left-3 top-3 z-10 flex h-5 w-5 items-center justify-center rounded-[3px] border text-[11px] font-bold ${
+            selected ? "border-sky-600 bg-sky-600 dark:border-sky-400 dark:bg-sky-400 text-white dark:text-slate-950" : "border-slate-400/70 dark:border-white/30 bg-white/85 dark:bg-black/60 text-transparent"
           }`}
         >
           ✓
         </div>
         <button type="button" onClick={(event) => { event.stopPropagation(); setZoomOpen(true); }}
-          className="absolute right-3 top-3 z-10 flex h-7 w-7 items-center justify-center rounded border border-slate-300 dark:border-white/20 bg-white/90 dark:bg-black/75 text-slate-700 dark:text-ink-200 hover:border-amber-500 dark:hover:border-amber-400 hover:text-amber-700 dark:hover:text-amber-200"
+          className="absolute right-3 top-3 z-10 flex h-7 w-7 items-center justify-center rounded-[4px] border border-slate-300 dark:border-white/20 bg-white/90 dark:bg-black/75 text-slate-700 dark:text-ink-200 hover:border-sky-500 dark:hover:border-sky-400 hover:text-sky-700 dark:hover:text-sky-200"
           aria-label={`Magnify sheet ${sheet.index + 1}`} title="Magnify sheet">
           <Maximize2 size={14} />
         </button>
@@ -1048,7 +1124,7 @@ const SheetView = memo(function SheetView({
           );
         })}
         <text x={m} y={vh - 10} fill={isDark ? "#38bdf8" : "#0284c7"} fontSize="13" fontWeight="700">
-          Sheet {sheet.index + 1} · util {(sheet.util * 100).toFixed(1)}% · {sheet.placed.length} parts
+          {sheet.isOffcut ? `OFFCUT #${sheet.index + 1}` : `Sheet ${sheet.index + 1}`} · {SW}×{SH}mm · util {(sheet.util * 100).toFixed(1)}% · {sheet.placed.length} parts
           {sheet.offcuts.length > 0 ? ` · ${sheet.offcuts.length} offcut${sheet.offcuts.length > 1 ? "s" : ""}` : ""}
         </text>
         {sheet.placed.some((pp) => pp.part.grain) && (

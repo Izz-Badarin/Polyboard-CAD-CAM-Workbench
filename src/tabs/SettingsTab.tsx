@@ -1,6 +1,6 @@
 import { Plus, RotateCcw, Save, Settings2, Palette, Trash2, MoveVertical, Sparkles, HardDrive, ShieldCheck, WifiOff, Download, Trash, Upload, Users as UsersIcon, UserRound, Search, X, ChevronDown, CircleCheck, CircleAlert, Wrench, Check, Pencil } from "lucide-react";
 import { useState, useEffect, useRef, type FormEvent } from "react";
-import type { MachineToolProfile, MachineToolSlot, PlywoodMaterial, Settings, User } from "../types";
+import type { CncController, MachineToolProfile, MachineToolSlot, PlywoodMaterial, Settings, User } from "../types";
 import { DEFAULT_SETTINGS, AVAILABLE_DRAWER_DEPTHS, SETTINGS_META, plyMaterialsOf, uid, SETTINGS_VERSION, updateSlideHolePattern, validateSettings } from "../lib/defaults";
 import { Btn, Chip, Field, Num } from "../components/ui";
 import { storageInfo, listBackups, loadRaw, saveRaw, safeParse, rotateBackups } from "../lib/storage";
@@ -8,6 +8,7 @@ import { userStorageKey } from "../lib/users";
 import { UserSelectModal } from "../components/UserSelectModal";
 import { DrawerHardwareCard } from "../components/DrawerHardwareCard";
 import { ATC_MM_PER_SECOND_TO_MM_PER_MINUTE, ATC_OPERATION_TOOLING_RULES_ID, ATC_T4_CUT_TOOL_NUMBER, ATC_TDB_CATALOG_GROUPS, ATC_TDB_GROUP_NOTES, ATC_TDB_TOOL_LIBRARY_ID, createSyntecAtcProfile } from "../lib/atcTools";
+import { cncProgramFormatLabel } from "../lib/gcode";
 
 const MATERIALS: { color: keyof Settings; opacity: keyof Settings; label: string }[] = [
   { color: "colorPlywood", opacity: "opacityPlywood", label: "Plywood / carcass" },
@@ -173,6 +174,8 @@ export function SettingsTab({
       nestFrom: DEFAULT_SETTINGS.nestFrom,
       nestDirection: DEFAULT_SETTINGS.nestDirection,
       mdfSheet: DEFAULT_SETTINGS.mdfSheet,
+      materialSheets: DEFAULT_SETTINGS.materialSheets,
+      useSavedOffcuts: DEFAULT_SETTINGS.useSavedOffcuts,
       bandMarkers: DEFAULT_SETTINGS.bandMarkers,
     });
     if (group === "Drilling") additionalDefaults.slideHolePatterns = DEFAULT_SETTINGS.slideHolePatterns;
@@ -193,21 +196,12 @@ export function SettingsTab({
 
   return (
     <div className="anim-rise max-w-[1280px] space-y-3">
-      <div className="card p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="card-h"><Settings2 size={17} className="text-amber-600 dark:text-amber-400" /> Shop settings</h2>
-            <p className="hint mt-1">Machine rules, materials and output preferences. Changes apply immediately and auto-save for the active user.</p>
-            {activeUser && <Chip tone="cyan" className="mt-2">Active settings: {activeUser.name}</Chip>}
-            {settingsIssues.length > 0 && (
-              <div className={`mt-2 max-w-2xl rounded-lg border px-3 py-2 text-[11px] ${blockingIssues.length ? "border-red-500/35 dark:border-red-400/25 bg-red-50 dark:bg-red-400/[0.05] text-red-800 dark:text-red-200" : "border-amber-500/35 dark:border-amber-400/20 bg-amber-50 dark:bg-amber-400/[0.04] text-amber-900 dark:text-amber-200"}`} role={blockingIssues.length ? "alert" : "status"}>
-                <b>{blockingIssues.length ? `${blockingIssues.length} setting error${blockingIssues.length === 1 ? "" : "s"}` : `${settingsIssues.length} setting warning${settingsIssues.length === 1 ? "" : "s"}`}</b>
-                <ul className="mt-1 space-y-0.5">
-                  {settingsIssues.slice(0, 3).map((issue, index) => <li key={`${issue.message}-${index}`}>{issue.message}</li>)}
-                </ul>
-                {settingsIssues.length > 3 && <div className="mt-1 text-[10px]">and {settingsIssues.length - 3} more</div>}
-              </div>
-            )}
+      <div className="cad-pane rounded-[5px] border border-slate-200 dark:border-white/[0.08] overflow-hidden">
+        <div className="cad-pane-header flex-wrap">
+          <div className="flex items-center gap-2">
+            <Settings2 size={15} className="text-sky-600 dark:text-sky-400" />
+            <span className="font-display text-[13px] font-semibold text-ink-100">Shop settings</span>
+            {activeUser && <Chip tone="cobalt">Active: {activeUser.name}</Chip>}
           </div>
           <div className="flex items-center gap-2">
             {saveResult && (
@@ -216,18 +210,29 @@ export function SettingsTab({
                 {saveResult.message}
               </span>
             )}
-            <Btn variant="ok" onClick={save} disabled={blockingIssues.length > 0} title={blockingIssues.length ? "Correct settings errors before saving" : "Save the active user's settings and project now"}><Save size={14} /> Save now</Btn>
+            <Btn size="sm" variant="primary" onClick={save} disabled={blockingIssues.length > 0} title={blockingIssues.length ? "Correct settings errors before saving" : "Save the active user's settings and project now"}><Save size={13} /> Save now</Btn>
           </div>
         </div>
-
+        <div className="p-3.5">
+          <p className="hint">Machine rules, materials and output preferences. Changes apply immediately and auto-save for the active user.</p>
+          {settingsIssues.length > 0 && (
+            <div className={`mt-2.5 max-w-2xl rounded-[4px] border px-3 py-2 text-[11px] ${blockingIssues.length ? "border-red-500/35 dark:border-red-400/25 bg-red-50 dark:bg-red-400/[0.05] text-red-800 dark:text-red-200" : "border-amber-500/35 dark:border-amber-400/20 bg-amber-50 dark:bg-amber-400/[0.04] text-amber-900 dark:text-amber-200"}`} role={blockingIssues.length ? "alert" : "status"}>
+              <b>{blockingIssues.length ? `${blockingIssues.length} setting error${blockingIssues.length === 1 ? "" : "s"}` : `${settingsIssues.length} setting warning${settingsIssues.length === 1 ? "" : "s"}`}</b>
+              <ul className="mt-1 space-y-0.5">
+                {settingsIssues.slice(0, 3).map((issue, index) => <li key={`${issue.message}-${index}`}>{issue.message}</li>)}
+              </ul>
+              {settingsIssues.length > 3 && <div className="mt-1 text-[10px]">and {settingsIssues.length - 3} more</div>}
+            </div>
+          )}
+        </div>
       </div>
 
-      <div className="card p-2.5">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="cad-pane rounded-[5px] border border-slate-200 dark:border-white/[0.08] overflow-hidden">
+        <div className="cad-toolbar">
           <div className="relative min-w-[210px] flex-1 sm:max-w-[300px]">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
             <input
-              className="inp !py-1.5 !pl-9 !pr-8 text-[12px]"
+              className="inp !py-1 !pl-9 !pr-8 text-[12px]"
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -248,7 +253,7 @@ export function SettingsTab({
                 aria-selected={activeSection === section.id}
                 aria-controls={`settings-panel-${section.id}`}
                 tabIndex={activeSection === section.id ? 0 : -1}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-[11.5px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${activeSection === section.id ? "border-amber-500/40 dark:border-amber-400/40 bg-amber-50 dark:bg-amber-400/15 text-amber-900 dark:text-amber-100" : "border-transparent text-ink-400 hover:border-slate-200 dark:hover:border-white/[0.06] hover:bg-slate-100 dark:hover:bg-white/[0.03] hover:text-ink-100"}`}
+                className={`cad-toolbtn border ${activeSection === section.id ? "active" : "border-transparent text-ink-400"}`}
                 onClick={() => {
                   setActiveSection(section.id);
                   setSearch("");
@@ -272,11 +277,17 @@ export function SettingsTab({
         </div>
       </div>
 
-      {activeSection === "build" && <div id="settings-panel-build" role="tabpanel" aria-labelledby="settings-tab-build" tabIndex={0} className="card p-4 sm:p-5 focus:outline-none">
+      {activeSection === "build" && <div id="settings-panel-build" role="tabpanel" aria-labelledby="settings-tab-build" tabIndex={0} className="cad-pane rounded-[5px] border border-slate-200 dark:border-white/[0.08] overflow-hidden focus:outline-none">
+        <div className="cad-pane-header">
+          <span className="flex items-center gap-1.5 font-display text-[12.5px] font-semibold text-ink-100">
+            <Settings2 size={14} className="text-sky-600 dark:text-sky-400" /> Build rules &amp; plywood materials
+          </span>
+        </div>
+        <div className="p-4">
         {/* ---- plywood material library ---- */}
         {!search.trim() && (
-        <div id="settings-plywood" className="mt-5 scroll-mt-24 rounded-xl border border-slate-200 dark:border-white/[0.07] p-4">
-          <div className="text-[11px] uppercase tracking-[0.16em] font-semibold text-amber-700 dark:text-amber-300/90 mb-1">
+        <div id="settings-plywood" className="scroll-mt-24 rounded-[4px] border border-slate-200 dark:border-white/[0.08] bg-slate-50/60 dark:bg-[#09101a] p-3.5">
+          <div className="text-[10.5px] uppercase tracking-[0.12em] font-semibold text-sky-700 dark:text-sky-300 mb-1">
             Plywood materials
           </div>
           <p className="hint">
@@ -286,7 +297,7 @@ export function SettingsTab({
           </p>
           <div className="mt-3 space-y-2">
             {plyMaterialsOf(settings).map((m) => (
-              <div key={m.id} className="flex items-center gap-2 flex-wrap rounded-lg border border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-ink-900/50 px-2 py-1.5">
+              <div key={m.id} className="flex items-center gap-2 flex-wrap rounded-[4px] border border-slate-200 dark:border-white/[0.06] bg-white dark:bg-[#0b121e] px-2 py-1.5">
                 <label className="flex items-center gap-1.5 text-[11.5px] text-ink-300 cursor-pointer" title="New / unspecified cabinets use this plywood">
                   <input type="radio" className="chk" checked={settings.defaultPlyId === m.id} onChange={() => setSettings({ ...settings, defaultPlyId: m.id })} />
                   Default
@@ -303,34 +314,34 @@ export function SettingsTab({
                   title="3D render color"
                   onChange={(e) => patchPly(m.id, { color: e.target.value })}
                 />
-                <span className="flex overflow-hidden rounded-md border border-slate-300 dark:border-white/10" title="Solid = flat laminated color · Grain = wood texture">
+                <span className="flex overflow-hidden rounded-[4px] border border-slate-300 dark:border-white/10" title="Solid = flat laminated color · Grain = wood texture">
                   <button
                     type="button"
-                    className={`px-2 py-0.5 text-[10.5px] font-medium ${!m.solid ? "bg-amber-400/90 text-slate-950" : "bg-white dark:bg-ink-900 text-ink-400 hover:text-ink-200"}`}
+                    className={`px-2 py-0.5 text-[10.5px] font-medium ${!m.solid ? "bg-sky-600 text-white dark:bg-sky-400 dark:text-slate-950 font-semibold" : "bg-white dark:bg-[#09101a] text-ink-400 hover:text-ink-200"}`}
                     onClick={() => patchPly(m.id, { solid: false })}
                   >
                     Grain
                   </button>
                   <button
                     type="button"
-                    className={`px-2 py-0.5 text-[10.5px] font-medium ${m.solid ? "bg-amber-400/90 text-slate-950" : "bg-white dark:bg-ink-900 text-ink-400 hover:text-ink-200"}`}
+                    className={`px-2 py-0.5 text-[10.5px] font-medium ${m.solid ? "bg-sky-600 text-white dark:bg-sky-400 dark:text-slate-950 font-semibold" : "bg-white dark:bg-[#09101a] text-ink-400 hover:text-ink-200"}`}
                     onClick={() => patchPly(m.id, { solid: true })}
                   >
                     Solid
                   </button>
                 </span>
                 {!m.solid && (
-                  <span className="flex overflow-hidden rounded-md border border-slate-300 dark:border-white/10" title="Wood grain direction in the 3D view">
+                  <span className="flex overflow-hidden rounded-[4px] border border-slate-300 dark:border-white/10" title="Wood grain direction in the 3D view">
                     <button
                       type="button"
-                      className={`px-2 py-0.5 text-[10.5px] font-medium ${m.grainRot !== 90 ? "bg-cyan-400/90 text-slate-950" : "bg-white dark:bg-ink-900 text-ink-400 hover:text-ink-200"}`}
+                      className={`px-2 py-0.5 text-[10.5px] font-mono font-medium ${m.grainRot !== 90 ? "bg-sky-600 text-white dark:bg-sky-400 dark:text-slate-950 font-semibold" : "bg-white dark:bg-[#09101a] text-ink-400 hover:text-ink-200"}`}
                       onClick={() => patchPly(m.id, { grainRot: 0 })}
                     >
                       0°
                     </button>
                     <button
                       type="button"
-                      className={`px-2 py-0.5 text-[10.5px] font-medium ${m.grainRot === 90 ? "bg-cyan-400/90 text-slate-950" : "bg-white dark:bg-ink-900 text-ink-400 hover:text-ink-200"}`}
+                      className={`px-2 py-0.5 text-[10.5px] font-mono font-medium ${m.grainRot === 90 ? "bg-sky-600 text-white dark:bg-sky-400 dark:text-slate-950 font-semibold" : "bg-white dark:bg-[#09101a] text-ink-400 hover:text-ink-200"}`}
                       onClick={() => patchPly(m.id, { grainRot: 90 })}
                     >
                       90°
@@ -368,17 +379,17 @@ export function SettingsTab({
           <details
             key={g}
             id={groupId(g)}
-            className="group mt-3 scroll-mt-24 border-b border-slate-200 dark:border-white/[0.07] pb-2"
+            className="group mt-3 scroll-mt-24 rounded-[4px] border border-slate-200 dark:border-white/[0.08] overflow-hidden"
             open={query ? true : openGroups[g] === true}
             onToggle={(e) => {
               const isOpen = e.currentTarget.open;
               setOpenGroups((prev) => ({ ...prev, [g]: isOpen }));
             }}
           >
-            <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-2 py-3 hover:bg-slate-100/80 dark:hover:bg-white/[0.025] [&::-webkit-details-marker]:hidden">
-              <ChevronDown size={15} className="shrink-0 text-amber-600 dark:text-amber-300 transition-transform group-open:rotate-180" />
-              <span className="font-display text-[13px] font-semibold text-ink-100">{g}</span>
-              <span className="font-mono text-[10px] text-ink-500">{matchingSettings.length} parameters</span>
+            <summary className="flex cursor-pointer list-none items-center gap-2 bg-slate-50/90 dark:bg-[#0f1826] px-3 py-2 hover:bg-slate-100/90 dark:hover:bg-[#142033] [&::-webkit-details-marker]:hidden">
+              <ChevronDown size={14} className="shrink-0 text-sky-600 dark:text-sky-400 transition-transform group-open:rotate-180" />
+              <span className="font-display text-[12.5px] font-semibold text-ink-100">{g}</span>
+              <span className="font-mono text-[10px] tabular-nums text-ink-500">{matchingSettings.length} parameters</span>
             </summary>
             {!query && (
               <div className="flex items-center justify-between gap-2 px-2 pb-2">
@@ -431,11 +442,33 @@ export function SettingsTab({
                       <option value="Y">Y (transposed, vertical sheets)</option>
                     </select>
                   </Field>
-                  <Field label="MDF sheet size">
+                  <Field label="MDF sheet mode">
                     <select className="inp" value={settings.mdfSheet} onChange={(e) => setSettings({ ...settings, mdfSheet: e.target.value as Settings["mdfSheet"] })}>
+                      <option value="auto">Auto (2440/custom base · 3050 for tall doors)</option>
                       <option value="3050x1220">3050 × 1220 (long doors fit)</option>
-                      <option value="2440x1220">2440 × 1220</option>
+                      <option value="2440x1220">2440 × 1220 / custom base</option>
                     </select>
+                  </Field>
+                  <Field label="Plywood stock sheet (W × H mm)">
+                    <div className="flex items-center gap-1.5">
+                      <Num className="!w-24" min={200} step={10} value={settings.materialSheets?.plywood?.w ?? 2440} onChange={(v) => setSettings({ ...settings, materialSheets: { plywood: { w: Math.max(200, Math.round(v)), h: settings.materialSheets?.plywood?.h ?? 1220 }, back: settings.materialSheets?.back ?? { w: 2440, h: 1220 }, mdf: settings.materialSheets?.mdf ?? { w: 2440, h: 1220 } } })} />
+                      <span className="text-ink-400">×</span>
+                      <Num className="!w-24" min={200} step={10} value={settings.materialSheets?.plywood?.h ?? 1220} onChange={(v) => setSettings({ ...settings, materialSheets: { plywood: { w: settings.materialSheets?.plywood?.w ?? 2440, h: Math.max(200, Math.round(v)) }, back: settings.materialSheets?.back ?? { w: 2440, h: 1220 }, mdf: settings.materialSheets?.mdf ?? { w: 2440, h: 1220 } } })} />
+                    </div>
+                  </Field>
+                  <Field label="Veneer back sheet (W × H mm)">
+                    <div className="flex items-center gap-1.5">
+                      <Num className="!w-24" min={200} step={10} value={settings.materialSheets?.back?.w ?? 2440} onChange={(v) => setSettings({ ...settings, materialSheets: { plywood: settings.materialSheets?.plywood ?? { w: 2440, h: 1220 }, back: { w: Math.max(200, Math.round(v)), h: settings.materialSheets?.back?.h ?? 1220 }, mdf: settings.materialSheets?.mdf ?? { w: 2440, h: 1220 } } })} />
+                      <span className="text-ink-400">×</span>
+                      <Num className="!w-24" min={200} step={10} value={settings.materialSheets?.back?.h ?? 1220} onChange={(v) => setSettings({ ...settings, materialSheets: { plywood: settings.materialSheets?.plywood ?? { w: 2440, h: 1220 }, back: { w: settings.materialSheets?.back?.w ?? 2440, h: Math.max(200, Math.round(v)) }, mdf: settings.materialSheets?.mdf ?? { w: 2440, h: 1220 } } })} />
+                    </div>
+                  </Field>
+                  <Field label="MDF base sheet (W × H mm)">
+                    <div className="flex items-center gap-1.5">
+                      <Num className="!w-24" min={200} step={10} value={settings.materialSheets?.mdf?.w ?? 2440} onChange={(v) => setSettings({ ...settings, materialSheets: { plywood: settings.materialSheets?.plywood ?? { w: 2440, h: 1220 }, back: settings.materialSheets?.back ?? { w: 2440, h: 1220 }, mdf: { w: Math.max(200, Math.round(v)), h: settings.materialSheets?.mdf?.h ?? 1220 } } })} />
+                      <span className="text-ink-400">×</span>
+                      <Num className="!w-24" min={200} step={10} value={settings.materialSheets?.mdf?.h ?? 1220} onChange={(v) => setSettings({ ...settings, materialSheets: { plywood: settings.materialSheets?.plywood ?? { w: 2440, h: 1220 }, back: settings.materialSheets?.back ?? { w: 2440, h: 1220 }, mdf: { w: settings.materialSheets?.mdf?.w ?? 2440, h: Math.max(200, Math.round(v)) } } })} />
+                    </div>
                   </Field>
                   <Field label="Edge arrows (banding) in DXF">
                     <label className="flex items-center gap-2 inp !py-2 cursor-pointer text-[13px] text-ink-200">
@@ -492,8 +525,10 @@ export function SettingsTab({
                       <button
                         key={f}
                         type="button"
-                        className={`flex-1 rounded-lg px-2 py-1.5 text-[12px] font-semibold capitalize transition-colors ${
-                          (settings.mdfFinish ?? "white") === f ? (f === "oak" ? "bg-amber-400 text-slate-950" : "bg-slate-200 dark:bg-slate-300 text-slate-950") : "border border-slate-200 dark:border-transparent bg-white dark:bg-ink-900 text-ink-300 hover:text-ink-100"
+                        className={`flex-1 rounded-[4px] px-2 py-1.5 text-[12px] font-semibold capitalize transition-colors ${
+                          (settings.mdfFinish ?? "white") === f
+                            ? "bg-sky-600 text-white dark:bg-sky-400 dark:text-slate-950"
+                            : "border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#09101a] text-ink-300 hover:text-ink-100"
                         }`}
                         onClick={() => setSettings({ ...settings, mdfFinish: f })}
                       >
@@ -516,25 +551,31 @@ export function SettingsTab({
           <p className="hint">Settings are saved locally for this browser and active user.</p>
           <div className="flex items-center gap-1.5">
             {resetAllArmed && <Btn size="sm" variant="ghost" onClick={() => setResetAllArmed(false)}>Cancel</Btn>}
-            <Btn variant="danger" onClick={() => {
+            <Btn size="sm" variant="danger" onClick={() => {
               if (!resetAllArmed) setResetAllArmed(true);
               else { setSettings({ ...DEFAULT_SETTINGS }); setResetAllArmed(false); }
-            }}><RotateCcw size={15} /> {resetAllArmed ? "Confirm restore" : "Restore all defaults"}</Btn>
+            }}><RotateCcw size={13} /> {resetAllArmed ? "Confirm restore" : "Restore all defaults"}</Btn>
           </div>
+        </div>
         </div>
       </div>}
 
       {/* per-material colour + opacity */}
       {activeSection === "appearance" && <div id="settings-panel-appearance" role="tabpanel" aria-labelledby="settings-tab-appearance" tabIndex={0} className="space-y-3 focus:outline-none">
-      <div id="settings-appearance" className="card scroll-mt-24 p-5">
-        <h2 className="card-h"><Palette size={17} className="text-amber-600 dark:text-amber-400" /> Material colours &amp; opacity</h2>
-        <p className="hint mt-1">
+      <div id="settings-appearance" className="cad-pane scroll-mt-24 rounded-[5px] border border-slate-200 dark:border-white/[0.08] overflow-hidden">
+        <div className="cad-pane-header">
+          <span className="flex items-center gap-1.5 font-display text-[12.5px] font-semibold text-ink-100">
+            <Palette size={15} className="text-sky-600 dark:text-sky-400" /> Material colours &amp; opacity
+          </span>
+        </div>
+        <div className="p-4">
+        <p className="hint">
           Each material has its own colour and opacity. Lower the opacity of a material to look inside the cabinet.
         </p>
 
-        <div className="grid gap-4 sm:grid-cols-2 mt-5">
+        <div className="grid gap-3.5 sm:grid-cols-2 mt-4">
           {MATERIALS.map((m) => (
-            <div key={m.color} className="rounded-xl border border-slate-200 dark:border-white/[0.07] bg-slate-50 dark:bg-ink-900/60 p-3.5">
+            <div key={m.color} className="rounded-[4px] border border-slate-200 dark:border-white/[0.07] bg-slate-50 dark:bg-[#09101a] p-3">
               <div className="flex items-center gap-2.5">
                 <input
                   type="color"
@@ -543,14 +584,14 @@ export function SettingsTab({
                   className="h-8 w-10 cursor-pointer rounded border-0 bg-transparent p-0"
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="text-[13px] font-medium text-ink-100">{m.label}</div>
+                  <div className="text-[12.5px] font-medium text-ink-100">{m.label}</div>
                   <input
                     className="w-full bg-transparent border-0 outline-none font-mono text-[11px] text-ink-400"
                     value={String(settings[m.color])}
                     onChange={(e) => setSettings({ ...settings, [m.color]: e.target.value })}
                   />
                 </div>
-                <span className="font-mono text-[12px] text-amber-700 dark:text-amber-300">{pct(m.opacity)}%</span>
+                <span className="font-mono text-[12px] tabular-nums font-semibold text-sky-700 dark:text-sky-300">{pct(m.opacity)}%</span>
               </div>
               <input
                 type="range"
@@ -559,7 +600,7 @@ export function SettingsTab({
                 step={5}
                 value={pct(m.opacity)}
                 onChange={(e) => setSettings({ ...settings, [m.opacity]: parseInt(e.target.value) / 100 })}
-                className="w-full accent-amber-500 cursor-pointer mt-2.5"
+                className="w-full accent-sky-600 dark:accent-sky-400 cursor-pointer mt-2.5"
               />
               <div className="flex gap-1.5 mt-2">
                 {[100, 60, 30].map((p) => (
@@ -570,7 +611,7 @@ export function SettingsTab({
           ))}
         </div>
 
-        <div className="mt-4 flex gap-2">
+        <div className="mt-4 flex gap-2 flex-wrap">
           <Btn
             size="sm"
             onClick={() => setSettings({ ...settings, opacityPlywood: 1, opacityMdf: 1, opacityBack: 1, opacityKick: 1 })}
@@ -609,10 +650,16 @@ export function SettingsTab({
             </div>
           </Field>
         </div>
+        </div>
       </div>
-      <div id="settings-glass" className="card scroll-mt-24 p-5">
-        <h2 className="card-h"><Sparkles size={17} className="text-amber-600 dark:text-amber-400" /> Glass door appearance</h2>
-        <p className="hint mt-1">Used by the 3D view and 2D front view for Glass / Alu doors, which produce no cut part.</p>
+      <div id="settings-glass" className="cad-pane scroll-mt-24 rounded-[5px] border border-slate-200 dark:border-white/[0.08] overflow-hidden">
+        <div className="cad-pane-header">
+          <span className="flex items-center gap-1.5 font-display text-[12.5px] font-semibold text-ink-100">
+            <Sparkles size={15} className="text-sky-600 dark:text-sky-400" /> Glass door appearance
+          </span>
+        </div>
+        <div className="p-4">
+        <p className="hint">Used by the 3D view and 2D front view for Glass / Alu doors, which produce no cut part.</p>
         <div className="grid gap-4 sm:grid-cols-3 mt-4">
           <Field label="Glass colour">
             <div className="flex items-center gap-2 inp !py-1.5">
@@ -631,6 +678,7 @@ export function SettingsTab({
             </div>
           </Field>
         </div>
+        </div>
       </div>
       </div>}
 
@@ -639,17 +687,16 @@ export function SettingsTab({
       )}
 
       {activeSection === "workshop" && <div id="settings-panel-workshop" role="tabpanel" aria-labelledby="settings-tab-workshop" tabIndex={0} className="space-y-3 focus:outline-none">
-      <div className="card scroll-mt-24 p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="card-h"><Wrench size={17} className="text-amber-600 dark:text-amber-400" /> CNC tool profiles</h2>
-            <p className="hint mt-1">Used only for the visual toolpath preview and rough time estimate. These values do not configure or certify a CNC controller.</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Btn size="sm" onClick={addSyntecAtcProfile}><Plus size={13} /> Add Syntec ATC profile</Btn>
-          </div>
+      <div className="cad-pane scroll-mt-24 rounded-[5px] border border-slate-200 dark:border-white/[0.08] overflow-hidden">
+        <div className="cad-pane-header flex-wrap">
+          <span className="flex items-center gap-1.5 font-display text-[12.5px] font-semibold text-ink-100">
+            <Wrench size={15} className="text-sky-600 dark:text-sky-400" /> CNC tool profiles
+          </span>
+          <Btn size="sm" onClick={addSyntecAtcProfile}><Plus size={12} /> Add Syntec ATC profile</Btn>
         </div>
-        <label className="mt-4 block max-w-sm text-[11px] text-ink-400">
+        <div className="p-4">
+        <p className="hint">Used only for the visual toolpath preview and rough time estimate. These values do not configure or certify a CNC controller.</p>
+        <label className="mt-3 block max-w-sm text-[11px] text-ink-400">
           Active preview profile
           <select className="inp mt-1 !py-1.5" value={settings.activeMachineProfileId} onChange={(event) => setSettings({ ...settings, activeMachineProfileId: event.target.value })}>
             {settings.machineProfiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
@@ -657,14 +704,23 @@ export function SettingsTab({
         </label>
         <div className="mt-3 space-y-3">
           {settings.machineProfiles.map((profile) => (
-            <div key={profile.id} className={`rounded-lg border p-3 ${profile.id === settings.activeMachineProfileId ? "border-amber-500/40 dark:border-amber-400/30 bg-amber-50/70 dark:bg-amber-400/[0.04]" : "border-slate-200 dark:border-white/[0.07]"}`}>
+            <div key={profile.id} className={`rounded-[4px] border p-3 ${profile.id === settings.activeMachineProfileId ? "border-sky-500/45 dark:border-sky-400/35 bg-sky-50/70 dark:bg-sky-400/[0.05]" : "border-slate-200 dark:border-white/[0.07]"}`}>
               <div className="flex items-center gap-2">
                 <input className="inp min-w-0 flex-1 !py-1.5 text-[12px]" aria-label="Machine profile name" value={profile.name} onChange={(event) => patchMachineProfile(profile.id, { name: event.target.value })} />
                 <Btn size="sm" variant="danger" disabled={settings.machineProfiles.length <= 1} onClick={() => removeMachineProfile(profile.id)} title="Remove profile"><Trash2 size={12} /></Btn>
               </div>
               <div className="mt-2 grid gap-2 sm:grid-cols-4">
-                <label className="text-[10px] text-ink-400">Machine file format
-                  <input className="inp mt-1 !py-1.5 text-[11px]" value="Syntec ATC · .TXT" aria-label="CNC controller post-processor" readOnly />
+                <label className="text-[10px] text-ink-400">Default G-code post-processor (mm / G21)
+                  <select
+                    className="inp mt-1 !py-1.5 text-[11px]"
+                    aria-label="CNC controller post-processor"
+                    value={settings.cncSimulation.controller ?? "syntec-atc"}
+                    onChange={(event) => setSettings({ ...settings, cncSimulation: { ...settings.cncSimulation, controller: event.target.value as CncController } })}
+                  >
+                    {(["syntec-atc", "artcam-atc", "iso-tap", "grbl", "mach3", "linuxcnc"] as const).map((ctrl) => (
+                      <option key={ctrl} value={ctrl}>{cncProgramFormatLabel(ctrl)}</option>
+                    ))}
+                  </select>
                 </label>
                 <label className="text-[10px] text-ink-400">Active cutter tool
                   {profile.operationToolingId === ATC_OPERATION_TOOLING_RULES_ID ? (
@@ -696,14 +752,14 @@ export function SettingsTab({
                     The TDB tool records contain per-tool step-down, stepover, spindle, feed and plunge values; rates below are displayed in mm/sec.
                   </p>
                 )}
-                <table className="w-full min-w-[1020px] text-left text-[10px]">
+                <table className="tbl w-full min-w-[1020px] text-left text-[10px]">
                   <thead className="text-[9px] uppercase tracking-wide text-ink-500">
                     <tr><th className="py-1.5">Tool</th><th>Use</th><th>Name</th><th>TDB description</th><th>Path type</th><th>Ø mm</th><th>TDB step-down*</th><th>Step-down mm</th><th>Step-over % / mm</th><th>Spindle RPM</th><th>Feed mm/sec</th><th>Plunge mm/sec</th></tr>
                   </thead>
                   <tbody>
                     {profile.tools.map((tool) => (
                       <tr key={tool.toolNumber} className={`border-t border-slate-200 dark:border-white/[0.05] ${tool.enabled ? "text-ink-200" : "text-ink-500"}`}>
-                        <td className="py-1.5 font-mono font-semibold text-amber-700 dark:text-amber-300">T{tool.toolNumber}</td>
+                        <td className="py-1.5 font-mono font-semibold text-sky-700 dark:text-sky-300">T{tool.toolNumber}</td>
                         <td><input type="checkbox" className="chk !h-3 !w-3" checked={tool.enabled} aria-label={`Enable tool T${tool.toolNumber}`} onChange={(event) => patchMachineTool(profile.id, tool.toolNumber, { enabled: event.target.checked })} /></td>
                         <td><input className="inp !py-1 text-[10px]" aria-label={`T${tool.toolNumber} name`} value={tool.name} readOnly /></td>
                         <td className="max-w-64 text-[9px] text-ink-400" title={tool.sourceDescription}>{tool.sourceDescription ?? "—"}</td>
@@ -754,11 +810,17 @@ export function SettingsTab({
           ))}
         </div>
         <p className="hint mt-3">Only the 12 slots in ATC TOOLS.tdb are available. Source name, diameter, step-down, stepover, spindle RPM, feed and plunge settings are loaded for each tool; step-down, stepover, RPM, feed and plunge can be edited. Feed and plunge are shown in mm/sec like the Syntec tool editor; generated G-code converts them to mm/min for G94. T4 is 4 mm with 13 mm step-down, 40% stepover (1.6 mm), 15,000 RPM and 60/40 mm/sec feed/plunge. T5 is 5 mm with 13 mm step-down, 40% (2 mm), 15,000 RPM and 60/40 mm/sec; it remains reserved only for Ø5 mm sheet-clamping holes at a fixed 6 mm depth and is never assigned to part holes. T3 linear-clears non-slot grooves to 8 mm; T4 cuts profiles, drawer slots (10 mm), and shelf/drawer holes (12 mm). Special tool shapes such as roundover, ball-nose, and V-bit are not modeled as shaped geometry in the simulator. The app preserves the source values from ATC TOOLS.tdb; verify all settings against the physical tools/machine and backplot/air-run before cutting.</p>
+        </div>
       </div>
       {/* ---- hanging rail heights (suits / dresses) ---- */}
-      <div id="settings-rails" className="card scroll-mt-24 p-5">
-        <h2 className="card-h"><MoveVertical size={17} className="text-amber-600 dark:text-amber-400" /> Hanging rail heights</h2>
-        <p className="hint mt-1">
+      <div id="settings-rails" className="cad-pane scroll-mt-24 rounded-[5px] border border-slate-200 dark:border-white/[0.08] overflow-hidden">
+        <div className="cad-pane-header">
+          <span className="flex items-center gap-1.5 font-display text-[12.5px] font-semibold text-ink-100">
+            <MoveVertical size={15} className="text-sky-600 dark:text-sky-400" /> Hanging rail heights
+          </span>
+        </div>
+        <div className="p-4">
+        <p className="hint">
           Center height of the rail measured from the <b>section bottom</b> (the row the rail lives in). The rail is hardware — no cut part is generated.
         </p>
         <div className="grid gap-4 sm:grid-cols-2 mt-4">
@@ -782,26 +844,31 @@ export function SettingsTab({
           AUTO mode (default) fits as many shelves above the rail as possible while keeping EVERY gap — rail → shelf, shelf → shelf and shelf → top — at
           least this value, then spaces them evenly. MANUAL mode in a column's editor sets exact Y positions.
         </p>
+        </div>
       </div>
 
-      <div id="settings-rules" className="card scroll-mt-24 p-5">
-        <h2 className="card-h text-[14px]">📐 Panel size rules</h2>
-        <ul className="mt-3 space-y-1.5 text-[12.5px] text-ink-300 font-mono">
-          <li>• Carcass depth <span className="text-amber-700 dark:text-amber-300">D = depth − front thk − back thk</span></li>
-          <li>• Side panel L / R <span className="text-amber-700 dark:text-amber-300">D × box height</span> (mirrored)</li>
-          <li>• Top / Bottom / Row section <span className="text-amber-700 dark:text-amber-300">(width − 2×{settings.bodyThk}) × D</span></li>
-          <li>• Shelf <span className="text-amber-700 dark:text-amber-300">column width − {settings.shelfIncrease} × (D − {settings.shelfFrontSetback})</span></li>
-          <li>• Vertical divider <span className="text-amber-700 dark:text-amber-300">D × (row height − {settings.dividerDeduct})</span></li>
-          <li>• Hidden drawer front <span className="text-amber-700 dark:text-amber-300">section width − {settings.hiddenFrontDeduct}</span>, inlaid {settings.hiddenFrontInset}mm</li>
-          <li>• Drawer box (standard) <span className="text-amber-700 dark:text-amber-300">outer W − 33 − 49</span> · (hidden) <span className="text-amber-700 dark:text-amber-300">− 50 more</span></li>
-          <li>• Drawer groove <span className="text-amber-700 dark:text-amber-300">{settings.grooveWidth}mm × (slider − {settings.grooveShorter}mm), {settings.grooveFromBottom}mm from bottom</span></li>
-          <li>• Shelf pins <span className="text-amber-700 dark:text-amber-300">Ø{settings.holeDiameter}</span> · slide holes <span className="text-amber-700 dark:text-amber-300">Ø{settings.slideHoleDiameter}</span></li>
-          <li>• Hanging rail: <span className="text-amber-700 dark:text-amber-300">2× Ø{settings.bitDiameter} pilot</span> per rail (one per rail end, at rail center height)</li>
-          <li>• Hinge auto: <span className="text-amber-700 dark:text-amber-300">&lt;900→2 · 900-1799→3 · 1800-2399→4 · 2400-2999→5 · ≥3000→6</span> · cups 140mm from top &amp; bottom</li>
-          <li>• Cover thickness: <span className="text-amber-700 dark:text-amber-300">0 = auto</span> (plywood {settings.bodyThk}mm / MDF {settings.mdfThk}mm)</li>
-          <li>• New cabinets: <span className="text-amber-700 dark:text-amber-300">600 × 720 × 560</span>, toe kick OFF, MDF fronts OFF</li>
-          <li>• Cut list: span panels + backs keep <span className="text-amber-700 dark:text-amber-300">grain along the length</span>, every other piece is <span className="text-amber-700 dark:text-amber-300">rotated once (L↔W)</span>, then grain lock applies</li>
+      <div id="settings-rules" className="cad-pane scroll-mt-24 rounded-[5px] border border-slate-200 dark:border-white/[0.08] overflow-hidden">
+        <div className="cad-pane-header">
+          <span className="font-display text-[12.5px] font-semibold text-ink-100">Panel size rules</span>
+        </div>
+        <div className="p-4">
+        <ul className="space-y-1.5 text-[12.5px] text-ink-300 font-mono">
+          <li>• Carcass depth <span className="text-sky-700 dark:text-sky-300">D = depth − front thk − back thk</span></li>
+          <li>• Side panel L / R <span className="text-sky-700 dark:text-sky-300">D × box height</span> (mirrored)</li>
+          <li>• Top / Bottom / Row section <span className="text-sky-700 dark:text-sky-300">(width − 2×{settings.bodyThk}) × D</span></li>
+          <li>• Shelf <span className="text-sky-700 dark:text-sky-300">column width − {settings.shelfIncrease} × (D − {settings.shelfFrontSetback})</span></li>
+          <li>• Vertical divider <span className="text-sky-700 dark:text-sky-300">D × (row height − {settings.dividerDeduct})</span></li>
+          <li>• Hidden drawer front <span className="text-sky-700 dark:text-sky-300">section width − {settings.hiddenFrontDeduct}</span>, inlaid {settings.hiddenFrontInset}mm</li>
+          <li>• Drawer box (standard) <span className="text-sky-700 dark:text-sky-300">outer W − 33 − 49</span> · (hidden) <span className="text-sky-700 dark:text-sky-300">− 50 more</span></li>
+          <li>• Drawer groove <span className="text-sky-700 dark:text-sky-300">{settings.grooveWidth}mm × (slider − {settings.grooveShorter}mm), {settings.grooveFromBottom}mm from bottom</span></li>
+          <li>• Shelf pins <span className="text-sky-700 dark:text-sky-300">Ø{settings.holeDiameter}</span> · slide holes <span className="text-sky-700 dark:text-sky-300">Ø{settings.slideHoleDiameter}</span></li>
+          <li>• Hanging rail: <span className="text-sky-700 dark:text-sky-300">2× Ø{settings.bitDiameter} pilot</span> per rail (one per rail end, at rail center height)</li>
+          <li>• Hinge auto: <span className="text-sky-700 dark:text-sky-300">&lt;900→2 · 900-1799→3 · 1800-2399→4 · 2400-2999→5 · ≥3000→6</span> · cups 140mm from top &amp; bottom</li>
+          <li>• Cover thickness: <span className="text-sky-700 dark:text-sky-300">0 = auto</span> (plywood {settings.bodyThk}mm / MDF {settings.mdfThk}mm)</li>
+          <li>• New cabinets: <span className="text-sky-700 dark:text-sky-300">600 × 720 × 560</span>, toe kick OFF, MDF fronts OFF</li>
+          <li>• Cut list: span panels + backs keep <span className="text-sky-700 dark:text-sky-300">grain along the length</span>, every other piece is <span className="text-sky-700 dark:text-sky-300">rotated once (L↔W)</span>, then grain lock applies</li>
         </ul>
+        </div>
       </div>
       </div>}
 
@@ -850,6 +917,8 @@ function UsersCard({
   const [renameName, setRenameName] = useState("");
   const [renameError, setRenameError] = useState("");
   const [deleteCandidate, setDeleteCandidate] = useState<string | null>(null);
+  const [storageNotice, setStorageNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pendingImport, setPendingImport] = useState<{ json: string; fileName: string } | null>(null);
   const active = users.find((u) => u.id === activeUserId);
 
   const saveRename = (event: FormEvent) => {
@@ -865,13 +934,47 @@ function UsersCard({
     setRenameError("");
   };
 
+  const handleImportFile = (f: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(String(reader.result ?? ""));
+        if (!data || typeof data !== "object" || (!data.settings && !data.cabinets && !data.project)) {
+          setStorageNotice({ ok: false, text: "This file doesn't look like a CNC-PRO storage backup (expected settings / cabinets / project)." });
+          return;
+        }
+        setPendingImport({ json: JSON.stringify(data), fileName: f.name });
+        setStorageNotice(null);
+      } catch (err) {
+        setStorageNotice({ ok: false, text: "Could not read the backup file: " + (err as Error).message });
+      }
+    };
+    reader.readAsText(f);
+  };
+
+  const confirmImport = () => {
+    if (!pendingImport) return;
+    const res = saveRaw(userStorageKey(activeUserId, SETTINGS_VERSION), pendingImport.json);
+    if (!res.ok) {
+      setStorageNotice({ ok: false, text: `Import failed: ${res.error}` });
+      setPendingImport(null);
+      return;
+    }
+    setStorageNotice({ ok: true, text: `Imported into "${active?.name ?? "user"}". Reloading…` });
+    setPendingImport(null);
+    window.location.reload();
+  };
+
   return (
-    <div className="card p-5">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="card-h"><UsersIcon size={17} className="text-amber-600 dark:text-amber-400" /> Users</h2>
-        <Btn size="sm" onClick={() => setSwitcherOpen(true)}><UserRound size={13} /> Switch user</Btn>
+    <div className="cad-pane rounded-[5px] border border-slate-200 dark:border-white/[0.08] overflow-hidden">
+      <div className="cad-pane-header">
+        <span className="flex items-center gap-1.5 font-display text-[12.5px] font-semibold text-ink-100">
+          <UsersIcon size={15} className="text-sky-600 dark:text-sky-400" /> Users
+        </span>
+        <Btn size="sm" onClick={() => setSwitcherOpen(true)}><UserRound size={12} /> Switch user</Btn>
       </div>
-      <p className="hint mt-1">
+      <div className="p-4">
+      <p className="hint">
         Every user keeps their <b>own settings, cabinets, projects, customers and library</b> on this device. Switching users loads that user's
         saved data — changing a setting saves it to the <b>active user</b>.
       </p>
@@ -891,8 +994,8 @@ function UsersCard({
               .map((w) => (w[0] ?? "").toUpperCase())
               .join("") || "?";
           return (
-            <div key={u.id} className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 ${isActive ? "border-amber-500/40 dark:border-amber-400/40 bg-amber-50 dark:bg-amber-400/10" : "border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-ink-900/60"}`}>
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-amber-300 to-amber-600 font-display text-[12px] font-bold text-slate-950">{ini}</span>
+            <div key={u.id} className={`flex items-center gap-2.5 rounded-[4px] border px-3 py-2 ${isActive ? "border-sky-500/45 dark:border-sky-400/40 bg-sky-50/70 dark:bg-sky-400/10" : "border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-[#09101a]"}`}>
+              <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] font-display text-[12px] font-bold ${isActive ? "bg-sky-600 dark:bg-sky-400 text-white dark:text-slate-950" : "bg-slate-200 dark:bg-[#142033] text-ink-200"}`}>{ini}</span>
               <div className="min-w-0 flex-1">
                 {renameId === u.id ? (
                   <form onSubmit={saveRename} className="flex min-w-0 items-center gap-1.5">
@@ -904,14 +1007,14 @@ function UsersCard({
                       maxLength={48}
                       onChange={(e) => { setRenameName(e.target.value); setRenameError(""); }}
                     />
-                    <button type="submit" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-amber-glow text-slate-950" aria-label="Save user name" title="Save"><Check size={14} /></button>
-                    <button type="button" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink-400 hover:bg-slate-200 dark:hover:bg-white/[0.05]" aria-label="Cancel rename" title="Cancel" onClick={() => { setRenameId(null); setRenameError(""); }}><X size={14} /></button>
+                    <button type="submit" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] bg-sky-600 dark:bg-sky-400 text-white dark:text-slate-950" aria-label="Save user name" title="Save"><Check size={14} /></button>
+                    <button type="button" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] text-ink-400 hover:bg-slate-200 dark:hover:bg-white/[0.05]" aria-label="Cancel rename" title="Cancel" onClick={() => { setRenameId(null); setRenameError(""); }}><X size={14} /></button>
                     {renameError && <span className="text-[10px] text-red-700 dark:text-red-300" role="alert">{renameError}</span>}
                   </form>
                 ) : (
                   <>
-                    <div className={`truncate text-[13px] font-semibold ${isActive ? "text-amber-900 dark:text-amber-200" : "text-ink-100"}`}>{u.name}</div>
-                    <div className="font-mono text-[10px] text-ink-400">
+                    <div className={`truncate text-[13px] font-semibold ${isActive ? "text-sky-900 dark:text-sky-200" : "text-ink-100"}`}>{u.name}</div>
+                    <div className="font-mono text-[10px] tabular-nums text-ink-400">
                       {savedSettings ? `${savedSettings.bodyThk ?? "?"}mm board · ${profileCount} slide profiles · ${lengthCount} lengths` : "No saved setup yet"}
                       {!isActive && ` · last used ${new Date(u.lastActive).toLocaleDateString()}`}
                     </div>
@@ -919,7 +1022,7 @@ function UsersCard({
                 )}
               </div>
               {isActive ? (
-                <span className="rounded-md bg-amber-500/15 dark:bg-amber-400/15 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800 dark:text-amber-300">Active</span>
+                <Chip tone="cobalt">Active</Chip>
               ) : (
                 <Btn size="sm" onClick={() => onSwitchUser(u.id)} title={`Open ${u.name}'s data`}>Open</Btn>
               )}
@@ -959,7 +1062,11 @@ function UsersCard({
         onCreate={(name) => onCreateUser(name)}
       />
       <div className="mt-4 flex gap-2 flex-wrap">
-        <Btn size="sm" title="Download this user's raw saved data as .json" onClick={() => exportRawStorage(active?.name ?? "user", activeUserId)}>
+        <Btn size="sm" title="Download this user's raw saved data as .json" onClick={() => {
+          const ok = exportRawStorage(active?.name ?? "user", activeUserId);
+          if (!ok) setStorageNotice({ ok: false, text: "No saved data found for this user yet." });
+          else setStorageNotice(null);
+        }}>
           <Download size={12} /> Export this user's storage
         </Btn>
         <Btn size="sm" title="Import a previously exported user-storage .json — replaces the active user's saved data" onClick={() => importRef.current?.click()}>
@@ -972,23 +1079,36 @@ function UsersCard({
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
-            if (f) importRawStorage(f, activeUserId, active?.name ?? "user");
+            if (f) handleImportFile(f);
             e.target.value = "";
           }}
         />
+      </div>
+      {pendingImport && (
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-amber-400/50 bg-amber-50 dark:bg-amber-400/10 px-3 py-2 text-[11.5px] text-amber-900 dark:text-amber-200">
+          <span>Replace “{active?.name ?? "user"}”'s saved data with <b>{pendingImport.fileName}</b>?</span>
+          <div className="flex items-center gap-1.5">
+            <Btn size="sm" variant="ghost" onClick={() => setPendingImport(null)}>Cancel</Btn>
+            <Btn size="sm" variant="warn" onClick={confirmImport}>Confirm import</Btn>
+          </div>
+        </div>
+      )}
+      {storageNotice && (
+        <div className={`mt-2.5 flex items-center justify-between gap-2 rounded-[4px] border px-3 py-2 text-[11.5px] ${storageNotice.ok ? "border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-400/30 dark:bg-sky-400/10 dark:text-sky-200" : "border-red-300 bg-red-50 text-red-800 dark:border-red-400/30 dark:bg-red-400/10 dark:text-red-200"}`} role="status">
+          <span>{storageNotice.text}</span>
+          <button type="button" className="text-[11px] font-semibold underline" onClick={() => setStorageNotice(null)}>Dismiss</button>
+        </div>
+      )}
       </div>
     </div>
   );
 }
 
 /** export only the ACTIVE user's raw storage blob */
-function exportRawStorage(userName: string, activeUserId: string) {
+function exportRawStorage(userName: string, activeUserId: string): boolean {
   try {
     const data = loadRaw(userStorageKey(activeUserId, SETTINGS_VERSION));
-    if (!data) {
-      alert("No saved data found for this user yet.");
-      return;
-    }
+    if (!data) return false;
     const blob = new Blob([data], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -996,32 +1116,10 @@ function exportRawStorage(userName: string, activeUserId: string) {
     a.download = `cnc-user-${userName.replace(/[^\w\- ]+/g, "")}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-  } catch {}
-}
-
-/** import a previously exported user-storage backup into the ACTIVE user */
-function importRawStorage(f: File, activeUserId: string, userName: string) {
-  const reader = new FileReader();
-  reader.onload = () => {
-    try {
-      const data = JSON.parse(String(reader.result ?? ""));
-      if (!data || typeof data !== "object" || (!data.settings && !data.cabinets && !data.project)) {
-        alert("This file doesn't look like a CNC-PRO storage backup (expected settings / cabinets / project).");
-        return;
-      }
-      if (!confirm(`Import this backup into "${userName}"'s storage? Their current saved data will be replaced.`)) return;
-      const res = saveRaw(userStorageKey(activeUserId, SETTINGS_VERSION), JSON.stringify(data));
-      if (!res.ok) {
-        alert(`Import failed: ${res.error}`);
-        return;
-      }
-      alert(`Imported into "${userName}". Reloading…`);
-      window.location.reload();
-    } catch (err) {
-      alert("Could not read the backup file: " + (err as Error).message);
-    }
-  };
-  reader.readAsText(f);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function OfflineStoragePanel({ userId, onSaveCurrent }: { userId?: string; onSaveCurrent?: () => { ok: boolean; error?: string } }) {
@@ -1029,6 +1127,8 @@ function OfflineStoragePanel({ userId, onSaveCurrent }: { userId?: string; onSav
   const [backs, setBacks] = useState(() => listBackups(SETTINGS_VERSION, userId));
   const [restoreCandidate, setRestoreCandidate] = useState<string | null>(null);
   const [restoreMessage, setRestoreMessage] = useState("");
+  const [clearBackupsArmed, setClearBackupsArmed] = useState(false);
+  const [diagNotice, setDiagNotice] = useState<string | null>(null);
   const [log, setLog] = useState(() => {
     try {
       return localStorage.getItem("cnc-error-log") || "";
@@ -1045,7 +1145,7 @@ function OfflineStoragePanel({ userId, onSaveCurrent }: { userId?: string; onSav
       } catch {}
     }, 3000);
     return () => clearInterval(id);
-  }, []);
+  }, [userId]);
   const userBackupPrefix = userId ? `cnc-backup-v${SETTINGS_VERSION}-u-${userId}-` : "";
   const restorableBackups = userId ? backs.filter((backup) => backup.key.startsWith(userBackupPrefix)) : backs;
   const clearableBackups = userId ? restorableBackups : backs;
@@ -1072,38 +1172,43 @@ function OfflineStoragePanel({ userId, onSaveCurrent }: { userId?: string; onSav
     window.location.reload();
   };
   return (
-    <div className="card p-5 border-amber-500/30 dark:border-amber-400/20">
-      <h2 className="card-h"><HardDrive size={17} className="text-amber-600 dark:text-amber-400" /> Offline & Plane Mode — Storage Diagnostics</h2>
-      <p className="hint mt-1">100% offline — no CDN, no fonts, no cloud. Works file://, PWA, plane mode. Auto-migration, quota handling, IndexedDB fallback, backup rotation.</p>
+    <div className="cad-pane rounded-[5px] border border-slate-200 dark:border-white/[0.08] overflow-hidden">
+      <div className="cad-pane-header">
+        <span className="flex items-center gap-1.5 font-display text-[12.5px] font-semibold text-ink-100">
+          <HardDrive size={15} className="text-sky-600 dark:text-sky-400" /> Offline &amp; Plane Mode — Storage Diagnostics
+        </span>
+      </div>
+      <div className="p-4">
+      <p className="hint">100% offline — no CDN, no fonts, no cloud. Works file://, PWA, plane mode. Auto-migration, quota handling, IndexedDB fallback, backup rotation.</p>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-slate-200 dark:border-white/[0.07] bg-slate-50 dark:bg-ink-900/60 p-3">
-          <div className="text-[11px] uppercase tracking-wide text-ink-400">LocalStorage used</div>
-          <div className="mt-1 font-mono text-[18px] font-bold text-amber-700 dark:text-amber-300">{Math.round(info.used / 1024)} KB</div>
-          <div className="text-[11px] text-ink-400">{info.percent}% of ~5MB • {info.count} keys</div>
-          <div className="mt-2 h-1.5 rounded-full bg-slate-200 dark:bg-ink-700 overflow-hidden"><div className={`h-full ${info.percent > 85 ? "bg-red-500 dark:bg-red-400" : info.percent > 70 ? "bg-amber-500 dark:bg-amber-400" : "bg-emerald-500 dark:bg-emerald-400"}`} style={{ width: `${Math.min(100, info.percent)}%` }} /></div>
+        <div className="rounded-[4px] border border-slate-200 dark:border-white/[0.07] bg-slate-50 dark:bg-[#09101a] p-3">
+          <div className="text-[10.5px] uppercase tracking-wide font-semibold text-ink-400">LocalStorage used</div>
+          <div className="mt-1 font-mono text-[18px] font-bold tabular-nums text-sky-700 dark:text-sky-300">{Math.round(info.used / 1024)} KB</div>
+          <div className="text-[11px] font-mono tabular-nums text-ink-400">{info.percent}% of ~5MB • {info.count} keys</div>
+          <div className="mt-2 h-1.5 rounded-[3px] bg-slate-200 dark:bg-ink-700 overflow-hidden"><div className={`h-full ${info.percent > 85 ? "bg-red-500 dark:bg-red-400" : info.percent > 70 ? "bg-amber-500 dark:bg-amber-400" : "bg-emerald-500 dark:bg-emerald-400"}`} style={{ width: `${Math.min(100, info.percent)}%` }} /></div>
         </div>
-        <div className="rounded-xl border border-slate-200 dark:border-white/[0.07] bg-slate-50 dark:bg-ink-900/60 p-3">
-          <div className="text-[11px] uppercase tracking-wide text-ink-400">Offline mode</div>
+        <div className="rounded-[4px] border border-slate-200 dark:border-white/[0.07] bg-slate-50 dark:bg-[#09101a] p-3">
+          <div className="text-[10.5px] uppercase tracking-wide font-semibold text-ink-400">Offline mode</div>
           <div className="mt-1 flex items-center gap-2">
-            {typeof navigator !== "undefined" && !navigator.onLine ? <WifiOff size={16} className="text-amber-600 dark:text-amber-300" /> : <ShieldCheck size={16} className="text-emerald-600 dark:text-emerald-400" />}
-            <span className="font-mono text-[13px] text-ink-100">{location.protocol === "file:" ? "FILE:// SINGLE-FILE" : typeof navigator !== "undefined" && navigator.onLine ? "ONLINE (but offline-ready)" : "OFFLINE / PLANE MODE"}</span>
+            {typeof navigator !== "undefined" && !navigator.onLine ? <WifiOff size={15} className="text-amber-600 dark:text-amber-300" /> : <ShieldCheck size={15} className="text-emerald-600 dark:text-emerald-400" />}
+            <span className="font-mono text-[12.5px] text-ink-100">{location.protocol === "file:" ? "FILE:// SINGLE-FILE" : typeof navigator !== "undefined" && navigator.onLine ? "ONLINE (offline-ready)" : "OFFLINE / PLANE MODE"}</span>
           </div>
           <div className="text-[11px] text-ink-400 mt-1">SW: {"serviceWorker" in navigator ? (location.protocol === "file:" ? "N/A file:// (single-file works)" : "supported — v18 offline cache") : "not supported"}</div>
         </div>
-        <div className="rounded-xl border border-slate-200 dark:border-white/[0.07] bg-slate-50 dark:bg-ink-900/60 p-3">
-          <div className="text-[11px] uppercase tracking-wide text-ink-400">Backups (last 5 kept)</div>
-          <div className="mt-1 font-mono text-[13px] text-ink-100">{userId ? restorableBackups.length : backs.length} backups</div>
+        <div className="rounded-[4px] border border-slate-200 dark:border-white/[0.07] bg-slate-50 dark:bg-[#09101a] p-3">
+          <div className="text-[10.5px] uppercase tracking-wide font-semibold text-ink-400">Backups (last 5 kept)</div>
+          <div className="mt-1 font-mono text-[13px] tabular-nums text-ink-100">{userId ? restorableBackups.length : backs.length} backups</div>
           <div className="text-[11px] text-ink-400">Auto every 60s • rotation • IndexedDB fallback</div>
           <div className="mt-2 flex gap-1.5 flex-wrap">
             {(userId ? restorableBackups : backs).slice(0, 3).map((b) => (
-              <span key={b.key} className="rounded bg-slate-200/80 dark:bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-mono text-ink-400">{b.date.slice(0, 19)} {Math.round(b.size / 1024)}KB</span>
+              <span key={b.key} className="rounded-[3px] bg-slate-200/80 dark:bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-mono tabular-nums text-ink-400">{b.date.slice(0, 19)} {Math.round(b.size / 1024)}KB</span>
             ))}
           </div>
         </div>
       </div>
 
-      <div className="mt-4 rounded-lg border border-slate-200 dark:border-white/[0.06] p-3">
+      <div className="mt-4 rounded-[4px] border border-slate-200 dark:border-white/[0.07] p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="text-[12px] font-semibold text-ink-200">Restore this user’s backup</div>
@@ -1114,8 +1219,8 @@ function OfflineStoragePanel({ userId, onSaveCurrent }: { userId?: string; onSav
         {restorableBackups.length ? (
           <div className="mt-2 space-y-1">
             {restorableBackups.map((backup) => (
-              <div key={backup.key} className="flex items-center justify-between gap-2 rounded-md bg-slate-50 dark:bg-ink-900/60 border border-slate-200/70 dark:border-transparent px-2.5 py-1.5">
-                <span className="min-w-0 truncate font-mono text-[10.5px] text-ink-300">{backup.date} · {Math.max(1, Math.round(backup.size / 1024))} KB</span>
+              <div key={backup.key} className="flex items-center justify-between gap-2 rounded-[4px] bg-slate-50 dark:bg-[#09101a] border border-slate-200/70 dark:border-white/[0.05] px-2.5 py-1.5">
+                <span className="min-w-0 truncate font-mono text-[10.5px] tabular-nums text-ink-300">{backup.date} · {Math.max(1, Math.round(backup.size / 1024))} KB</span>
                 <div className="flex shrink-0 items-center gap-1">
                   {restoreCandidate === backup.key && <Btn size="sm" variant="ghost" onClick={() => setRestoreCandidate(null)}>Cancel</Btn>}
                   <Btn
@@ -1137,17 +1242,20 @@ function OfflineStoragePanel({ userId, onSaveCurrent }: { userId?: string; onSav
         )}
       </div>
 
-      <div className="mt-4 flex gap-2 flex-wrap">
-        <Btn size="sm" onClick={() => { setInfo(storageInfo()); setBacks(listBackups(SETTINGS_VERSION, userId)); }}><HardDrive size={12} /> Refresh</Btn>
+      <div className="mt-4 flex items-center gap-2 flex-wrap">
+        <Btn size="sm" onClick={() => { setInfo(storageInfo()); setBacks(listBackups(SETTINGS_VERSION, userId)); setDiagNotice(null); }}><HardDrive size={12} /> Refresh</Btn>
+        {clearBackupsArmed && <Btn size="sm" variant="ghost" onClick={() => setClearBackupsArmed(false)}>Cancel</Btn>}
         <Btn size="sm" variant="danger" disabled={!clearableBackups.length} onClick={() => {
-          if (!confirm(`Clear ${clearableBackups.length} backup${clearableBackups.length === 1 ? "" : "s"} for this user? Current project stays.`)) return;
+          if (!clearBackupsArmed) { setClearBackupsArmed(true); return; }
           clearableBackups.forEach((b) => { try { localStorage.removeItem(b.key); } catch {} });
           setBacks(listBackups(SETTINGS_VERSION, userId));
-        }}><Trash size={12} /> Clear backups</Btn>
+          setClearBackupsArmed(false);
+          setDiagNotice(`Cleared ${clearableBackups.length} backup${clearableBackups.length === 1 ? "" : "s"} for this user.`);
+        }}><Trash size={12} /> {clearBackupsArmed ? `Confirm clear (${clearableBackups.length})` : "Clear backups"}</Btn>
         <Btn size="sm" onClick={() => {
           try {
             const data = loadRaw(userId ? userStorageKey(userId, SETTINGS_VERSION) : `cnc-cabinet-designer-pro-v${SETTINGS_VERSION}`);
-            if (!data) { alert("No saved project found"); return; }
+            if (!data) { setDiagNotice("No saved project found in storage."); return; }
             const blob = new Blob([data], { type: "application/json" });
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
@@ -1155,6 +1263,7 @@ function OfflineStoragePanel({ userId, onSaveCurrent }: { userId?: string; onSav
             a.download = `cnc-backup-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`;
             a.click();
             setTimeout(() => URL.revokeObjectURL(url), 2000);
+            setDiagNotice(null);
           } catch {}
         }}><Download size={12} /> Export raw storage</Btn>
         <Btn size="sm" onClick={() => {
@@ -1164,16 +1273,23 @@ function OfflineStoragePanel({ userId, onSaveCurrent }: { userId?: string; onSav
           } catch {}
         }}>Clear error log</Btn>
       </div>
+      {diagNotice && (
+        <div className="mt-2 flex items-center justify-between gap-2 rounded-[4px] border border-sky-300 bg-sky-50 px-3 py-1.5 text-[11px] text-sky-900 dark:border-sky-400/25 dark:bg-sky-400/10 dark:text-sky-200">
+          <span>{diagNotice}</span>
+          <button type="button" className="font-semibold underline" onClick={() => setDiagNotice(null)}>Dismiss</button>
+        </div>
+      )}
 
       {log && (
-        <div className="mt-4 rounded-lg border border-red-500/30 dark:border-red-400/20 bg-red-50 dark:bg-red-400/[0.04] p-3">
+        <div className="mt-4 rounded-[4px] border border-red-500/30 dark:border-red-400/20 bg-red-50 dark:bg-red-400/[0.04] p-3">
           <div className="text-[11px] uppercase tracking-wide text-red-700 dark:text-red-300 mb-1">Error log (last 20KB, plane-mode debug)</div>
           <pre className="max-h-[120px] overflow-auto text-[10px] font-mono text-red-800 dark:text-red-200/80 whitespace-pre-wrap">{log.slice(-3000)}</pre>
         </div>
       )}
 
-      <div className="mt-4 rounded-lg border border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-white/[0.02] p-3 text-[11px] text-ink-400 leading-relaxed">
+      <div className="mt-4 rounded-[4px] border border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-white/[0.02] p-3 text-[11px] text-ink-400 leading-relaxed">
         <b className="text-ink-200">Plane mode checklist:</b> No external URLs in build (verified) • Worker inline blob works file:// • Textures procedural canvas • Downloads via Blob+fallback • Hash share links offline • 3D PNG screenshot in localStorage for BOM report • Drag-drop .json works offline • PWA manifest v2 with shortcuts • SW v2 cache-first + navigation fallback • Beforeunload dirty guard • Backup rotation + IndexedDB fallback when quota full.
+      </div>
       </div>
     </div>
   );

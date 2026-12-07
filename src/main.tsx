@@ -42,9 +42,21 @@ if (typeof window !== "undefined") {
     } catch {}
   };
 
-  window.addEventListener("error", (e) => {
-    pushLog(`ERROR ${e.message} @ ${e.filename}:${e.lineno}:${e.colno} ${e.error ? String(e.error).slice(0, 500) : ""}`);
-  });
+  window.addEventListener(
+    "error",
+    (e) => {
+      if (
+        e.message === "ResizeObserver loop completed with undelivered notifications." ||
+        e.message === "ResizeObserver loop limit exceeded"
+      ) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+      pushLog(`ERROR ${e.message} @ ${e.filename}:${e.lineno}:${e.colno} ${e.error ? String(e.error).slice(0, 500) : ""}`);
+    },
+    true,
+  );
   window.addEventListener("unhandledrejection", (e: PromiseRejectionEvent) => {
     pushLog(`UNHANDLED_REJECTION ${String(e.reason).slice(0, 800)}`);
   });

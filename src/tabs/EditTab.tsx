@@ -67,7 +67,7 @@ const L: Record<string, string> = {
   dimensions: "Dimensions",
 };
 const t = (_l: string, k: string) => L[k] ?? k;
-import { Btn, Chip, Field, Num } from "../components/ui";
+import { Btn, Chip, Field, Num, PropRow, PropSection } from "../components/ui";
 import { ThreeCanvas, type ThreeZoneSelection } from "../components/ThreeCanvas";
 import { ViewportDock } from "../components/ViewportDock";
 import { CabinetFaceSchematic } from "../components/CabinetFaceSchematic";
@@ -164,12 +164,13 @@ function splitDrawers(n: number, rowH: number, keep: DrawerSpec[] = [], slideCm?
 
 function Seg({ options, value, onChange }: { options: { v: string; l: string }[]; value: string; onChange: (v: string) => void }) {
   return (
-    <div className="inline-flex rounded-lg border border-slate-300 dark:border-ink-600/70 bg-slate-100 dark:bg-ink-900/90 p-0.5 gap-0.5">
+    <div className="inline-flex rounded-[4px] border border-slate-300 dark:border-white/[0.1] bg-slate-100 dark:bg-[#09111e] p-0.5 gap-0.5">
       {options.map((o) => (
         <button
           key={o.v}
+          type="button"
           onClick={() => onChange(o.v)}
-          className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-all ${value === o.v ? "bg-amber-glow text-white dark:text-slate-950 font-semibold" : "text-ink-300 hover:text-ink-100"}`}
+          className={`rounded-[3px] px-2 py-0.5 text-[11px] font-medium transition-colors ${value === o.v ? "bg-sky-600 dark:bg-sky-400 text-white dark:text-slate-950 font-semibold" : "text-ink-300 hover:text-ink-100"}`}
         >
           {o.l}
         </button>
@@ -195,6 +196,16 @@ export function EditTab({
   onSaveCabinetAsMethod,
   viewportSplit: controlledSplit,
   onViewportSplitChange,
+  doorsOpen: controlledDoors,
+  onToggleDoors,
+  drawersOpen: controlledDrawers,
+  onToggleDrawers,
+  explodeAmount: controlledExplode,
+  onExplodeChange,
+  showDims: controlledDims,
+  onToggleDims,
+  inspectorCollapsed: controlledInspectorCollapsed,
+  onToggleInspector,
 }: {
   cabinets: Cabinet[];
   settings: Settings;
@@ -213,6 +224,16 @@ export function EditTab({
   onSaveCabinetAsMethod?: (cab: Cabinet) => void;
   viewportSplit?: "split" | "2d" | "3d";
   onViewportSplitChange?: (mode: "split" | "2d" | "3d") => void;
+  doorsOpen?: boolean;
+  onToggleDoors?: () => void;
+  drawersOpen?: boolean;
+  onToggleDrawers?: () => void;
+  explodeAmount?: number;
+  onExplodeChange?: (value: number) => void;
+  showDims?: boolean;
+  onToggleDims?: () => void;
+  inspectorCollapsed?: boolean;
+  onToggleInspector?: () => void;
 }) {
   const cab = cabinets.find((c) => c.id === selectedId) ?? cabinets[0] ?? null;
   const cabId = cab?.id ?? null;
@@ -236,10 +257,26 @@ export function EditTab({
   const setViewportSplit = onViewportSplitChange ?? setInternalSplit;
   const [splitRatio, setSplitRatio] = useState(0.48);
 
-  const [doorsOpen, setDoorsOpen] = useState(false);
-  const [drawersOpen, setDrawersOpen] = useState(false);
-  const [explodeAmount, setExplodeAmount] = useState(0);
-  const [showDims, setShowDims] = useState(true);
+  const [internalDoors, setInternalDoors] = useState(false);
+  const doorsOpen = controlledDoors ?? internalDoors;
+  const toggleDoors = onToggleDoors ?? (() => setInternalDoors((v) => !v));
+
+  const [internalDrawers, setInternalDrawers] = useState(false);
+  const drawersOpen = controlledDrawers ?? internalDrawers;
+  const toggleDrawers = onToggleDrawers ?? (() => setInternalDrawers((v) => !v));
+
+  const [internalExplode, setInternalExplode] = useState(0);
+  const explodeAmount = controlledExplode ?? internalExplode;
+  const setExplodeAmount = onExplodeChange ?? setInternalExplode;
+
+  const [internalDims, setInternalDims] = useState(true);
+  const showDims = controlledDims ?? internalDims;
+  const toggleDims = onToggleDims ?? (() => setInternalDims((v) => !v));
+
+  const [internalInspectorCollapsed, setInternalInspectorCollapsed] = useState(false);
+  const inspectorCollapsed = controlledInspectorCollapsed ?? internalInspectorCollapsed;
+  const toggleInspector = onToggleInspector ?? (() => setInternalInspectorCollapsed((v) => !v));
+
   const [selectionLocked, setSelectionLocked] = useState(false);
   const [layers, setLayers] = useState<Record<string, boolean>>({});
   const [inspectorTab, setInspectorTab] = useState<"box" | "divisions" | "covers" | "parts">("box");
@@ -482,12 +519,18 @@ export function EditTab({
       : -1;
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_440px] 2xl:grid-cols-[minmax(0,1fr)_470px] anim-rise">
-      {/* LEFT / CENTER: Synchronized Side-by-Side Split 2D + 3D CAD Viewport */}
-      <div className="workbench-pane flex min-w-0 flex-col overflow-hidden min-h-[540px] xl:h-[calc(100vh-166px)]">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-white/[0.06] px-4 py-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-2 text-[12px]">
-            <span className="font-display text-[14px] font-semibold text-ink-100 truncate">{cab.name}</span>
+    <div
+      className={`flex-1 min-h-0 grid grid-cols-1 overflow-hidden ${
+        inspectorCollapsed
+          ? "lg:grid-cols-1"
+          : "lg:grid-cols-[minmax(0,1fr)_390px] xl:grid-cols-[minmax(0,1fr)_410px]"
+      }`}
+    >
+      {/* CENTER: Synchronized Side-by-Side Split 2D + 3D CAD Viewport */}
+      <div className="flex min-w-0 min-h-[420px] flex-col overflow-hidden bg-ink-900 dark:bg-[#0b121e]">
+        <div className="cad-pane-header flex-wrap gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-[11.5px] normal-case tracking-normal">
+            <span className="font-display text-[13px] font-bold text-ink-100 truncate">{cab.name}</span>
             <span className="text-ink-500">·</span>
             <span className="font-mono tabular-nums text-ink-300">
               {cab.width} × {cab.height} × {cab.depth} mm
@@ -498,7 +541,7 @@ export function EditTab({
             </span>
             <span className="text-ink-500">·</span>
             <span
-              className={`font-medium ${
+              className={`font-semibold ${
                 errCount > 0 ? "text-red-700 dark:text-red-300" : warnCount > 0 ? "text-orange-700 dark:text-orange-300" : "text-emerald-700 dark:text-emerald-300"
               }`}
             >
@@ -506,9 +549,8 @@ export function EditTab({
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            {/* Viewport Split Mode Toggle */}
-            <div className="inline-flex items-center rounded-md border border-slate-300 dark:border-white/[0.1] bg-slate-100 dark:bg-ink-900/90 p-0.5 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1 normal-case tracking-normal">
+            <div className="inline-flex items-center rounded-[4px] border border-slate-300 dark:border-white/[0.1] bg-slate-100 dark:bg-[#09111e] p-0.5 text-[11px]">
               {([
                 { id: "split", label: "2D + 3D" },
                 { id: "2d", label: "2D" },
@@ -518,9 +560,9 @@ export function EditTab({
                   key={m.id}
                   type="button"
                   onClick={() => setViewportSplit(m.id)}
-                  className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-medium transition-colors ${
+                  className={`inline-flex items-center gap-1 rounded-[3px] px-2 py-0.5 font-medium transition-colors ${
                     viewportSplit === m.id
-                      ? "bg-amber-glow text-white dark:text-slate-950 font-semibold"
+                      ? "bg-sky-600 dark:bg-sky-400 text-white dark:text-slate-950 font-semibold"
                       : "text-ink-300 hover:text-ink-100"
                   }`}
                 >
@@ -531,10 +573,10 @@ export function EditTab({
             </div>
 
             <Btn size="sm" variant="ghost" disabled={history.past.length === 0} onClick={undoCabinet} title="Undo last edit">
-              <Undo2 size={13} /> Undo
+              <Undo2 size={12} /> Undo
             </Btn>
             <Btn size="sm" variant="ghost" disabled={history.future.length === 0} onClick={redoCabinet} title="Redo edit">
-              <Redo2 size={13} /> Redo
+              <Redo2 size={12} /> Redo
             </Btn>
             {onDuplicate && (
               <Btn
@@ -542,7 +584,7 @@ export function EditTab({
                 title={`Duplicate — next unit number (${nextCopyName(cab.name, cabinets.map((c) => c.name))})`}
                 onClick={() => onDuplicate(cab.id)}
               >
-                <Copy size={13} /> Duplicate
+                <Copy size={12} /> Duplicate
               </Btn>
             )}
             {setLibrary && (
@@ -551,7 +593,12 @@ export function EditTab({
                 title="Save this cabinet as a reusable template"
                 onClick={() => { setTemplateName(`${cab.name} template`); setTemplateOpen(true); }}
               >
-                <Library size={13} /> Template
+                <Library size={12} /> Template
+              </Btn>
+            )}
+            {inspectorCollapsed && (
+              <Btn size="sm" variant="primary" onClick={toggleInspector} title="Show Properties Inspector">
+                Properties
               </Btn>
             )}
           </div>
@@ -559,7 +606,7 @@ export function EditTab({
 
         {setLibrary && templateOpen && (
           <form
-            className="flex flex-wrap items-center gap-2 border-b border-sky-500/25 dark:border-sky-400/20 bg-sky-50/70 dark:bg-sky-400/[0.05] px-4 py-2"
+            className="flex flex-wrap items-center gap-2 border-b border-sky-500/25 dark:border-sky-400/20 bg-sky-50/70 dark:bg-sky-400/[0.05] px-3 py-1.5"
             onSubmit={(event) => {
               event.preventDefault();
               const name = templateName.trim();
@@ -571,7 +618,7 @@ export function EditTab({
           >
             <input
               autoFocus
-              className="inp min-w-[180px] flex-1 !py-1.5 text-[12px]"
+              className="inp min-w-[180px] flex-1 !py-1 text-[12px]"
               aria-label="Template name"
               maxLength={80}
               value={templateName}
@@ -582,7 +629,7 @@ export function EditTab({
             </Btn>
             <button
               type="button"
-              className="rounded-lg px-2.5 py-1.5 text-[12px] text-ink-400 hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.05] hover:text-ink-100"
+              className="rounded-[4px] px-2.5 py-1 text-[11.5px] text-ink-400 hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.05] hover:text-ink-100"
               onClick={() => { setTemplateOpen(false); setTemplateName(""); }}
             >
               Cancel
@@ -592,7 +639,7 @@ export function EditTab({
 
         <div
           ref={splitContainerRef}
-          className="relative flex flex-1 min-h-[420px] flex-col lg:flex-row overflow-hidden bg-[#eef2f7] dark:bg-[#070b12]"
+          className="relative flex flex-1 min-h-[380px] flex-col lg:flex-row overflow-hidden bg-[#eef2f7] dark:bg-[#070b12]"
           onDragOver={(e) => {
             if (!onDropCatalogPreset || !e.dataTransfer.types.includes(CATALOG_DRAG_MIME)) return;
             e.preventDefault();
@@ -621,8 +668,8 @@ export function EditTab({
           }}
         >
           {catalogDragOver && (
-            <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-xl border-2 border-dashed border-sky-500 dark:border-sky-400 bg-sky-500/10">
-              <span className="rounded-lg border border-sky-500/40 dark:border-sky-400/40 bg-white dark:bg-[#0c1523] px-3.5 py-2 text-[12.5px] font-semibold text-sky-800 dark:text-sky-200 shadow-lg">
+            <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-[5px] border-2 border-dashed border-sky-500 dark:border-sky-400 bg-sky-500/10">
+              <span className="rounded-[4px] border border-sky-500/40 dark:border-sky-400/40 bg-white dark:bg-[#0c1523] px-3.5 py-2 text-[12px] font-semibold text-sky-800 dark:text-sky-200 shadow-lg">
                 Drop preset to create & inspect in 3D
               </span>
             </div>
@@ -631,7 +678,7 @@ export function EditTab({
           {/* LEFT SPLIT: Interactive 2D Elevation & Section */}
           {viewportSplit !== "3d" && (
             <div
-              className="min-w-0 min-h-[260px] flex-1 overflow-hidden border-b lg:border-b-0 border-slate-200 dark:border-white/[0.08]"
+              className="min-w-0 min-h-[240px] flex-1 overflow-hidden border-b lg:border-b-0 border-slate-200 dark:border-white/[0.08]"
               style={viewportSplit === "split" ? { flexBasis: `${Math.round(splitRatio * 100)}%`, flexGrow: 0, flexShrink: 0 } : undefined}
             >
               <CadSplit2DCanvas
@@ -662,58 +709,24 @@ export function EditTab({
               aria-orientation="vertical"
               title="Drag to resize 2D / 3D split"
               onPointerDown={startSplitDrag}
-              className="hidden lg:flex w-1.5 shrink-0 cursor-col-resize items-center justify-center bg-slate-200 dark:bg-white/[0.08] hover:bg-sky-500 dark:hover:bg-sky-400 transition-colors"
-            >
-              <span className="h-8 w-0.5 rounded bg-slate-400 dark:bg-slate-500" />
-            </div>
+              className="hidden lg:flex w-1 shrink-0 cursor-col-resize items-center justify-center bg-slate-200 dark:bg-white/[0.08] hover:bg-sky-500 dark:hover:bg-sky-400 transition-colors"
+            />
           )}
 
-          {/* RIGHT SPLIT: Synchronized 3D Viewport */}
+          {/* RIGHT SPLIT: Docked 3D Toolstrip + Synchronized 3D Viewport */}
           {viewportSplit !== "2d" && (
-            <div className="relative min-w-0 flex-1 min-h-[300px] bg-[#eef2f7] dark:bg-[#070b12]">
-              {(activeRowIndex >= 0 || activePanelKey) && (
-                <div className="absolute left-3 top-3 z-20 flex items-center gap-2 rounded-lg border border-sky-500/40 dark:border-sky-400/30 bg-white dark:bg-[#0c1523] px-2.5 py-1 text-[11.5px] text-sky-800 dark:text-sky-200 shadow-lg">
-                  <span className="font-mono tabular-nums">
-                    {activePanelKey
-                      ? `Panel: ${activePanelKey}`
-                      : `Zone: R${activeRowIndex + 1}${activeColIndex >= 0 ? ` · C${activeColIndex + 1}` : ""}`}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onSelectZone?.(null)}
-                    className="text-ink-400 hover:text-ink-100"
-                  >
-                    Clear
-                  </button>
-                </div>
-              )}
-
-              <ThreeCanvas
-                cabinets={single}
-                settings={settings}
-                quality="default"
-                showDims={showDims}
-                doorsOpen={doorsOpen}
-                drawersOpen={drawersOpen}
-                explodeAmount={explodeAmount}
-                selectedCabinetId={cab.id}
-                selectedPanelKey={activePanelKey}
-                selectionLocked={selectionLocked}
-                onSelectZone={handle3DSelectZone}
-                onReady={(v) => (viewer.current = v)}
-                className="h-full w-full"
-              />
-
+            <div className="flex min-w-0 flex-1 min-h-[280px] flex-col overflow-hidden bg-[#eef2f7] dark:bg-[#070b12]">
               <ViewportDock
+                docked
                 onPreset={(preset) => viewer.current?.setView(preset)}
                 doorsOpen={doorsOpen}
-                onToggleDoors={() => setDoorsOpen((v) => !v)}
+                onToggleDoors={toggleDoors}
                 drawersOpen={drawersOpen}
-                onToggleDrawers={() => setDrawersOpen((v) => !v)}
+                onToggleDrawers={toggleDrawers}
                 explodeAmount={explodeAmount}
                 onExplodeChange={setExplodeAmount}
                 showDims={showDims}
-                onToggleDims={() => setShowDims((v) => !v)}
+                onToggleDims={toggleDims}
                 layers={layers}
                 onLayerChange={(k, v) => {
                   setLayers((s) => ({ ...s, [k]: v }));
@@ -723,15 +736,51 @@ export function EditTab({
                 onToggleSelectionLock={() => setSelectionLocked((v) => !v)}
                 compact
               />
+
+              <div className="relative min-w-0 flex-1 min-h-0">
+                {(activeRowIndex >= 0 || activePanelKey) && (
+                  <div className="absolute left-2.5 top-2.5 z-20 flex items-center gap-2 rounded-[4px] border border-sky-500/40 dark:border-sky-400/30 bg-white/95 dark:bg-[#0c1523]/95 px-2 py-0.5 text-[11px] text-sky-800 dark:text-sky-200 shadow-sm">
+                    <span className="font-mono tabular-nums">
+                      {activePanelKey
+                        ? `Panel: ${activePanelKey}`
+                        : `Zone: R${activeRowIndex + 1}${activeColIndex >= 0 ? ` · C${activeColIndex + 1}` : ""}`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onSelectZone?.(null)}
+                      className="text-ink-400 hover:text-ink-100"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                )}
+
+                <ThreeCanvas
+                  cabinets={single}
+                  settings={settings}
+                  quality="default"
+                  showDims={showDims}
+                  doorsOpen={doorsOpen}
+                  drawersOpen={drawersOpen}
+                  explodeAmount={explodeAmount}
+                  selectedCabinetId={cab.id}
+                  selectedPanelKey={activePanelKey}
+                  selectionLocked={selectionLocked}
+                  onSelectZone={handle3DSelectZone}
+                  onReady={(v) => (viewer.current = v)}
+                  className="h-full w-full"
+                />
+              </div>
             </div>
           )}
         </div>
       </div>
 
-      {/* RIGHT: Contextual Parametric Inspector (Cabinet / Zone / Selected Panel) */}
-      <div className="workbench-pane flex min-w-0 flex-col overflow-hidden xl:h-[calc(100vh-166px)]">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-white/[0.06] bg-slate-50/90 dark:bg-ink-950/60 p-1.5">
-          <div className="flex items-center gap-1 flex-1 min-w-0 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
+      {/* RIGHT: Polyboard Docked Parametric Properties Inspector */}
+      {!inspectorCollapsed && (
+      <div className="flex min-w-0 min-h-0 flex-col overflow-hidden border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-white/[0.08] bg-ink-900 dark:bg-[#0b121e]">
+        <div className="flex items-center justify-between gap-1.5 border-b border-slate-200 dark:border-white/[0.08] bg-slate-100/90 dark:bg-[#09111e] px-2 py-1">
+          <div className="flex items-center gap-0.5 flex-1 min-w-0 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
             {([
               { id: "box", label: "Box & Dims" },
               { id: "divisions", label: "Divisions" },
@@ -747,8 +796,8 @@ export function EditTab({
                   }
                   setInspectorTab(tabItem.id);
                 }}
-                className={`subview-btn flex-1 justify-center ${
-                  !activePanelKey && inspectorTab === tabItem.id ? "active text-sky-700 dark:text-sky-300" : ""
+                className={`cad-toolbtn ${
+                  !activePanelKey && inspectorTab === tabItem.id ? "active" : ""
                 }`}
               >
                 <span>{tabItem.label}</span>
@@ -763,14 +812,14 @@ export function EditTab({
           </div>
 
           <div
-            className="inline-flex shrink-0 items-center rounded-lg border border-slate-300 dark:border-white/[0.08] bg-slate-100 dark:bg-ink-900/90 p-0.5 text-[10.5px]"
+            className="inline-flex shrink-0 items-center rounded-[4px] border border-slate-300 dark:border-white/[0.1] bg-slate-100 dark:bg-[#0b121e] p-0.5 text-[10.5px]"
             title="Switch between clean everyday carpentry controls and full CNC machining overrides"
           >
             <button
               type="button"
               onClick={() => setInspectorMode("simple")}
-              className={`rounded-md px-2 py-1 font-medium transition-colors ${
-                inspectorMode === "simple" ? "bg-amber-glow text-white dark:text-slate-950 font-semibold" : "text-ink-300 hover:text-ink-100"
+              className={`rounded-[3px] px-1.5 py-0.5 font-medium transition-colors ${
+                inspectorMode === "simple" ? "bg-sky-600 dark:bg-sky-400 text-white dark:text-slate-950 font-semibold" : "text-ink-300 hover:text-ink-100"
               }`}
             >
               Simple
@@ -778,8 +827,8 @@ export function EditTab({
             <button
               type="button"
               onClick={() => setInspectorMode("pro")}
-              className={`rounded-md px-2 py-1 font-medium transition-colors ${
-                inspectorMode === "pro" ? "bg-amber-glow text-white dark:text-slate-950 font-semibold" : "text-ink-300 hover:text-ink-100"
+              className={`rounded-[3px] px-1.5 py-0.5 font-medium transition-colors ${
+                inspectorMode === "pro" ? "bg-sky-600 dark:bg-sky-400 text-white dark:text-slate-950 font-semibold" : "text-ink-300 hover:text-ink-100"
               }`}
             >
               Pro CNC
@@ -787,7 +836,7 @@ export function EditTab({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        <div className="flex-1 overflow-y-auto p-2.5 space-y-2.5">
           {activePanelKey ? (
             <PanelInspector
               cabinet={cab}
@@ -820,288 +869,274 @@ export function EditTab({
                       compact
                     />
                   )}
-                  <div className="space-y-3">
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      <Field label="Active cabinet">
-                        <select className="inp !py-1.5 text-[12.5px]" value={cab.id} onChange={(e) => setSelectedId(e.target.value)}>
-                          {cabinets.map((c) => (
-                            <option key={c.id} value={c.id}>{c.name} — {c.width}×{c.height}×{c.depth}</option>
-                          ))}
-                        </select>
-                      </Field>
-                      <Field label="Cabinet name">
-                        <input className="inp !py-1.5 text-[12.5px]" value={cab.name} onChange={(e) => updateCabinet(cab.id, (c) => ({ ...c, name: e.target.value }))} />
-                      </Field>
-                    </div>
 
-                    {/* Manufacturing Method selector */}
-                    <div className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50/75 dark:bg-ink-950/60 p-2.5">
-                      <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <span className="flex items-center gap-1.5 text-[11px] font-semibold text-ink-200">
-                          <Wrench size={12} className="text-sky-600 dark:text-sky-400" /> Manufacturing Method
-                        </span>
-                        <div className="flex items-center gap-2.5">
-                          {onSaveCabinetAsMethod && (
-                            <button
-                              type="button"
-                              onClick={() => onSaveCabinetAsMethod(cab)}
-                              className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 dark:text-emerald-300 dark:hover:text-emerald-200"
-                              title="Capture this cabinet's construction & board/boring specs as a reusable Method"
-                            >
-                              + Save as Method
-                            </button>
-                          )}
-                          {onOpenMethods && (
-                            <button
-                              type="button"
-                              onClick={onOpenMethods}
-                              className="text-[11px] font-semibold text-sky-700 hover:text-sky-800 dark:text-sky-300 dark:hover:text-sky-200"
-                            >
-                              Configure Rules…
-                            </button>
-                          )}
-                        </div>
+                  <PropSection
+                    title="Unit & Method"
+                    icon={<Wrench size={11} className="text-sky-600 dark:text-sky-400" />}
+                    right={
+                      <div className="flex items-center gap-2">
+                        {onSaveCabinetAsMethod && (
+                          <button
+                            type="button"
+                            onClick={() => onSaveCabinetAsMethod(cab)}
+                            className="text-[10.5px] font-semibold text-emerald-700 hover:text-emerald-800 dark:text-emerald-300 dark:hover:text-emerald-200"
+                            title="Capture this cabinet's construction & board/boring specs as a reusable Method"
+                          >
+                            + Save Method
+                          </button>
+                        )}
+                        {onOpenMethods && (
+                          <button
+                            type="button"
+                            onClick={onOpenMethods}
+                            className="text-[10.5px] font-semibold text-sky-700 hover:text-sky-800 dark:text-sky-300 dark:hover:text-sky-200"
+                          >
+                            Rules…
+                          </button>
+                        )}
                       </div>
+                    }
+                  >
+                    <PropRow label="Active cabinet">
+                      <select className="inp !py-1 text-[11.5px]" value={cab.id} onChange={(e) => setSelectedId(e.target.value)}>
+                        {cabinets.map((c) => (
+                          <option key={c.id} value={c.id}>{c.name} — {c.width}×{c.height}×{c.depth}</option>
+                        ))}
+                      </select>
+                    </PropRow>
+                    <PropRow label="Cabinet name">
+                      <input className="inp !py-1 text-[11.5px]" value={cab.name} onChange={(e) => updateCabinet(cab.id, (c) => ({ ...c, name: e.target.value }))} />
+                    </PropRow>
+                    <PropRow label="Method">
                       <select
-                        className="inp !py-1.5 text-[12px]"
+                        className="inp !py-1 text-[11.5px]"
                         value={cab.methodId ?? ""}
                         onChange={(e) =>
                           runCabinetUpdate((c) => ({ ...c, methodId: e.target.value || undefined }))
                         }
                       >
-                        <option value="">Project Default ({activeMethod.name})</option>
+                        <option value="">Default ({activeMethod.name})</option>
                         {availableMethods.map((m) => (
                           <option key={m.id} value={m.id}>
-                            {m.name} — {m.structure.topPriority}/{m.structure.bottomPriority} · {m.structure.backMode} back
+                            {m.name} — {m.structure.topPriority}/{m.structure.bottomPriority} · {m.structure.backMode}
                           </option>
                         ))}
                       </select>
-                    </div>
+                    </PropRow>
+                  </PropSection>
 
-                <div className="grid grid-cols-4 gap-2.5">
-                  <Field label={t(lang, "width") + " mm"}><Num min={120} value={cab.width} onChange={(v) => updateCabinet(cab.id, (c) => ({ ...c, width: Math.max(120, Math.round(v)) }))} /></Field>
-                  <Field label={t(lang, "height") + " mm"}><Num min={120} value={cab.height} onChange={(v) => updateCabinet(cab.id, (c) => ({ ...c, height: Math.max(120, Math.round(v)) }))} /></Field>
-                  <Field label={t(lang, "depth") + " mm"}><Num min={50} value={cab.depth} onChange={(v) => updateCabinet(cab.id, (c) => {
-                    const depth = Math.max(50, Math.round(v));
-                    const updated = { ...c, depth };
-                    if (!c.isKitchen) return updated;
-                    const nextAutoSlide = slideDepthForCabinet(carcassDepth(updated, settings), true);
-                    return {
-                      ...updated,
-                      rows: updated.rows.map((row) => ({ ...row, columns: updateDrawerSlides(row.columns, nextAutoSlide) })),
-                    };
-                  })} /></Field>
-                  <Field label={t(lang, "qty")}><Num value={cab.qty} onChange={(v) => updateCabinet(cab.id, (c) => ({ ...c, qty: Math.max(1, Math.round(v)) }))} /></Field>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-mono tabular-nums text-ink-300">
-                  <span className="text-cyan-700 dark:text-cyan-300 font-sans font-medium">{TYPE_META[cab.type].label}</span>
-                  <span className="text-ink-500">·</span>
-                  <span>Box H {Math.round(BH)}mm</span>
-                  <span className="text-ink-500">·</span>
-                  <span className={Math.abs(rowSum - BH) < 1 ? "text-emerald-700 dark:text-emerald-300" : "text-red-700 dark:text-red-300"}>Rows Σ {Math.round(rowSum)}mm</span>
-                  <span className="text-ink-500">·</span>
-                  <span className="text-sky-700 dark:text-sky-300">{parts.reduce((a, p) => a + p.qty, 0)} parts</span>
-                </div>
-              </div>
-
-              <hr className="sep !my-3" />
-
-              <button
-                type="button"
-                onClick={() => updateCabinet(cab.id, (c) => {
-                  if (c.isKitchen) return { ...c, isKitchen: false };
-                  const slideDepthCm = slideDepthForCabinet(carcassDepth(c, settings), true);
-                  return {
-                    ...c,
-                    isKitchen: true,
-                    rows: c.rows.map((row) => ({ ...row, columns: updateDrawerSlides(row.columns, slideDepthCm) })),
-                  };
-                })}
-                className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 transition-all ${
-                  cab.isKitchen
-                    ? "border-emerald-500/50 dark:border-emerald-400/50 bg-emerald-50 dark:bg-emerald-400/12"
-                    : "border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-ink-950/60 hover:border-slate-300 dark:hover:border-white/20"
-                }`}
-              >
-                <span className="flex items-center gap-2.5">
-                  <ChefHat size={18} className={cab.isKitchen ? "text-emerald-700 dark:text-emerald-300" : "text-ink-400"} />
-                  <span className="text-left">
-                    <span className={`block font-display text-[13px] font-bold ${cab.isKitchen ? "text-emerald-800 dark:text-emerald-200" : "text-ink-200"}`}>
-                      {t(lang, "kitchenMode")}
-                    </span>
-                    <span className="block text-[10.5px] text-ink-400">Auto 450/500mm slides · shared hole pattern</span>
-                  </span>
-                </span>
-                <span className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${cab.isKitchen ? "bg-emerald-500" : "bg-ink-600"}`}>
-                  <span className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow transition-all ${cab.isKitchen ? "left-6" : "left-1"}`} />
-                </span>
-              </button>
-
-              <div>
-                <div className="field-label">One-Click Kitchen & Wardrobe Layouts</div>
-                <div className="flex flex-wrap gap-1.5">
-                  <Btn size="sm" onClick={() => applyPreset("drawers2")}>2 Drawers</Btn>
-                  <Btn size="sm" onClick={() => applyPreset("drawers3")}>3 Drawers</Btn>
-                  <Btn size="sm" onClick={() => applyPreset("drawers4")}>4 Drawers</Btn>
-                  <Btn size="sm" onClick={() => applyPreset("doubleDoor")}>Double Door</Btn>
-                  <Btn size="sm" onClick={() => applyPreset("glassDoor")}>Glass Door</Btn>
-                  <Btn size="sm" onClick={() => applyPreset("wardrobeRail")}>Wardrobe Rail</Btn>
-                  <Btn size="sm" onClick={() => applyPreset("shelves")}>Shelves</Btn>
-                  <Btn size="sm" onClick={() => applyPreset("tall")}>Tall</Btn>
-                  <Btn size="sm" onClick={() => applyPreset("split")}>Split Box</Btn>
-                  <Btn size="sm" variant="ok" onClick={fixRowTotals}>Fix Totals</Btn>
-                  <Btn size="sm" onClick={autoFitShelves}>Auto Shelves</Btn>
-                </div>
-              </div>
-
-              <div>
-                <div className="field-label">Construction</div>
-                <div className="grid grid-cols-3 gap-2">
-                  {([
-                    ["hasToeKick", t(lang, "toeKick"), `${settings.kickHeight}mm`],
-                    ["hasFronts", t(lang, "fronts"), "doors · drawers"],
-                    ["hasBack", t(lang, "back"), `${settings.backThk}mm`],
-                  ] as const).map(([key, label, sub]) => (
-                    <label
-                      key={key}
-                      className={`flex cursor-pointer flex-col gap-0.5 rounded-lg border px-2.5 py-2 transition-colors ${
-                        cab[key] !== false ? "border-sky-500/40 dark:border-sky-400/35 bg-sky-50/70 dark:bg-sky-400/[0.07]" : "border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-ink-950/50"
-                      }`}
-                    >
-                      <span className="flex items-center gap-1.5 text-[12px] text-ink-100">
-                        <input
-                          type="checkbox"
-                          className="chk"
-                          checked={cab[key] !== false}
-                          onChange={(e) => {
-                            const checked = e.target.checked;
-                            updateCabinet(cab.id, (current) => ({
-                              ...current,
-                              [key]: checked,
-                              ...(key === "hasToeKick" ? {
-                                rows: resizeRowsToTarget(
-                                  current.rows,
-                                  current.height - (checked && TYPE_META[current.type].kick ? settings.kickHeight : 0),
-                                ),
-                              } : {}),
-                            }));
-                          }}
-                        />
-                        {label}
+                  <PropSection
+                    title="Dimensions"
+                    right={
+                      <span className="font-mono text-[10px] tabular-nums text-ink-400">
+                        {TYPE_META[cab.type].label}
                       </span>
-                      <span className="text-[10px] text-ink-400 pl-6">{sub}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              {cab.hasBack !== false && (
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[11px] text-ink-400">Back material:</span>
-                  <Seg
-                    options={[
-                      { v: "veneer", l: `Veneer ${settings.backThk}mm` },
-                      { v: "plywood", l: `Plywood ${settings.bodyThk}mm` },
-                    ]}
-                    value={cab.backMaterial === "plywood" ? "plywood" : "veneer"}
-                    onChange={(v) => updateCabinet(cab.id, (c) => ({ ...c, backMaterial: v as Cabinet["backMaterial"] }))}
-                  />
-                </div>
-              )}
-
-              <Field label="Plywood material">
-                <div className="flex items-center gap-2">
-                  <select
-                    className="inp !py-1.5 text-[12.5px]"
-                    value={cab.matId ?? ""}
-                    onChange={(e) => updateCabinet(cab.id, (c) => ({ ...c, matId: e.target.value || null }))}
+                    }
                   >
-                    <option value="">Default — {plyMaterialById(settings, null).name}</option>
-                    {plyMaterialsOf(settings).map((m) => (
-                      <option key={m.id} value={m.id}>{m.name}</option>
-                    ))}
-                  </select>
-                  {cab.matId && (
-                    <span
-                      className="inline-block h-4 w-4 shrink-0 rounded-full border border-slate-300 dark:border-white/20"
-                      style={{ background: plyMaterialById(settings, cab.matId).color }}
-                    />
-                  )}
-                </div>
-              </Field>
-
-              {(inspectorMode === "pro" || showAdvancedBox || (cab.slot ?? "none") !== "none" || isNotched(cab.type)) ? (
-                <div className="space-y-3 rounded-xl border border-slate-200 dark:border-white/[0.07] bg-slate-50/80 dark:bg-ink-950/50 p-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-300">Advanced Carcass & CNC Slots</span>
-                    {inspectorMode === "simple" && (
-                      <button type="button" onClick={() => setShowAdvancedBox(false)} className="text-[11px] text-ink-400 hover:text-ink-200">
-                        Hide
-                      </button>
-                    )}
-                  </div>
-                  <Field label="Linear slot (side panels)">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <Seg
-                        options={[{ v: "none", l: "Off" }, { v: "left", l: "Left" }, { v: "right", l: "Right" }, { v: "both", l: "Both" }]}
-                        value={cab.slot ?? "none"}
-                        onChange={(v) => updateCabinet(cab.id, (c) => ({ ...c, slot: v as Cabinet["slot"] }))}
-                      />
-                      {(cab.slot ?? "none") !== "none" && (
-                        <>
-                          <Num
-                            className="!w-[72px] !py-1 !px-2"
-                            value={cab.slotFromFront ?? settings.slotFromFront}
-                            onChange={(v) => updateCabinet(cab.id, (c) => ({ ...c, slotFromFront: Math.max(10, Math.round(v)) }))}
-                          />
-                          <span className="text-[10.5px] text-ink-400">mm from front ({settings.slotWidth}mm wide)</span>
-                          {cab.slotFromFront != null && (
-                            <Btn size="sm" variant="ghost" onClick={() => updateCabinet(cab.id, (c) => ({ ...c, slotFromFront: null }))}>Reset</Btn>
-                          )}
-                        </>
-                      )}
+                    <PropRow label={t(lang, "width") + " (mm)"}>
+                      <Num className="!py-1 !text-[11.5px]" min={120} value={cab.width} onChange={(v) => updateCabinet(cab.id, (c) => ({ ...c, width: Math.max(120, Math.round(v)) }))} />
+                    </PropRow>
+                    <PropRow label={t(lang, "height") + " (mm)"}>
+                      <Num className="!py-1 !text-[11.5px]" min={120} value={cab.height} onChange={(v) => updateCabinet(cab.id, (c) => ({ ...c, height: Math.max(120, Math.round(v)) }))} />
+                    </PropRow>
+                    <PropRow label={t(lang, "depth") + " (mm)"}>
+                      <Num className="!py-1 !text-[11.5px]" min={50} value={cab.depth} onChange={(v) => updateCabinet(cab.id, (c) => {
+                        const depth = Math.max(50, Math.round(v));
+                        const updated = { ...c, depth };
+                        if (!c.isKitchen) return updated;
+                        const nextAutoSlide = slideDepthForCabinet(carcassDepth(updated, settings), true);
+                        return {
+                          ...updated,
+                          rows: updated.rows.map((row) => ({ ...row, columns: updateDrawerSlides(row.columns, nextAutoSlide) })),
+                        };
+                      })} />
+                    </PropRow>
+                    <PropRow label={t(lang, "qty")}>
+                      <Num className="!py-1 !text-[11.5px]" value={cab.qty} onChange={(v) => updateCabinet(cab.id, (c) => ({ ...c, qty: Math.max(1, Math.round(v)) }))} />
+                    </PropRow>
+                    <div className="flex flex-wrap items-center gap-2 border-t border-slate-200/70 dark:border-white/[0.06] bg-slate-50/70 dark:bg-[#09111e]/70 px-2.5 py-1.5 text-[11px] font-mono tabular-nums text-ink-300">
+                      <span>Box H {Math.round(BH)}mm</span>
+                      <span className="text-ink-500">·</span>
+                      <span className={Math.abs(rowSum - BH) < 1 ? "text-emerald-700 dark:text-emerald-300" : "text-red-700 dark:text-red-300"}>Rows Σ {Math.round(rowSum)}mm</span>
+                      <span className="text-ink-500">·</span>
+                      <span className="text-sky-700 dark:text-sky-300">{parts.reduce((a, p) => a + p.qty, 0)} parts</span>
                     </div>
-                  </Field>
+                  </PropSection>
 
-                  {isNotched(cab.type) && (
-                    <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-ink-950/60 p-3">
-                      <h4 className="text-[12.5px] font-semibold text-ink-100">{cab.type} Notch Cut-outs</h4>
-                      <p className="hint mt-1">
-                        {cab.type === "L"
-                          ? "Rectangular notch removed from the top-front corner of both side panels."
-                          : "Two notches on both side panels: top-front corner and mid-panel."}
-                      </p>
-                      <div className="grid grid-cols-2 gap-2.5 mt-2.5">
-                        {cab.type === "L" ? (
-                          <>
-                            <Field label="Notch width lCutW (mm)"><Num value={cab.lCutW} onChange={(v) => updateCabinet(cab.id, (c) => ({ ...c, lCutW: v }))} /></Field>
-                            <Field label="Notch height lCutH (mm)"><Num value={cab.lCutH} onChange={(v) => updateCabinet(cab.id, (c) => ({ ...c, lCutH: v }))} /></Field>
-                          </>
-                        ) : (
-                          <>
-                            <Field label="Notch width cCutW (mm)"><Num value={cab.cCutW} onChange={(v) => updateCabinet(cab.id, (c) => ({ ...c, cCutW: v }))} /></Field>
-                            <Field label="Top notch height cCutTopH (mm)"><Num value={cab.cCutTopH} onChange={(v) => updateCabinet(cab.id, (c) => ({ ...c, cCutTopH: v }))} /></Field>
-                            <Field label="Mid notch height cCutMidH (mm)"><Num value={cab.cCutMidH} onChange={(v) => updateCabinet(cab.id, (c) => ({ ...c, cCutMidH: v }))} /></Field>
-                            <Field label="Mid offset from floor (mm)"><Num value={cab.cCutOffsetFromBottom} onChange={(v) => updateCabinet(cab.id, (c) => ({ ...c, cCutOffsetFromBottom: v }))} /></Field>
-                          </>
+                  <PropSection title="Construction & Material">
+                    <PropRow label={t(lang, "kitchenMode")}>
+                      <button
+                        type="button"
+                        onClick={() => updateCabinet(cab.id, (c) => {
+                          if (c.isKitchen) return { ...c, isKitchen: false };
+                          const slideDepthCm = slideDepthForCabinet(carcassDepth(c, settings), true);
+                          return {
+                            ...c,
+                            isKitchen: true,
+                            rows: c.rows.map((row) => ({ ...row, columns: updateDrawerSlides(row.columns, slideDepthCm) })),
+                          };
+                        })}
+                        className={`flex w-full items-center justify-between rounded-[4px] border px-2 py-1 text-[11px] font-medium transition-colors ${
+                          cab.isKitchen
+                            ? "border-emerald-500/45 bg-emerald-50 text-emerald-800 dark:border-emerald-400/45 dark:bg-emerald-400/12 dark:text-emerald-200"
+                            : "border-slate-300 dark:border-white/[0.1] bg-white dark:bg-[#0b121e] text-ink-300"
+                        }`}
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <ChefHat size={13} />
+                          <span>{cab.isKitchen ? "Enabled (450/500mm)" : "Disabled"}</span>
+                        </span>
+                        <span className="font-mono text-[10px]">{cab.isKitchen ? "ON" : "OFF"}</span>
+                      </button>
+                    </PropRow>
+                    <PropRow label="Shell Parts">
+                      <div className="flex flex-wrap gap-2 py-0.5">
+                        {([
+                          ["hasToeKick", t(lang, "toeKick")],
+                          ["hasFronts", t(lang, "fronts")],
+                          ["hasBack", t(lang, "back")],
+                        ] as const).map(([key, label]) => (
+                          <label key={key} className="inline-flex items-center gap-1 cursor-pointer text-[11px] text-ink-200">
+                            <input
+                              type="checkbox"
+                              className="chk !h-3.5 !w-3.5"
+                              checked={cab[key] !== false}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                updateCabinet(cab.id, (current) => ({
+                                  ...current,
+                                  [key]: checked,
+                                  ...(key === "hasToeKick" ? {
+                                    rows: resizeRowsToTarget(
+                                      current.rows,
+                                      current.height - (checked && TYPE_META[current.type].kick ? settings.kickHeight : 0),
+                                    ),
+                                  } : {}),
+                                }));
+                              }}
+                            />
+                            <span>{label}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </PropRow>
+                    {cab.hasBack !== false && (
+                      <PropRow label="Back material">
+                        <Seg
+                          options={[
+                            { v: "veneer", l: `Veneer ${settings.backThk}mm` },
+                            { v: "plywood", l: `Ply ${settings.bodyThk}mm` },
+                          ]}
+                          value={cab.backMaterial === "plywood" ? "plywood" : "veneer"}
+                          onChange={(v) => updateCabinet(cab.id, (c) => ({ ...c, backMaterial: v as Cabinet["backMaterial"] }))}
+                        />
+                      </PropRow>
+                    )}
+                    <PropRow label="Plywood">
+                      <div className="flex items-center gap-1.5">
+                        <select
+                          className="inp !py-1 text-[11.5px]"
+                          value={cab.matId ?? ""}
+                          onChange={(e) => updateCabinet(cab.id, (c) => ({ ...c, matId: e.target.value || null }))}
+                        >
+                          <option value="">Default — {plyMaterialById(settings, null).name}</option>
+                          {plyMaterialsOf(settings).map((m) => (
+                            <option key={m.id} value={m.id}>{m.name}</option>
+                          ))}
+                        </select>
+                        {cab.matId && (
+                          <span
+                            className="inline-block h-3.5 w-3.5 shrink-0 rounded-[3px] border border-slate-300 dark:border-white/20"
+                            style={{ background: plyMaterialById(settings, cab.matId).color }}
+                          />
                         )}
                       </div>
+                    </PropRow>
+                  </PropSection>
+
+                  <PropSection title="One-Click Layouts">
+                    <div className="p-2 flex flex-wrap gap-1">
+                      <Btn size="sm" onClick={() => applyPreset("drawers2")}>2 Drawers</Btn>
+                      <Btn size="sm" onClick={() => applyPreset("drawers3")}>3 Drawers</Btn>
+                      <Btn size="sm" onClick={() => applyPreset("drawers4")}>4 Drawers</Btn>
+                      <Btn size="sm" onClick={() => applyPreset("doubleDoor")}>Double Door</Btn>
+                      <Btn size="sm" onClick={() => applyPreset("glassDoor")}>Glass Door</Btn>
+                      <Btn size="sm" onClick={() => applyPreset("wardrobeRail")}>Wardrobe Rail</Btn>
+                      <Btn size="sm" onClick={() => applyPreset("shelves")}>Shelves</Btn>
+                      <Btn size="sm" onClick={() => applyPreset("tall")}>Tall</Btn>
+                      <Btn size="sm" onClick={() => applyPreset("split")}>Split Box</Btn>
+                      <Btn size="sm" variant="ok" onClick={fixRowTotals}>Fix Totals</Btn>
+                      <Btn size="sm" onClick={autoFitShelves}>Auto Shelves</Btn>
                     </div>
+                  </PropSection>
+
+                  {(inspectorMode === "pro" || showAdvancedBox || (cab.slot ?? "none") !== "none" || isNotched(cab.type)) ? (
+                    <PropSection
+                      title="Advanced Carcass & CNC Slots"
+                      right={
+                        inspectorMode === "simple" ? (
+                          <button type="button" onClick={() => setShowAdvancedBox(false)} className="text-[10.5px] text-ink-400 hover:text-ink-200">
+                            Hide
+                          </button>
+                        ) : undefined
+                      }
+                    >
+                      <PropRow label="Linear slot">
+                        <div className="space-y-1.5">
+                          <Seg
+                            options={[{ v: "none", l: "Off" }, { v: "left", l: "Left" }, { v: "right", l: "Right" }, { v: "both", l: "Both" }]}
+                            value={cab.slot ?? "none"}
+                            onChange={(v) => updateCabinet(cab.id, (c) => ({ ...c, slot: v as Cabinet["slot"] }))}
+                          />
+                          {(cab.slot ?? "none") !== "none" && (
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <Num
+                                className="!w-[68px] !py-1 !px-1.5"
+                                value={cab.slotFromFront ?? settings.slotFromFront}
+                                onChange={(v) => updateCabinet(cab.id, (c) => ({ ...c, slotFromFront: Math.max(10, Math.round(v)) }))}
+                              />
+                              <span className="text-[10px] text-ink-400">mm ({settings.slotWidth}mm)</span>
+                              {cab.slotFromFront != null && (
+                                <Btn size="sm" variant="ghost" onClick={() => updateCabinet(cab.id, (c) => ({ ...c, slotFromFront: null }))}>Reset</Btn>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </PropRow>
+
+                      {isNotched(cab.type) && (
+                        <div className="p-2.5 space-y-2 border-t border-slate-200/70 dark:border-white/[0.06]">
+                          <div className="text-[11px] font-semibold text-ink-200">{cab.type} Notch Cut-outs</div>
+                          <div className="grid grid-cols-2 gap-2">
+                            {cab.type === "L" ? (
+                              <>
+                                <Field label="Notch width lCutW (mm)"><Num value={cab.lCutW} onChange={(v) => updateCabinet(cab.id, (c) => ({ ...c, lCutW: v }))} /></Field>
+                                <Field label="Notch height lCutH (mm)"><Num value={cab.lCutH} onChange={(v) => updateCabinet(cab.id, (c) => ({ ...c, lCutH: v }))} /></Field>
+                              </>
+                            ) : (
+                              <>
+                                <Field label="Notch width cCutW (mm)"><Num value={cab.cCutW} onChange={(v) => updateCabinet(cab.id, (c) => ({ ...c, cCutW: v }))} /></Field>
+                                <Field label="Top notch cCutTopH (mm)"><Num value={cab.cCutTopH} onChange={(v) => updateCabinet(cab.id, (c) => ({ ...c, cCutTopH: v }))} /></Field>
+                                <Field label="Mid notch cCutMidH (mm)"><Num value={cab.cCutMidH} onChange={(v) => updateCabinet(cab.id, (c) => ({ ...c, cCutMidH: v }))} /></Field>
+                                <Field label="Mid floor offset (mm)"><Num value={cab.cCutOffsetFromBottom} onChange={(v) => updateCabinet(cab.id, (c) => ({ ...c, cCutOffsetFromBottom: v }))} /></Field>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </PropSection>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setShowAdvancedBox(true)}
+                      className="flex w-full items-center justify-between rounded-[4px] border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#09111e] px-2.5 py-1.5 text-[11px] text-ink-300 hover:border-sky-500/40 dark:hover:border-sky-400/35 hover:text-ink-100"
+                    >
+                      <span>Advanced Carcass & CNC Slots</span>
+                      <ChevronDown size={13} className="text-ink-400" />
+                    </button>
                   )}
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setShowAdvancedBox(true)}
-                  className="flex w-full items-center justify-between rounded-lg border border-slate-200 dark:border-white/[0.07] bg-slate-50/70 dark:bg-ink-950/40 px-3 py-2 text-[11.5px] text-ink-300 hover:border-sky-500/40 dark:hover:border-sky-400/30 hover:text-ink-100"
-                >
-                  <span>Advanced Carcass & CNC Slots</span>
-                  <ChevronDown size={14} className="text-ink-400" />
-                </button>
+                </>
               )}
-            </>
-          )}
 
           {inspectorTab === "divisions" && (
             <div className="space-y-3">
@@ -1185,7 +1220,7 @@ export function EditTab({
                 </div>
               )}
 
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 {cab.rows.map((r, ri) => {
                   if (boxView !== "all" && (r.box ?? 0) !== boxView) return null;
                   const lays = columnLayout(cab, r, settings);
@@ -1193,8 +1228,8 @@ export function EditTab({
                   return (
                     <div
                       key={r.id}
-                      className={`rounded-xl border p-3 transition-colors ${
-                        rowFocused ? "border-sky-500/60 dark:border-sky-400/50 bg-sky-50/60 dark:bg-sky-400/[0.04]" : "border-slate-200 dark:border-white/[0.08] bg-slate-50/70 dark:bg-ink-950/60"
+                      className={`rounded-[4px] border p-2.5 transition-colors ${
+                        rowFocused ? "border-sky-500/60 dark:border-sky-400/50 bg-sky-50/60 dark:bg-sky-400/[0.04]" : "border-slate-200 dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#09111e]/70"
                       }`}
                     >
                       <div className="flex items-center gap-2 flex-wrap">
@@ -1287,11 +1322,11 @@ export function EditTab({
           )}
 
           {inspectorTab === "covers" && (
-            <div className="space-y-4">
+            <div className="space-y-3">
               {!isCorner(cab.type) ? (
-                <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50/70 dark:bg-ink-950/60 p-3.5">
+                <div className="rounded-[4px] border border-slate-200 dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#09111e]/70 p-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="card-h text-[13.5px]"><Layers size={14} className="text-sky-600 dark:text-sky-400" /> Stacked boxes</h3>
+                    <h3 className="card-h text-[13px]"><Layers size={13} className="text-sky-600 dark:text-sky-400" /> Stacked boxes</h3>
                     <Btn
                       size="sm"
                       variant={stackOn(cab) ? "danger" : "ok"}
@@ -1314,13 +1349,13 @@ export function EditTab({
                       <p className="hint mt-2">
                         Separate bolted boxes — each box gets its own 2 side panels, top, bottom, and back.
                       </p>
-                      <div className="mt-3 space-y-2">
+                      <div className="mt-2.5 space-y-1.5">
                         {stackedHeights(cab).map((bh, bi) => {
                           const target = bi === 0 ? bh - (cab.hasToeKick ? settings.kickHeight : 0) : bh;
                           const bsum = cab.rows.filter((r) => (r.box ?? 0) === bi).reduce((a, r) => a + r.h, 0);
                           const isLast = bi === stackedHeights(cab).length - 1;
                           return (
-                            <div key={bi} className="flex items-center gap-2 flex-wrap rounded-lg border border-slate-200 dark:border-white/[0.06] bg-white dark:bg-ink-900/60 px-2.5 py-1.5">
+                            <div key={bi} className="flex items-center gap-2 flex-wrap rounded-[4px] border border-slate-200 dark:border-white/[0.07] bg-white dark:bg-ink-900/60 px-2 py-1.5">
                               <span className="font-mono text-[11px] text-ink-300 w-12">Box {bi + 1}</span>
                               <Num
                                 className="!w-[80px] !py-1 !px-2"
@@ -1427,13 +1462,13 @@ export function EditTab({
                   )}
                 </div>
               ) : (
-                <div className="rounded-xl border border-slate-200 dark:border-white/[0.06] bg-slate-50/70 dark:bg-ink-950/60 p-3 text-xs text-ink-400">
+                <div className="rounded-[4px] border border-slate-200 dark:border-white/[0.06] bg-slate-50/70 dark:bg-[#09111e]/60 p-2.5 text-xs text-ink-400">
                   Stacked boxes are not used on corner cabinets.
                 </div>
               )}
 
-              <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50/70 dark:bg-ink-950/60 p-3.5">
-                <h3 className="card-h text-[13.5px]"><Layers size={14} className="text-sky-600 dark:text-sky-400" /> Cover panels</h3>
+              <div className="rounded-[4px] border border-slate-200 dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#09111e]/70 p-3">
+                <h3 className="card-h text-[13px]"><Layers size={13} className="text-sky-600 dark:text-sky-400" /> Cover panels</h3>
                 <p className="hint mt-1">
                   Decorative exterior finish panels — exported to Cut List, Nesting, and DXF.
                 </p>
@@ -1516,13 +1551,13 @@ export function EditTab({
           )}
 
           {inspectorTab === "parts" && (
-            <div className="space-y-4">
+            <div className="space-y-3">
               {issues.length > 0 ? (
-                <div className="rounded-xl border border-orange-500/35 dark:border-orange-400/30 bg-orange-50/70 dark:bg-orange-500/[0.06] p-3">
-                  <div className="flex items-center gap-2 text-[12.5px] font-semibold text-orange-800 dark:text-orange-200">
-                    <AlertTriangle size={14} /> Cabinet Checks ({issues.length})
+                <div className="rounded-[4px] border border-orange-500/35 dark:border-orange-400/30 bg-orange-50/70 dark:bg-orange-500/[0.06] p-2.5">
+                  <div className="flex items-center gap-2 text-[12px] font-semibold text-orange-800 dark:text-orange-200">
+                    <AlertTriangle size={13} /> Cabinet Checks ({issues.length})
                   </div>
-                  <ul className="mt-2 space-y-1.5">
+                  <ul className="mt-1.5 space-y-1">
                     {issues.map((v, i) => (
                       <li key={i} className="text-xs flex gap-2 items-start">
                         <Chip tone={v.level === "err" ? "red" : "amber"}>{v.level === "err" ? "ERR" : "WARN"}</Chip>
@@ -1532,22 +1567,22 @@ export function EditTab({
                   </ul>
                 </div>
               ) : (
-                <div className="flex items-center gap-2 rounded-xl border border-emerald-500/35 dark:border-emerald-400/25 bg-emerald-50/70 dark:bg-emerald-500/[0.06] px-3 py-2.5 text-xs text-emerald-800 dark:text-emerald-200">
-                  <CheckCircle2 size={14} /> No geometry or hardware conflicts detected in {cab.name}.
+                <div className="flex items-center gap-2 rounded-[4px] border border-emerald-500/35 dark:border-emerald-400/25 bg-emerald-50/70 dark:bg-emerald-500/[0.06] px-2.5 py-2 text-xs text-emerald-800 dark:text-emerald-200">
+                  <CheckCircle2 size={13} /> No geometry or hardware conflicts detected in {cab.name}.
                 </div>
               )}
 
               <div>
-                <div className="mb-2 flex items-center justify-between text-[12px]">
+                <div className="mb-1.5 flex items-center justify-between text-[11.5px]">
                   <span className="flex items-center gap-1.5 font-semibold text-ink-200">
-                    <Box size={13} className="text-sky-600 dark:text-sky-400" />
+                    <Box size={12} className="text-sky-600 dark:text-sky-400" />
                     Cabinet Parts ({parts.reduce((a, p) => a + p.qty, 0)})
                   </span>
-                  <span className="font-mono text-[11px] tabular-nums text-ink-400">
+                  <span className="font-mono text-[10.5px] tabular-nums text-ink-400">
                     {parts.length} unique rows
                   </span>
                 </div>
-                <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-white/[0.07] bg-white dark:bg-ink-950/60">
+                <div className="overflow-x-auto rounded-[4px] border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#09111e]">
                   <table className="tbl w-full">
                     <thead>
                       <tr>
@@ -1564,10 +1599,10 @@ export function EditTab({
                           onClick={() => p.panelKey && onSelectZone?.({ cabinetId: cab.id, panelKey: p.panelKey })}
                           className={p.panelKey ? "cursor-pointer hover:bg-sky-50/60 dark:hover:bg-sky-400/[0.05]" : undefined}
                         >
-                          <td className="text-[12px] text-ink-100">{p.name}</td>
+                          <td className="text-[11.5px] text-ink-100">{p.name}</td>
                           <td className="text-[11px] text-ink-400">{MATERIAL_LABEL[p.material] ?? p.material}</td>
-                          <td className="text-right font-mono text-[11.5px] tabular-nums">{Math.round(p.w)} × {Math.round(p.h)}</td>
-                          <td className="text-right font-mono text-[11.5px] tabular-nums text-sky-700 dark:text-sky-300 font-medium">{p.qty}</td>
+                          <td className="text-right font-mono text-[11px] tabular-nums">{Math.round(p.w)} × {Math.round(p.h)}</td>
+                          <td className="text-right font-mono text-[11px] tabular-nums text-sky-700 dark:text-sky-300 font-medium">{p.qty}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1580,6 +1615,7 @@ export function EditTab({
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }

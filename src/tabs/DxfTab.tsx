@@ -61,7 +61,7 @@ export function DxfTab({
 
   if (cabinets.length === 0 && panels.length === 0) {
     return (
-      <div className="card p-4 anim-rise">
+      <div className="cad-pane rounded-[5px] border border-slate-200 dark:border-white/[0.08] p-6 anim-rise">
         <Empty title="Nothing to export" sub="Add cabinets (or raw panels), then export nested DXF sheets ready for your CAM pipeline." icon={<PackageOpen size={26} />} />
       </div>
     );
@@ -118,114 +118,122 @@ export function DxfTab({
   };
 
   return (
-    <div className="card p-5 anim-rise">
-      {hasOverride && (
-        <div className="mb-4 flex items-start gap-2 rounded-xl border border-amber-500/35 dark:border-amber-400/40 bg-amber-50 dark:bg-amber-400/10 px-3 py-2 text-[12px] text-amber-900 dark:text-amber-200">
-          <Layers size={15} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
-          <span>
-            <b>Nest-only size overrides active.</b> Some exported parts are cut at edited sizes that <b>don't match the 3D model</b> — these
-            sheets reflect the overridden Length/Width, not the cabinet geometry. Verify before cutting.
-          </span>
+    <div className="cad-pane rounded-[5px] border border-slate-200 dark:border-white/[0.08] overflow-hidden anim-rise">
+      <div className="cad-pane-header flex-wrap gap-2">
+        <div className="flex items-center gap-2">
+          <FolderDown size={15} className="text-sky-600 dark:text-sky-400" />
+          <span className="font-display font-semibold text-ink-100">DXF Export — Flat Layout ({defs.length} files by material)</span>
         </div>
-      )}
-      <h2 className="card-h"><FolderDown size={17} className="text-amber-600 dark:text-amber-400" /> DXF Export — Flat Layout ({defs.length} files by material)</h2>
-      <ProductionPreflight issues={preflightIssues} onNavigate={onNavigateToIssue} />
-      {blockingIssues.length > 0 && (
-        <label className="mb-3 flex cursor-pointer items-start gap-2 rounded-lg border border-red-500/30 dark:border-red-400/20 bg-red-50 dark:bg-red-400/[0.04] p-2.5 text-[11px] text-red-800 dark:text-red-100">
-          <input type="checkbox" className="chk mt-0.5" checked={allowInvalidExport} onChange={(e) => setAllowInvalidExport(e.target.checked)} />
-          I reviewed the blocking issues and want to export anyway
-        </label>
-      )}
-      <div className="mt-3 rounded-xl border border-cyan-500/30 dark:border-cyan-400/20 bg-cyan-50 dark:bg-cyan-400/[0.05] px-4 py-3 text-[12.5px] text-cyan-900 dark:text-cyan-200/90">
-        <span className="font-semibold">Layers:</span> CUT · CLAMP_HOLES · SHELF_HOLES · SLIDE_HOLES · DRAWER_GROOVE · SHEET · LABEL
-        {settings.bandMarkers !== false ? " · BANDING (edge arrows ON)" : ""}.
-        Units mm, AutoCAD R12-compatible (LINE / CIRCLE / TEXT). Sheets tiled N columns × 5 rows. 10mm clamping holes are added in free areas
-        (≥300mm apart). Ø35 hinge cups stay out of the DXF. Glass doors are listed in the BOM only — they are not exported here.
+        {setSettings && (
+          <label
+            className={`cad-toolbtn cursor-pointer border text-[11px] ${
+              settings.bandMarkers !== false
+                ? "active"
+                : "border-slate-200 dark:border-white/[0.08]"
+            }`}
+            title="Edge-banding arrows: 3 small triangle arrowheads per banded edge on the BANDING layer — uncheck to export DXF without them"
+          >
+            <input
+              type="checkbox"
+              className="chk !h-3.5 !w-3.5"
+              checked={settings.bandMarkers !== false}
+              onChange={(e) => setSettings({ ...settings, bandMarkers: e.target.checked })}
+            />
+            Edge Arrows (BANDING layer)
+          </label>
+        )}
       </div>
 
-      {/* quick-access edge-arrow (banding markers) toggle — choose per export */}
-      {setSettings && (
-        <label
-          className={`mt-3 inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[12.5px] transition-colors ${
-            settings.bandMarkers !== false
-              ? "border-emerald-500/40 dark:border-emerald-400/35 bg-emerald-50 dark:bg-emerald-400/[0.08] text-emerald-900 dark:text-emerald-100"
-              : "border-slate-200 dark:border-white/[0.07] bg-slate-100/80 dark:bg-ink-900/60 text-ink-300"
-          }`}
-          title="Edge-banding arrows: 3 small triangle arrowheads per banded edge on the BANDING layer — uncheck to export DXF without them"
-        >
-          <input
-            type="checkbox"
-            className="chk"
-            checked={settings.bandMarkers !== false}
-            onChange={(e) => setSettings({ ...settings, bandMarkers: e.target.checked })}
-          />
-          Edge Arrows
-          <span className="text-[10.5px] text-ink-400">(edge-banding triangle arrows on the BANDING layer — saved to your settings)</span>
-        </label>
-      )}
+      <div className="p-4 space-y-4">
+        {hasOverride && (
+          <div className="flex items-start gap-2 rounded-[4px] border border-amber-500/35 dark:border-amber-400/40 bg-amber-50 dark:bg-amber-400/10 px-3 py-2 text-[12px] text-amber-900 dark:text-amber-200">
+            <Layers size={15} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>
+              <b>Nest-only size overrides active.</b> Some exported parts are cut at edited sizes that <b>don't match the 3D model</b> — these
+              sheets reflect the overridden Length/Width, not the cabinet geometry. Verify before cutting.
+            </span>
+          </div>
+        )}
 
-      <div className="flex gap-2 mt-5 flex-wrap">
-        {defs.map((d) => (
-          <Btn key={d.filename} variant={TONE[d.material]} disabled={exportBlocked} title={exportBlocked ? "Resolve preflight errors or check the reviewed override" : undefined} onClick={() => doExport(d.material, true, d.matId)}>
-            <FileDown size={15} /> {d.title} DXF
-          </Btn>
-        ))}
-        <Btn disabled={exportBlocked} title={exportBlocked ? "Resolve preflight errors or check the reviewed override" : undefined} onClick={() => doExport(null, true)}>
-          <Layers size={15} /> All {defs.length} files
-        </Btn>
-      </div>
-      <div className="flex gap-2 mt-2 flex-wrap">
-        {defs.map((d) => (
-          <Btn key={d.filename + "nl"} size="sm" variant={TONE[d.material]} disabled={exportBlocked} title={exportBlocked ? "Resolve preflight errors or check the reviewed override" : undefined} onClick={() => doExport(d.material, false, d.matId)}>
-            {d.title} (no labels)
-          </Btn>
-        ))}
-        <Btn size="sm" disabled={exportBlocked} title={exportBlocked ? "Resolve preflight errors or check the reviewed override" : undefined} onClick={() => doExport(null, false)}>
-          All {defs.length} (no labels)
-        </Btn>
-      </div>
+        <ProductionPreflight issues={preflightIssues} onNavigate={onNavigateToIssue} />
+        {blockingIssues.length > 0 && (
+          <label className="flex cursor-pointer items-start gap-2 rounded-[4px] border border-red-500/30 dark:border-red-400/20 bg-red-50 dark:bg-red-400/[0.04] p-2.5 text-[11px] text-red-800 dark:text-red-100">
+            <input type="checkbox" className="chk mt-0.5" checked={allowInvalidExport} onChange={(e) => setAllowInvalidExport(e.target.checked)} />
+            I reviewed the blocking issues and want to export anyway
+          </label>
+        )}
 
-      <div className="flex gap-2.5 mt-6 flex-wrap">
-        {groups.map((g) => (
-          <Stat
-            key={g.key}
-            label={g.key}
-            value={`${g.sheets.length}`}
-            unit={`sheet(s) · ${(g.avgUtil * 100).toFixed(0)}% util`}
-            tone={g.material === "mdf" ? "#fbbf24" : g.material === "back" ? "#94a3b8" : "#6ee7b7"}
-          />
-        ))}
-      </div>
-
-      {preview && (
-        <div className="mt-4 rounded-xl border border-emerald-500/35 dark:border-emerald-400/25 bg-emerald-50 dark:bg-emerald-400/[0.06] px-4 py-3 text-[12.5px] text-emerald-800 dark:text-emerald-200">
-          {preview}
+        <div className="rounded-[4px] border border-sky-500/30 dark:border-sky-400/20 bg-sky-50 dark:bg-sky-400/[0.05] px-3.5 py-2.5 text-[12px] text-sky-900 dark:text-sky-200/90 leading-relaxed">
+          <span className="font-semibold">DXF Layers:</span> CUT · CLAMP_HOLES · SHELF_HOLES · SLIDE_HOLES · DRAWER_GROOVE · SHEET · LABEL
+          {settings.bandMarkers !== false ? " · BANDING (edge arrows ON)" : ""}.
+          Units mm, AutoCAD R12-compatible (LINE / CIRCLE / TEXT). Sheets tiled N columns × 5 rows with 10mm clamping holes in free areas (≥300mm apart). Ø35 hinge cups stay out of the DXF.
         </div>
-      )}
 
-      <div className="mt-6 overflow-x-auto rounded-xl border border-slate-200 dark:border-white/[0.07]">
-        <table className="tbl w-full min-w-[560px]">
-          <thead className="bg-slate-100/90 dark:bg-ink-900/80">
-            <tr><th>File</th><th>Contents</th><th className="!text-right">Sheets</th><th className="!text-right">Parts</th><th className="!text-right">Avg util</th></tr>
-          </thead>
-          <tbody className="bg-white dark:bg-ink-850/60">
-            {defs.map((d) => {
-              const st = matStats(d.material, d.matId);
-              return (
-                <tr key={d.filename}>
-                  <td className="font-mono text-amber-700 dark:text-amber-300">{d.filename}.dxf</td>
-                  <td className="text-ink-300">
-                    {d.title} {st.thks ? `${st.thks}mm` : ""}
-                    {d.material === "plywood" ? " — carcass, shelves, kicks, drawer boxes" : d.material === "mdf" ? " — doors & drawer fronts" : " — back panels & drawer bottoms"}
-                  </td>
-                  <td className="!text-right font-mono">{st.sheets}</td>
-                  <td className="!text-right font-mono">{st.parts}</td>
-                  <td className="!text-right font-mono text-emerald-700 dark:text-emerald-300">{st.sheets ? `${(st.util * 100).toFixed(1)}%` : "—"}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="space-y-2">
+          <div className="flex gap-2 flex-wrap">
+            {defs.map((d) => (
+              <Btn key={d.filename} variant={TONE[d.material]} disabled={exportBlocked} title={exportBlocked ? "Resolve preflight errors or check the reviewed override" : undefined} onClick={() => doExport(d.material, true, d.matId)}>
+                <FileDown size={14} /> {d.title} DXF
+              </Btn>
+            ))}
+            <Btn variant="primary" disabled={exportBlocked} title={exportBlocked ? "Resolve preflight errors or check the reviewed override" : undefined} onClick={() => doExport(null, true)}>
+              <Layers size={14} /> All {defs.length} files
+            </Btn>
+          </div>
+          <div className="flex gap-1.5 flex-wrap">
+            {defs.map((d) => (
+              <Btn key={d.filename + "nl"} size="sm" variant={TONE[d.material]} disabled={exportBlocked} title={exportBlocked ? "Resolve preflight errors or check the reviewed override" : undefined} onClick={() => doExport(d.material, false, d.matId)}>
+                {d.title} (no labels)
+              </Btn>
+            ))}
+            <Btn size="sm" disabled={exportBlocked} title={exportBlocked ? "Resolve preflight errors or check the reviewed override" : undefined} onClick={() => doExport(null, false)}>
+              All {defs.length} (no labels)
+            </Btn>
+          </div>
+        </div>
+
+        <div className="flex gap-2.5 flex-wrap">
+          {groups.map((g) => (
+            <Stat
+              key={g.key}
+              label={g.key}
+              value={`${g.sheets.length}`}
+              unit={`sheet(s) · ${(g.avgUtil * 100).toFixed(0)}% util`}
+              tone={g.material === "mdf" ? "#fbbf24" : g.material === "back" ? "#94a3b8" : "#6ee7b7"}
+            />
+          ))}
+        </div>
+
+        {preview && (
+          <div className="rounded-[4px] border border-teal-500/35 dark:border-teal-400/25 bg-teal-50 dark:bg-teal-400/[0.06] px-3.5 py-2.5 text-[12px] text-teal-800 dark:text-teal-200">
+            {preview}
+          </div>
+        )}
+
+        <div className="overflow-x-auto rounded-[4px] border border-slate-200 dark:border-white/[0.08]">
+          <table className="tbl w-full min-w-[560px]">
+            <thead>
+              <tr><th>File</th><th>Contents</th><th className="!text-right">Sheets</th><th className="!text-right">Parts</th><th className="!text-right">Avg util</th></tr>
+            </thead>
+            <tbody className="bg-white dark:bg-[#0b121e]">
+              {defs.map((d) => {
+                const st = matStats(d.material, d.matId);
+                return (
+                  <tr key={d.filename}>
+                    <td className="font-mono text-sky-700 dark:text-sky-300">{d.filename}.dxf</td>
+                    <td className="text-ink-300">
+                      {d.title} {st.thks ? `${st.thks}mm` : ""}
+                      {d.material === "plywood" ? " — carcass, shelves, kicks, drawer boxes" : d.material === "mdf" ? " — doors & drawer fronts" : " — back panels & drawer bottoms"}
+                    </td>
+                    <td className="!text-right font-mono">{st.sheets}</td>
+                    <td className="!text-right font-mono">{st.parts}</td>
+                    <td className="!text-right font-mono text-teal-700 dark:text-teal-300">{st.sheets ? `${(st.util * 100).toFixed(1)}%` : "—"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

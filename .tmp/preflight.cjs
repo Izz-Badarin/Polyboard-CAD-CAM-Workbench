@@ -80,7 +80,28 @@ function createSyntecAtcProfile(id) {
 
 // src/lib/polyboard.ts
 var DEFAULT_METHOD_ID = "method-standard-flush";
+var WORKSHOP_METHOD_ID = "method-workshop-white";
 var NO_FITTING = { type: "none", edgeInsetMm: 37, countRule: "auto" };
+var WORKSHOP_165_SNAPSHOT = {
+  bodyThk: 16.5,
+  mdfThk: 19,
+  backThk: 5,
+  dividerDeduct: 33,
+  shelfHoleCenter: 39,
+  shelfHoleSpacing: 32,
+  shelfHolesPerSide: 3,
+  shelfFrontSetback: 5,
+  shelfIncrease: 0.5,
+  slotWidth: 18.5,
+  slotFromFront: 80,
+  kickInNesting: false,
+  clampHoles: false,
+  bandMarkers: false,
+  mdfSheet: "3050x1220",
+  plyName: "Polyboard WHITE",
+  plyColor: "#ffffff",
+  plySolid: true
+};
 function defaultManufacturingMethods() {
   return [
     {
@@ -94,7 +115,10 @@ function defaultManufacturingMethods() {
         backMode: "applied",
         backGrooveDepthMm: 8,
         backRearClearanceMm: 12,
-        plinthMode: "separate-box"
+        plinthMode: "separate-box",
+        dividerOppositeSideL: true,
+        dividerCenterY: true,
+        shortDividerThresholdMm: 330
       },
       edgeRules: "carcassFrontOnly",
       edgeThicknessMm: 1,
@@ -105,6 +129,33 @@ function defaultManufacturingMethods() {
         fixedShelfJoin: { ...NO_FITTING },
         backJoin: { ...NO_FITTING }
       }
+    },
+    {
+      id: WORKSHOP_METHOD_ID,
+      name: "Workshop 16.5mm White (JSON Spec)",
+      description: "Imported shop profile: 16.5mm Polyboard WHITE carcass, 19mm MDF, 5mm back, 33mm divider deduct, 39/32\xD73 shelf boring, mirrored Side L dividers.",
+      builtin: true,
+      structure: {
+        topPriority: "underpass",
+        bottomPriority: "underpass",
+        backMode: "applied",
+        backGrooveDepthMm: 8,
+        backRearClearanceMm: 12,
+        plinthMode: "separate-box",
+        dividerOppositeSideL: true,
+        dividerCenterY: true,
+        shortDividerThresholdMm: 330
+      },
+      edgeRules: "carcassFrontOnly",
+      edgeThicknessMm: 1,
+      fittings: {
+        topSide: { ...NO_FITTING },
+        bottomSide: { ...NO_FITTING },
+        divisionJoin: { ...NO_FITTING },
+        fixedShelfJoin: { ...NO_FITTING },
+        backJoin: { ...NO_FITTING }
+      },
+      workshopSettings: { ...WORKSHOP_165_SNAPSHOT }
     },
     {
       id: "method-euro-minifix",
@@ -544,11 +595,30 @@ var DEFAULT_SETTINGS = {
     tabThickness: 2,
     playbackSpeed: 1,
     showToolEnvelope: true,
-    showTabMarkers: true
+    showTabMarkers: true,
+    controller: "syntec-atc",
+    emitMetricG21: true,
+    workOffset: "G54",
+    rampEnabled: true,
+    rampLengthMm: 24,
+    holdDownMode: "tabs",
+    onionSkinMm: 0.3,
+    useCannedDrill: false,
+    vacuumControl: true,
+    parkMode: "safe-z",
+    optimizeRapids: true,
+    viewMode: "2d"
   },
   toolpathValidationRecords: [],
   manufacturingMethods: defaultManufacturingMethods(),
-  activeMethodId: DEFAULT_METHOD_ID
+  activeMethodId: DEFAULT_METHOD_ID,
+  materialSheets: {
+    plywood: { w: 2440, h: 1220 },
+    back: { w: 2440, h: 1220 },
+    mdf: { w: 2440, h: 1220 }
+  },
+  offcutLibrary: [],
+  useSavedOffcuts: false
 };
 var DEFAULT_SLIDE_CM = 50;
 var DRAWER_HOLE_PATTERNS = {
@@ -1605,8 +1675,10 @@ function buildBody(cab, S, mk, T) {
         note: "row divider \xB7 banding: front",
         noRotate: true
       });
+    const oppositeL = method.structure.dividerOppositeSideL !== false;
     lays.forEach((lay, ci) => {
       if (lay.last) return;
+      const dvBand = oppositeL ? { left: true } : { right: true };
       const dv = mk({
         panelKey: `upright:${row2.id}:${lay.col.id}`,
         name: `Vertical divider R${ri + 1}C${ci + 1}`,
@@ -1614,8 +1686,8 @@ function buildBody(cab, S, mk, T) {
         h: Math.max(20, row2.h - S.dividerDeduct),
         material: "plywood",
         thickness: T,
-        band: methodDefaultBand("divider", method, { right: true }),
-        note: `side depth \xD7 row \u2212 ${S.dividerDeduct}mm \xB7 banding: front`
+        band: methodDefaultBand("divider", method, dvBand),
+        note: `side depth \xD7 row \u2212 ${S.dividerDeduct}mm \xB7 banding: front${oppositeL ? " (opposite Side L)" : ""}`
       });
       lay.divider = dv;
     });
@@ -1633,7 +1705,11 @@ function buildBody(cab, S, mk, T) {
         fullH: BH,
         suppressDoor: fullDoorCols.has(ci),
         depthMm: D,
-        sideYOffset: joint.sideYOffset
+        sideYOffset: joint.sideYOffset,
+        centerDividerY: method.structure.dividerCenterY !== false,
+        shortDividerThresholdMm: method.structure.shortDividerThresholdMm ?? 330,
+        dividerRowH: row2.h,
+        dividerRowY: y0
       });
     });
     y0 += row2.h;
@@ -1738,16 +1814,19 @@ function buildStackedBody(cab, S, mk, T) {
           note: `box ${bi + 1} row divider \xB7 banding: front`,
           noRotate: true
         });
+      const stackMethod = resolveCabinetMethod(cab, S);
+      const stackOppositeL = stackMethod.structure.dividerOppositeSideL !== false;
       lays.forEach((lay, ci) => {
         if (lay.last) return;
+        const dvBand = stackOppositeL ? { left: true } : { right: true };
         const dv = mk({
           name: `Vertical divider R${i + 1}C${ci + 1}${bTag}`,
           w: D,
           h: Math.max(20, r.h - S.dividerDeduct),
           material: "plywood",
           thickness: T,
-          band: { right: true },
-          note: `side depth \xD7 row \u2212 ${S.dividerDeduct}mm \xB7 banding: front`
+          band: methodDefaultBand("divider", stackMethod, dvBand),
+          note: `side depth \xD7 row \u2212 ${S.dividerDeduct}mm \xB7 banding: front${stackOppositeL ? " (opposite Side L)" : ""}`
         });
         lay.divider = dv;
       });
@@ -1764,7 +1843,11 @@ function buildStackedBody(cab, S, mk, T) {
           rowY: y0,
           fullH,
           suppressDoor: fullDoorCols.has(ci),
-          suppressAllDoors: cabDoor ? true : void 0
+          suppressAllDoors: cabDoor ? true : void 0,
+          centerDividerY: stackMethod.structure.dividerCenterY !== false,
+          shortDividerThresholdMm: stackMethod.structure.shortDividerThresholdMm ?? 330,
+          dividerRowH: r.h,
+          dividerRowY: y0
         });
       });
       y0 += r.h;
@@ -1777,8 +1860,12 @@ function buildColumn(cab, S, mk, lay, faceW, rowH, y0, tag, sides) {
   const col = lay.col;
   const D = sides.depthMm ?? effectiveCarcassDepth(cab, S);
   const ySideOff = sides.sideYOffset ?? 0;
+  const centerDivY = sides.centerDividerY !== false;
+  const shortDivThreshold = sides.shortDividerThresholdMm ?? 330;
   const hasDr = columnHasDrawers(col);
   const rowY = sides.rowY ?? 0;
+  const divBaseH = sides.dividerRowH ?? rowH;
+  const divBaseY = sides.dividerRowY ?? rowY;
   const nested = col.rows ?? [];
   if (nested.length > 0) {
     const total = nested.reduce((a, r) => a + r.h, 0) || 1;
@@ -1808,8 +1895,8 @@ function buildColumn(cab, S, mk, lay, faceW, rowH, y0, tag, sides) {
             h: Math.max(20, subH - S.dividerDeduct),
             material: "plywood",
             thickness: T,
-            band: { right: true },
-            note: "row \u2192 column divider \xB7 banding: front",
+            band: { left: true },
+            note: "row \u2192 column divider \xB7 banding: front (opposite Side L)",
             grain: true
           });
         const subFaceW = subLays.length === 1 ? lay.w : sl.w + T;
@@ -1822,26 +1909,36 @@ function buildColumn(cab, S, mk, lay, faceW, rowH, y0, tag, sides) {
           dividerR: sides.dividerR,
           rowY: sy,
           depthMm: D,
-          sideYOffset: ySideOff
+          sideYOffset: ySideOff,
+          centerDividerY: centerDivY,
+          shortDividerThresholdMm: shortDivThreshold,
+          dividerRowH: divBaseH,
+          dividerRowY: divBaseY
         });
       });
       sy += subH;
     });
     return;
   }
-  const drillLeft = (x, y, dia, kind) => {
+  const drillLeft = (x, y, dia, kind, forcedY) => {
     const part = sides.first ? sides.L : sides.dividerL;
     if (!part) return;
-    const rawY = sides.first ? y - ySideOff : y - rowY;
-    part.holes.push({ x, y: clamp(rawY, 8, part.h - 8), dia, depth: 12, kind });
-    if (kind === "slide") part.drawerSlideFrontEdge = "right";
+    const divYOff = !sides.first && centerDivY ? Math.max(0, (divBaseH - part.h) / 2) : 0;
+    const rawY = !sides.first && forcedY !== void 0 ? forcedY : sides.first ? y - ySideOff : y - divBaseY - divYOff;
+    const flipX = !sides.first && !!part.band.left && !part.band.right;
+    const holeX = flipX ? D - x : x;
+    part.holes.push({ x: holeX, y: clamp(rawY, 8, part.h - 8), dia, depth: 12, kind });
+    if (kind === "slide") part.drawerSlideFrontEdge = flipX ? "left" : "right";
   };
-  const drillRight = (x, y, dia, kind) => {
+  const drillRight = (x, y, dia, kind, forcedY) => {
     const part = sides.last ? sides.R : sides.dividerR;
     if (!part) return;
-    const rawY = sides.last ? y - ySideOff : y - rowY;
-    part.holes.push({ x: D - x, y: clamp(rawY, 8, part.h - 8), dia, depth: 12, kind });
-    if (kind === "slide") part.drawerSlideFrontEdge = "left";
+    const divYOff = !sides.last && centerDivY ? Math.max(0, (divBaseH - part.h) / 2) : 0;
+    const rawY = !sides.last && forcedY !== void 0 ? forcedY : sides.last ? y - ySideOff : y - divBaseY - divYOff;
+    const flipX = sides.last || !!part.band.left && !part.band.right;
+    const holeX = flipX ? D - x : x;
+    part.holes.push({ x: holeX, y: clamp(rawY, 8, part.h - 8), dia, depth: 12, kind });
+    if (kind === "slide") part.drawerSlideFrontEdge = flipX ? "left" : "right";
   };
   const bank = hasDr ? drawerBank(col, rowH, S) : { y: 0, h: 0 };
   const aboveBank = col.drawerAlign !== "top";
@@ -1865,13 +1962,18 @@ function buildColumn(cab, S, mk, lay, faceW, rowH, y0, tag, sides) {
       noRotate: true
     });
     const n = Math.max(1, Math.round(S.shelfHolesPerSide));
+    const leftDivShortCenter = !sides.first && !!sides.dividerL && sides.dividerL.h < shortDivThreshold && col.shelves === 1 && !hasDr && col.shelfMode !== "manual";
+    const rightDivShortCenter = !sides.last && !!sides.dividerR && sides.dividerR.h < shortDivThreshold && col.shelves === 1 && !hasDr && col.shelfMode !== "manual";
     for (let k = 0; k < col.shelves; k++) {
       const sy = shelfZoneY + positions[k];
       for (let j = 0; j < n; j++) {
-        const yy = clamp(sy + (j - (n - 1) / 2) * S.shelfHoleSpacing, S.bodyThk + 4, ySideOff + sides.L.h - S.bodyThk - 4);
+        const offsetJ = (j - (n - 1) / 2) * S.shelfHoleSpacing;
+        const yy = clamp(sy + offsetJ, S.bodyThk + 4, ySideOff + sides.L.h - S.bodyThk - 4);
+        const yyLeftDiv = leftDivShortCenter && sides.dividerL ? sides.dividerL.h / 2 + offsetJ : void 0;
+        const yyRightDiv = rightDivShortCenter && sides.dividerR ? sides.dividerR.h / 2 + offsetJ : void 0;
         [S.shelfHoleCenter, D - S.shelfHoleCenter].forEach((x) => {
-          drillLeft(x, yy, S.holeDiameter, "shelf");
-          drillRight(x, yy, S.holeDiameter, "shelf");
+          drillLeft(x, yy, S.holeDiameter, "shelf", yyLeftDiv);
+          drillRight(x, yy, S.holeDiameter, "shelf", yyRightDiv);
         });
       }
     }
@@ -2586,8 +2688,21 @@ function validateCabinet(c, S) {
 }
 
 // src/lib/nesting.ts
-function sheetDimsFor(material, S) {
+function sheetDimsFor(material, S, matId) {
   if (material === "mdf" && S.mdfSheet === "3050x1220") return { w: 3050, h: 1220 };
+  if (S.sheetW !== 2440 || S.sheetH !== 1220) {
+    return { w: S.sheetW, h: S.sheetH };
+  }
+  if (material === "plywood" && matId) {
+    const pm = plyMaterialById(S, matId);
+    if (pm.sheetW && pm.sheetH && Number.isFinite(pm.sheetW) && Number.isFinite(pm.sheetH) && pm.sheetW >= 200 && pm.sheetH >= 200) {
+      return { w: pm.sheetW, h: pm.sheetH };
+    }
+  }
+  const configured = material === "plywood" || material === "back" || material === "mdf" ? S.materialSheets?.[material] : void 0;
+  if (configured && Number.isFinite(configured.w) && Number.isFinite(configured.h) && configured.w >= 200 && configured.h >= 200) {
+    return { w: configured.w, h: configured.h };
+  }
   return { w: S.sheetW, h: S.sheetH };
 }
 

@@ -390,7 +390,50 @@ void runNesting(lockedParts, { ...settings, maxSheets: 1 }, () => {}, () => fals
         });
       })
       .then(() => {
-        console.log("PASS nesting: seven-sheet solid-board packing, long-panel edge clearance, background-throttled search, origin clearances, cutter clearance, rotation locks, grain-axis mapping, and live strategy progress");
+        // Per-material sheet dimensions & per-plywood override
+        const perMatSettings: Settings = {
+          ...settings,
+          materialSheets: {
+            plywood: { w: 2440, h: 1220 },
+            back: { w: 2440, h: 1220 },
+            mdf: { w: 1830, h: 1220 },
+          },
+          plyMaterials: [
+            ...settings.plyMaterials,
+            { id: "custom-ply-size", name: "Large Birch", color: "#d4b483", opacity: 1, sheetW: 3050, sheetH: 1525 },
+          ],
+        };
+        const mdfPart: Part = { ...part("MDF door", 600, 700), material: "mdf", thickness: 18, matId: null };
+        const largePlyPart: Part = { ...part("Large Birch side", 2600, 600), matId: "custom-ply-size" };
+        const perMatGroups = nestParts([mdfPart, largePlyPart], perMatSettings);
+        const mdfGroup = perMatGroups.find((g) => g.material === "mdf");
+        const largePlyGroup = perMatGroups.find((g) => g.matId === "custom-ply-size");
+        assert.ok(mdfGroup && mdfGroup.sheets[0]?.sheetW === 1830 && mdfGroup.sheets[0]?.sheetH === 1220,
+          "MDF group nests using per-material MDF sheet dimensions");
+        assert.ok(largePlyGroup && largePlyGroup.unplaced === 0 && largePlyGroup.sheets[0]?.sheetW === 3050 && largePlyGroup.sheets[0]?.sheetH === 1525,
+          "custom plywood material uses its per-material sheetW/sheetH override so 2600mm panel fits");
+
+        // Saved offcut library pre-packing
+        const offcutSettings: Settings = {
+          ...settings,
+          useSavedOffcuts: true,
+          offcutLibrary: [
+            { id: "rem-1", material: "plywood", matId: settings.defaultPlyId, thickness: 16.5, w: 700, h: 500, qty: 1, note: "Shop rack A" },
+          ],
+        };
+        const smallOffcutParts = [
+          part("Door A", 500, 350),
+          part("Large Panel B", 900, 600),
+        ];
+        const offcutGroup = nestParts(smallOffcutParts, offcutSettings)[0];
+        assert.equal(offcutGroup.unplaced, 0, "parts pack across saved offcut and full stock sheet without unplaced parts");
+        assert.equal(offcutGroup.sheets[0]?.isOffcut, true, "first sheet uses the matching saved offcut");
+        assert.equal(offcutGroup.sheets[0]?.offcutId, "rem-1", "saved offcut sheet preserves source offcutId");
+        assert.deepEqual([offcutGroup.sheets[0]?.sheetW, offcutGroup.sheets[0]?.sheetH], [700, 500],
+          "saved offcut sheet reports exact offcut dimensions");
+        assert.equal(offcutGroup.sheets[1]?.isOffcut ?? false, false, "overflow part moves onto a standard full stock sheet");
+
+        console.log("PASS nesting: seven-sheet solid-board packing, long-panel edge clearance, background-throttled search, per-material sheet sizes, saved offcut pre-pack, origin clearances, cutter clearance, rotation locks, grain-axis mapping, and live strategy progress");
       });
   })
   .catch((error: unknown) => {

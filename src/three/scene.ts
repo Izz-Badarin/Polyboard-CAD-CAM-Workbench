@@ -1281,6 +1281,7 @@ export class CabinetViewer {
   private controls: OrbitControls;
   private ro: ResizeObserver;
   private raf = 0;
+  private resizeTimer = 0;
   private afterDrawTimer = 0;
   private renderBusy = false;
   private renderDirty = false;
@@ -1366,7 +1367,10 @@ export class CabinetViewer {
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, quality === "light" ? 1.25 : 2),
     );
-    this.renderer.setSize(w, h);
+    this.renderer.setSize(w, h, false);
+    this.renderer.domElement.style.width = "100%";
+    this.renderer.domElement.style.height = "100%";
+    this.renderer.domElement.style.display = "block";
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1464,7 +1468,13 @@ export class CabinetViewer {
     this.scene.add(this.roomGroup);
     this.scene.add(this.selectionGroup);
 
-    this.ro = new ResizeObserver(() => this.resize());
+    this.ro = new ResizeObserver(() => {
+      if (this.resizeTimer || this.disposed) return;
+      this.resizeTimer = window.setTimeout(() => {
+        this.resizeTimer = 0;
+        if (!this.disposed) this.resize();
+      }, 0);
+    });
     this.ro.observe(container);
 
     // only render while the canvas is actually on screen
@@ -1610,14 +1620,15 @@ export class CabinetViewer {
   };
 
   private resize() {
-    const w = this.container.clientWidth || 800;
-    const h = this.container.clientHeight || 500;
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    if (w < 1 || h < 1) return;
     if (w === this.lastW && h === this.lastH) return;
     this.lastW = w;
     this.lastH = h;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(w, h);
+    this.renderer.setSize(w, h, false);
     this.requestRender();
   }
 
@@ -1936,6 +1947,7 @@ export class CabinetViewer {
   dispose() {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
+    clearTimeout(this.resizeTimer);
     clearTimeout(this.afterDrawTimer);
     this.io?.disconnect();
     this.ro.disconnect();

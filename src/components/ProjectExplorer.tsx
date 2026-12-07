@@ -191,14 +191,14 @@ export function ProjectExplorer({
 
   if (collapsed) {
     return (
-      <aside className="hidden lg:flex w-11 shrink-0 flex-col items-center border-r border-slate-200 dark:border-white/[0.07] bg-white dark:bg-ink-900/90 py-3 gap-3">
+      <aside className="hidden lg:flex w-10 shrink-0 flex-col items-center border-r border-slate-200 dark:border-white/[0.08] bg-ink-900 dark:bg-[#0b121e] py-2 gap-2">
         <button
           type="button"
           onClick={onToggleCollapse}
-          title="Expand Project Explorer"
-          className="rounded-lg p-1.5 text-ink-300 transition-colors hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"
+          title="Expand Structure Explorer"
+          className="cad-toolbtn !p-1.5"
         >
-          <PanelLeftOpen size={16} />
+          <PanelLeftOpen size={15} />
         </button>
         <button
           type="button"
@@ -207,135 +207,135 @@ export function ProjectExplorer({
             setMode("catalog");
           }}
           title="Open Kitchen & Wardrobe Catalog"
-          className="rounded-lg p-1.5 text-sky-700 dark:text-sky-300 transition-colors hover:bg-sky-500/12"
+          className="cad-toolbtn !p-1.5 text-sky-700 dark:text-sky-300"
         >
-          <LayoutGrid size={16} />
+          <LayoutGrid size={15} />
         </button>
         <button
           type="button"
           onClick={onOpenWizard}
           title="Guided Kitchen Builder"
-          className="rounded-lg p-1.5 text-sky-700 dark:text-cyan-300 transition-colors hover:bg-sky-500/12"
+          className="cad-toolbtn !p-1.5 text-sky-700 dark:text-cyan-300"
         >
-          <Sparkles size={16} />
+          <Sparkles size={15} />
         </button>
         <button
           type="button"
           onClick={onOpenSettings}
           title="Workshop & Machine Settings"
-          className="mt-auto rounded-lg p-1.5 text-ink-300 transition-colors hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"
+          className="mt-auto cad-toolbtn !p-1.5"
         >
-          <Settings2 size={16} />
+          <Settings2 size={15} />
         </button>
       </aside>
     );
   }
 
   return (
-    <aside className="flex w-full lg:w-[292px] shrink-0 flex-col border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-white/[0.07] bg-white dark:bg-ink-900/90">
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-slate-200 dark:border-white/[0.06] px-3 py-2.5">
-        <div className="min-w-0">
-          <div className="text-[11px] font-semibold tracking-wide text-ink-400 dark:text-ink-300">Studio Explorer</div>
-          <div className="truncate text-[13px] font-semibold text-ink-100">
-            {project.name || "Untitled Project"}
-          </div>
+    <aside className="flex w-full lg:w-[272px] h-auto lg:h-full shrink-0 flex-col border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-white/[0.08] bg-ink-900 dark:bg-[#0b121e]">
+      {/* Dock Header */}
+      <div className="cad-pane-header">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <ListTree size={12} className="text-sky-600 dark:text-sky-400 shrink-0" />
+          <span className="truncate font-semibold text-ink-200">
+            {project.name || "Structure Explorer"}
+          </span>
         </div>
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={onOpenWizard}
             title="Launch 3-step Guided Kitchen & Wardrobe Builder"
-            className="inline-flex items-center gap-1 rounded-md bg-amber-glow px-2 py-1 text-[11px] font-semibold text-slate-950 transition-colors hover:brightness-105"
+            className="inline-flex items-center gap-1 rounded-[4px] bg-sky-600 dark:bg-sky-400 px-2 py-0.5 text-[10.5px] font-semibold text-white dark:text-slate-950 transition-colors hover:brightness-105"
           >
-            <Sparkles size={12} />
+            <Sparkles size={11} />
             <span>Wizard</span>
           </button>
           <button
             type="button"
             onClick={onToggleCollapse}
             title="Collapse sidebar"
-            className="hidden lg:inline-flex rounded-md p-1.5 text-ink-400 transition-colors hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"
+            className="hidden lg:inline-flex cad-toolbtn !p-1"
           >
-            <PanelLeftClose size={14} />
+            <PanelLeftClose size={13} />
           </button>
         </div>
       </div>
 
       {/* Mode Switcher: Project Tree | Catalog */}
-      <div className="grid grid-cols-2 gap-1 border-b border-slate-200 dark:border-white/[0.06] bg-slate-100/80 dark:bg-ink-950/60 p-1.5">
+      <div className="grid grid-cols-2 border-b border-slate-200 dark:border-white/[0.08] bg-slate-100/90 dark:bg-[#09111e]">
         <button
           type="button"
           onClick={() => setMode("tree")}
-          className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11.5px] font-medium transition-colors ${
+          className={`flex items-center justify-center gap-1.5 py-1.5 text-[11px] font-medium border-b-2 transition-colors ${
             mode === "tree"
-              ? "bg-white dark:bg-ink-800 text-sky-800 dark:text-sky-200 border border-sky-500/40 shadow-xs"
-              : "text-ink-400 hover:text-ink-100"
+              ? "border-sky-600 dark:border-sky-400 bg-white dark:bg-[#0b121e] text-sky-800 dark:text-sky-200 font-semibold"
+              : "border-transparent text-ink-400 hover:text-ink-100"
           }`}
         >
-          <ListTree size={13} />
-          <span>Project ({cabinets.length})</span>
+          <ListTree size={12} />
+          <span>Structure ({cabinets.length})</span>
         </button>
         <button
           type="button"
           onClick={() => setMode("catalog")}
-          className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11.5px] font-medium transition-colors ${
+          className={`flex items-center justify-center gap-1.5 py-1.5 text-[11px] font-medium border-b-2 transition-colors ${
             mode === "catalog"
-              ? "bg-white dark:bg-ink-800 text-sky-800 dark:text-sky-200 border border-sky-500/40 shadow-xs"
-              : "text-ink-400 hover:text-ink-100"
+              ? "border-sky-600 dark:border-sky-400 bg-white dark:bg-[#0b121e] text-sky-800 dark:text-sky-200 font-semibold"
+              : "border-transparent text-ink-400 hover:text-ink-100"
           }`}
         >
-          <LayoutGrid size={13} />
+          <LayoutGrid size={12} />
           <span>Catalog ({CATALOG_PRESETS.length})</span>
         </button>
       </div>
 
       {/* Search */}
-      <div className="border-b border-slate-200 dark:border-white/[0.06] px-3 py-2">
+      <div className="border-b border-slate-200 dark:border-white/[0.08] px-2.5 py-1.5">
         <div className="relative">
-          <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-400" />
+          <Search size={12} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-ink-400" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder={mode === "tree" ? "Filter project cabinets..." : "Search kitchen & wardrobe presets..."}
-            className="inp !py-1.5 !pl-8 !text-[12px]"
+            placeholder={mode === "tree" ? "Filter cabinets & zones..." : "Filter catalog presets..."}
+            className="inp !py-1 !pl-7 !text-[11.5px] !rounded-[4px]"
           />
         </div>
       </div>
 
       {mode === "tree" ? (
-        <div className="flex-1 overflow-y-auto px-2 py-2 space-y-1 max-h-[280px] lg:max-h-none">
-          <div className="flex items-center justify-between px-2 py-1 text-[11px] font-medium text-ink-400">
+        <div className="flex-1 overflow-y-auto divide-y divide-slate-200/70 dark:divide-white/[0.05] max-h-[260px] lg:max-h-none">
+          <div className="flex items-center justify-between px-2.5 py-1 bg-slate-50/70 dark:bg-[#09111e]/60 text-[10.5px] font-semibold uppercase tracking-wider text-ink-400">
             <span>Cabinets ({cabinets.length})</span>
             <button
               type="button"
               onClick={() => setMode("catalog")}
-              className="text-[11px] font-semibold text-sky-700 hover:text-sky-800 dark:text-sky-300 dark:hover:text-sky-200"
+              className="text-[10.5px] font-semibold normal-case tracking-normal text-sky-700 hover:text-sky-800 dark:text-sky-300 dark:hover:text-sky-200"
             >
               + From Catalog
             </button>
           </div>
 
           {filteredCabs.length === 0 && (
-            <div className="rounded-lg border border-slate-200 dark:border-white/[0.05] bg-slate-50 dark:bg-ink-950/50 p-3 text-center space-y-2">
-              <p className="text-[12px] text-ink-400">
+            <div className="p-4 text-center space-y-2">
+              <p className="text-[11.5px] text-ink-400">
                 {cabinets.length === 0 ? "No cabinets yet" : "No matching cabinets"}
               </p>
               <div className="flex items-center justify-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setMode("catalog")}
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-ink-800 px-2.5 py-1 text-[11px] font-medium text-sky-700 dark:text-sky-300 hover:bg-slate-100 dark:hover:bg-ink-700"
+                  className="cad-toolbtn text-sky-700 dark:text-sky-300 border-slate-200 dark:border-white/[0.1]"
                 >
-                  <LayoutGrid size={12} /> Browse Catalog
+                  <LayoutGrid size={11} /> Catalog
                 </button>
                 <button
                   type="button"
                   onClick={onOpenWizard}
-                  className="inline-flex items-center gap-1 rounded-md bg-amber-glow px-2.5 py-1 text-[11px] font-semibold text-slate-950"
+                  className="inline-flex items-center gap-1 rounded-[4px] bg-sky-600 dark:bg-sky-400 px-2 py-1 text-[11px] font-semibold text-white dark:text-slate-950"
                 >
-                  <Sparkles size={12} /> Wizard
+                  <Sparkles size={11} /> Wizard
                 </button>
               </div>
             </div>
@@ -351,20 +351,16 @@ export function ProjectExplorer({
             return (
               <div
                 key={cab.id}
-                className={`rounded-lg border transition-colors ${
-                  isSelected
-                    ? "border-sky-500/45 bg-sky-50 dark:border-sky-400/35 dark:bg-sky-400/[0.06]"
-                    : "border-transparent hover:border-slate-200 dark:hover:border-white/[0.06] hover:bg-slate-50 dark:hover:bg-white/[0.02]"
-                }`}
+                className={isSelected ? "bg-sky-50/70 dark:bg-sky-400/[0.06]" : "hover:bg-slate-50 dark:hover:bg-white/[0.02]"}
               >
-                <div className="group flex items-center gap-1.5 px-2 py-1.5">
+                <div className="group flex items-center gap-1 px-2 py-1.5">
                   <button
                     type="button"
                     aria-label={isOpen ? `Collapse ${cab.name}` : `Expand ${cab.name}`}
                     onClick={() => setExpanded((prev) => ({ ...prev, [cab.id]: !isOpen }))}
-                    className="rounded p-0.5 text-ink-400 hover:bg-slate-200/70 dark:hover:bg-white/[0.06] hover:text-ink-100"
+                    className="rounded-[3px] p-0.5 text-ink-400 hover:bg-slate-200/70 dark:hover:bg-white/[0.06] hover:text-ink-100"
                   >
-                    {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                    {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                   </button>
 
                   <button
@@ -374,14 +370,14 @@ export function ProjectExplorer({
                   >
                     <div className="flex items-center gap-1.5">
                       <Box size={12} className={isSelected ? "text-sky-700 dark:text-sky-300 shrink-0" : "text-ink-400 shrink-0"} />
-                      <span className={`truncate text-[12.5px] font-medium ${isSelected ? "text-sky-900 dark:text-sky-100" : "text-ink-100"}`}>
+                      <span className={`truncate text-[12px] font-medium ${isSelected ? "text-sky-900 dark:text-sky-100 font-semibold" : "text-ink-100"}`}>
                         {cab.name}
                       </span>
                       {cab.qty > 1 && (
-                        <span className="font-mono text-[10.5px] tabular-nums text-sky-700 dark:text-sky-300">×{cab.qty}</span>
+                        <span className="font-mono text-[10px] tabular-nums text-sky-700 dark:text-sky-300">×{cab.qty}</span>
                       )}
                     </div>
-                    <div className="mt-0.5 flex items-center gap-1.5 pl-4 font-mono text-[10.5px] tabular-nums text-ink-400">
+                    <div className="flex items-center gap-1.5 pl-4 font-mono text-[10px] tabular-nums text-ink-400">
                       <span>{cab.width}×{cab.height}×{cab.depth}</span>
                       {health && health.err > 0 && (
                         <span className="text-red-700 dark:text-red-300">· {health.err} err</span>
@@ -397,7 +393,7 @@ export function ProjectExplorer({
                       type="button"
                       title="Duplicate cabinet"
                       onClick={() => onDuplicateCabinet(cab.id)}
-                      className="rounded p-1 text-ink-400 hover:bg-slate-200/80 dark:hover:bg-white/[0.08] hover:text-ink-100"
+                      className="rounded-[3px] p-1 text-ink-400 hover:bg-slate-200/80 dark:hover:bg-white/[0.08] hover:text-ink-100"
                     >
                       <Copy size={11} />
                     </button>
@@ -405,7 +401,7 @@ export function ProjectExplorer({
                       type="button"
                       title="Delete cabinet"
                       onClick={() => onDeleteCabinet(cab.id)}
-                      className="rounded p-1 text-ink-400 hover:bg-red-500/15 hover:text-red-700 dark:hover:text-red-300"
+                      className="rounded-[3px] p-1 text-ink-400 hover:bg-red-500/15 hover:text-red-700 dark:hover:text-red-300"
                     >
                       <Trash2 size={11} />
                     </button>
@@ -413,10 +409,10 @@ export function ProjectExplorer({
                 </div>
 
                 {isOpen && (
-                  <div className="border-t border-slate-200 dark:border-white/[0.05] px-2.5 py-1.5 pl-6 space-y-1">
+                  <div className="border-t border-slate-200/70 dark:border-white/[0.05] bg-white/60 dark:bg-[#09111e]/50 px-2 py-1 pl-5 space-y-0.5">
                     {stacked && (
-                      <div className="text-[10.5px] font-mono tabular-nums text-ink-400">
-                        {boxHeights.length} stacked boxes ({boxHeights.join(" + ")} mm)
+                      <div className="px-1.5 py-0.5 text-[10px] font-mono tabular-nums text-ink-400">
+                        {boxHeights.length} boxes ({boxHeights.join(" + ")})
                       </div>
                     )}
                     {cab.rows.map((row, ri) => (
@@ -424,16 +420,16 @@ export function ProjectExplorer({
                         <button
                           type="button"
                           onClick={() => onSelectZone({ cabinetId: cab.id, boxIdx: row.box ?? 0, rowId: row.id, panelKey: null })}
-                          className={`flex w-full items-center justify-between rounded px-1.5 py-0.5 text-left text-[11px] transition-colors ${
+                          className={`flex w-full items-center justify-between rounded-[3px] px-1.5 py-0.5 text-left text-[11px] transition-colors ${
                             selectedZone?.cabinetId === cab.id && selectedZone?.rowId === row.id && !selectedZone?.colId && !selectedZone?.panelKey
-                              ? "bg-sky-500/15 text-sky-800 dark:text-sky-200 font-medium"
+                              ? "bg-sky-500/15 text-sky-800 dark:text-sky-200 font-semibold"
                               : "text-ink-300 hover:bg-slate-100 dark:hover:bg-white/[0.04] hover:text-ink-100"
                           }`}
                         >
                           <span className="font-mono tabular-nums">
-                            {stacked ? `B${(row.box ?? 0) + 1}·` : ""}R{ri + 1}
+                            {stacked ? `B${(row.box ?? 0) + 1}·` : ""}Row {ri + 1}
                           </span>
-                          <span className="font-mono text-[10.5px] tabular-nums text-ink-400">{Math.round(row.h)} mm</span>
+                          <span className="font-mono text-[10px] tabular-nums text-ink-400">{Math.round(row.h)} mm</span>
                         </button>
                         {row.columns.map((col, ci) => {
                           const activeCol =
@@ -448,9 +444,9 @@ export function ProjectExplorer({
                               onClick={() =>
                                 onSelectZone({ cabinetId: cab.id, boxIdx: row.box ?? 0, rowId: row.id, colId: col.id, panelKey: null })
                               }
-                              className={`flex w-full items-center justify-between rounded pl-4 pr-1.5 py-0.5 text-left text-[10.5px] transition-colors ${
+                              className={`flex w-full items-center justify-between rounded-[3px] pl-3.5 pr-1.5 py-0.5 text-left text-[10.5px] transition-colors ${
                                 activeCol
-                                  ? "bg-sky-500/15 text-sky-800 dark:text-sky-200 font-medium"
+                                  ? "bg-sky-500/15 text-sky-800 dark:text-sky-200 font-semibold"
                                   : "text-ink-400 hover:bg-slate-100 dark:hover:bg-white/[0.04] hover:text-ink-200"
                               }`}
                             >
@@ -468,11 +464,11 @@ export function ProjectExplorer({
                       const cabPanels = collectCabinetPanelKeys(cab);
                       const pOpen = panelsExpanded[cab.id] ?? (selectedZone?.cabinetId === cab.id && !!selectedZone?.panelKey);
                       return (
-                        <div className="pt-1 border-t border-slate-200/70 dark:border-white/[0.04]">
+                        <div className="mt-1 pt-1 border-t border-slate-200/70 dark:border-white/[0.05]">
                           <button
                             type="button"
                             onClick={() => setPanelsExpanded((prev) => ({ ...prev, [cab.id]: !pOpen }))}
-                            className="flex w-full items-center justify-between rounded px-1.5 py-0.5 text-[10.5px] font-medium text-ink-400 hover:text-ink-200"
+                            className="flex w-full items-center justify-between rounded-[3px] px-1.5 py-0.5 text-[10.5px] font-medium text-ink-400 hover:text-ink-200"
                           >
                             <span className="flex items-center gap-1">
                               {pOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
@@ -498,7 +494,7 @@ export function ProjectExplorer({
                                         panelKey: pe.panelKey,
                                       })
                                     }
-                                    className={`flex w-full items-center justify-between rounded px-1.5 py-0.5 text-left text-[10.5px] transition-colors ${
+                                    className={`flex w-full items-center justify-between rounded-[3px] px-1.5 py-0.5 text-left text-[10.5px] transition-colors ${
                                       isActivePanel
                                         ? "bg-orange-500/15 text-orange-800 dark:text-orange-200 font-semibold"
                                         : "text-ink-400 hover:bg-slate-100 dark:hover:bg-white/[0.04] hover:text-ink-200"
@@ -526,7 +522,7 @@ export function ProjectExplorer({
             <button
               type="button"
               onClick={onOpenRoom}
-              className="mt-2 flex w-full items-center justify-between rounded-lg border border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-ink-950/50 px-2.5 py-1.5 text-left text-[11.5px] text-ink-200 hover:border-sky-500/40 hover:text-ink-100"
+              className="flex w-full items-center justify-between px-2.5 py-2 text-left text-[11.5px] text-ink-200 hover:bg-slate-50 dark:hover:bg-white/[0.03]"
             >
               <span className="flex items-center gap-1.5">
                 <LayoutGrid size={12} className="text-sky-600 dark:text-sky-400" />
@@ -542,7 +538,7 @@ export function ProjectExplorer({
             <button
               type="button"
               onClick={onOpenProjectManager}
-              className="mt-2 flex w-full items-center justify-between rounded-lg border border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-ink-950/50 px-2.5 py-1.5 text-left text-[11.5px] text-ink-200 hover:border-sky-500/40 hover:text-ink-100"
+              className="flex w-full items-center justify-between px-2.5 py-2 text-left text-[11.5px] text-ink-200 hover:bg-slate-50 dark:hover:bg-white/[0.03]"
             >
               <span className="flex items-center gap-1.5">
                 <Layers size={12} className="text-sky-700 dark:text-cyan-300" />
@@ -555,8 +551,8 @@ export function ProjectExplorer({
       ) : (
         <div className="flex flex-1 flex-col min-h-0">
           {/* Inline Quick-Size Bar */}
-          <div className="border-b border-slate-200 dark:border-white/[0.06] bg-slate-50/90 dark:bg-ink-950/75 px-2.5 py-2 space-y-2">
-            <div className="flex items-center justify-between text-[10.5px]">
+          <div className="border-b border-slate-200 dark:border-white/[0.08] bg-slate-50/90 dark:bg-[#09111e] px-2.5 py-2 space-y-1.5">
+            <div className="flex items-center justify-between text-[10px]">
               <span className="font-semibold uppercase tracking-wider text-ink-300">Inline Quick Size (mm)</span>
               {hasQuickOverride && (
                 <button
@@ -569,13 +565,13 @@ export function ProjectExplorer({
               )}
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-3 gap-1">
               {([
                 ["W", quickW, setQuickW],
                 ["H", quickH, setQuickH],
                 ["D", quickD, setQuickD],
               ] as const).map(([lbl, val, setter]) => (
-                <label key={lbl} className="flex items-center gap-1 rounded-md border border-slate-300 dark:border-white/[0.08] bg-white dark:bg-ink-900 px-1.5 py-1">
+                <label key={lbl} className="flex items-center gap-1 rounded-[4px] border border-slate-300 dark:border-white/[0.08] bg-white dark:bg-[#0b121e] px-1.5 py-0.5">
                   <span className="font-mono text-[10px] text-ink-400">{lbl}</span>
                   <input
                     type="number"
@@ -602,10 +598,10 @@ export function ProjectExplorer({
                   key={wChip}
                   type="button"
                   onClick={() => setQuickW(quickW === wChip ? null : wChip)}
-                  className={`rounded border px-1.5 py-0.5 font-mono text-[10px] tabular-nums transition-colors ${
+                  className={`rounded-[3px] border px-1.5 py-0.5 font-mono text-[10px] tabular-nums transition-colors ${
                     quickW === wChip
-                      ? "border-sky-500/70 bg-amber-glow text-white dark:text-slate-950 font-semibold"
-                      : "border-slate-300 dark:border-white/[0.08] bg-white dark:bg-ink-900 text-ink-300 dark:text-ink-400 hover:text-ink-100"
+                      ? "border-sky-600 bg-sky-600 dark:bg-sky-400 text-white dark:text-slate-950 font-semibold"
+                      : "border-slate-300 dark:border-white/[0.08] bg-white dark:bg-[#0b121e] text-ink-300 dark:text-ink-400 hover:text-ink-100"
                   }`}
                 >
                   {wChip}
@@ -645,17 +641,13 @@ export function ProjectExplorer({
           </div>
 
           {/* Category Filter Tabs */}
-          <div className="flex items-center gap-1 border-b border-slate-200 dark:border-white/[0.06] px-2 py-1.5 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
+          <div className="flex items-center gap-0.5 border-b border-slate-200 dark:border-white/[0.08] px-1.5 py-1 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
             {CATALOG_CATEGORIES.map((c) => (
               <button
                 key={c.id}
                 type="button"
                 onClick={() => setCategory(c.id)}
-                className={`whitespace-nowrap rounded-md px-2 py-1 text-[10.5px] font-medium transition-colors ${
-                  category === c.id
-                    ? "bg-sky-500/15 text-sky-800 dark:text-sky-200 border border-sky-500/40"
-                    : "text-ink-400 hover:text-ink-100"
-                }`}
+                className={`cad-toolbtn ${category === c.id ? "active" : ""}`}
               >
                 {c.label}
               </button>
@@ -663,9 +655,9 @@ export function ProjectExplorer({
           </div>
 
           {/* Draggable Presets List */}
-          <div className="flex-1 overflow-y-auto px-2 py-2 space-y-1.5 max-h-[340px] lg:max-h-none">
-            <div className="px-1 text-[10px] text-ink-400">
-              Drag any cabinet onto 3D / Layout, or click <b className="text-ink-200">+</b> to insert
+          <div className="flex-1 overflow-y-auto divide-y divide-slate-200/70 dark:divide-white/[0.05] max-h-[340px] lg:max-h-none">
+            <div className="px-2.5 py-1 text-[10px] text-ink-400 bg-slate-50/70 dark:bg-[#09111e]/50">
+              Drag onto viewport or click <b className="text-ink-200">+</b> to insert
             </div>
             {filteredPresets.map((preset) => {
               const wShown = quickW ?? preset.defaultDims[0];
@@ -680,14 +672,14 @@ export function ProjectExplorer({
                     e.dataTransfer.setData(CATALOG_DRAG_MIME, JSON.stringify(payload));
                     e.dataTransfer.effectAllowed = "copy";
                   }}
-                  className="group flex items-center gap-2 rounded-lg border border-slate-200 dark:border-white/[0.07] bg-slate-50/75 dark:bg-ink-950/60 p-2 transition-colors hover:border-sky-500/45 hover:bg-white dark:hover:bg-ink-900/90 cursor-grab active:cursor-grabbing"
+                  className="group flex items-center gap-2 px-2 py-1.5 transition-colors hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-grab active:cursor-grabbing"
                 >
-                  <GripVertical size={12} className="text-ink-500 group-hover:text-ink-300 shrink-0" />
-                  <CatalogThumb kind={preset.preview} className="h-10 w-8" />
+                  <GripVertical size={11} className="text-ink-500 group-hover:text-ink-300 shrink-0" />
+                  <CatalogThumb kind={preset.preview} className="h-9 w-7" />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[12px] font-semibold text-ink-100">{preset.name}</div>
-                    <div className="truncate text-[10.5px] text-ink-400">{preset.subtitle}</div>
-                    <div className="mt-0.5 font-mono text-[10px] tabular-nums text-sky-700 dark:text-cyan-300">
+                    <div className="truncate text-[11.5px] font-semibold text-ink-100">{preset.name}</div>
+                    <div className="truncate text-[10px] text-ink-400">{preset.subtitle}</div>
+                    <div className="font-mono text-[10px] tabular-nums text-sky-700 dark:text-cyan-300">
                       {wShown} × {hShown} × {dShown}
                     </div>
                   </div>
@@ -695,9 +687,9 @@ export function ProjectExplorer({
                     type="button"
                     onClick={() => onAddFromCatalog(payload)}
                     title={`Insert ${preset.name} (${wShown}×${hShown}×${dShown} mm)`}
-                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-sky-500/40 bg-sky-500/12 text-sky-800 dark:text-sky-200 transition-colors hover:bg-amber-glow hover:text-white dark:hover:text-slate-950"
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] border border-sky-500/40 bg-sky-500/12 text-sky-800 dark:text-sky-200 transition-colors hover:bg-sky-600 dark:hover:bg-sky-400 hover:text-white dark:hover:text-slate-950"
                   >
-                    <Plus size={13} />
+                    <Plus size={12} />
                   </button>
                 </div>
               );
@@ -712,21 +704,21 @@ export function ProjectExplorer({
       )}
 
       {/* Footer Actions */}
-      <div className="border-t border-slate-200 dark:border-white/[0.06] p-2 space-y-1">
+      <div className="border-t border-slate-200 dark:border-white/[0.08] p-1.5 space-y-0.5 bg-slate-50/70 dark:bg-[#09111e]">
         <button
           type="button"
           onClick={onOpenProjectManager}
-          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-ink-200 transition-colors hover:bg-slate-100 dark:hover:bg-white/[0.05] hover:text-ink-100"
+          className="flex w-full items-center gap-2 rounded-[4px] px-2 py-1 text-[11.5px] font-medium text-ink-200 transition-colors hover:bg-slate-200/70 dark:hover:bg-white/[0.05] hover:text-ink-100"
         >
-          <FolderKanban size={14} className="text-sky-700 dark:text-sky-300" />
+          <FolderKanban size={13} className="text-sky-700 dark:text-sky-300" />
           <span>Project, Library & Panels</span>
         </button>
         <button
           type="button"
           onClick={onOpenSettings}
-          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-ink-300 transition-colors hover:bg-slate-100 dark:hover:bg-white/[0.05] hover:text-ink-100"
+          className="flex w-full items-center gap-2 rounded-[4px] px-2 py-1 text-[11.5px] font-medium text-ink-300 transition-colors hover:bg-slate-200/70 dark:hover:bg-white/[0.05] hover:text-ink-100"
         >
-          <Settings2 size={14} className="text-ink-400" />
+          <Settings2 size={13} className="text-ink-400" />
           <span>Machine & Shop Settings</span>
         </button>
       </div>

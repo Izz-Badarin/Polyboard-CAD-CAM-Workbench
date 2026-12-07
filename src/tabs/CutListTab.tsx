@@ -183,7 +183,7 @@ export function CutListTab({
 
   if (cabinets.length === 0 && panels.length === 0) {
     return (
-      <div className="card p-4 anim-rise">
+      <div className="cad-pane rounded-[5px] border border-slate-200 dark:border-white/[0.08] p-6 anim-rise">
         <Empty title={t(lang, "noParts")} sub={t(lang, "addCabinetsFirst")} icon={<LayoutList size={26} />} />
       </div>
     );
@@ -204,29 +204,26 @@ export function CutListTab({
   const overriddenInView = filtered.filter((p) => p.sizeOverride).length;
 
   return (
-    <div className="card p-5 anim-rise">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h2 className="card-h"><LayoutList size={17} className="text-sky-600 dark:text-sky-400" /> {t(lang, "cutList")}</h2>
-          <p className="hint mt-1">
-            Span panels (tops, bottoms, shelves, sections) and backs keep their <span className="text-sky-700 dark:text-sky-300">grain along the length</span>; every
-            other piece is <span className="text-sky-700 dark:text-sky-300">rotated once (length ↔ width)</span> before grain lock is applied. {t(lang, "grainHint")} The{" "}
-            <RotateCw size={11} className="inline -mt-0.5 text-teal-700 dark:text-teal-300" /> button rotates <span className="text-teal-700 dark:text-teal-300">any piece 90°</span> — length,
-            width, holes, grooves and banding all follow, and nesting, DXF, drilling, BOM and every report update to match.
-          </p>
+    <div className="cad-pane rounded-[5px] border border-slate-200 dark:border-white/[0.08] overflow-hidden anim-rise">
+      <div className="cad-pane-header flex-wrap gap-2">
+        <div className="flex items-center gap-2">
+          <LayoutList size={15} className="text-sky-600 dark:text-sky-400" />
+          <span className="font-display font-semibold text-ink-100">{t(lang, "cutList")}</span>
+          <Chip tone="slate">{totalParts} pcs</Chip>
+          <Chip tone="cobalt">{totalArea.toFixed(2)} m²</Chip>
         </div>
-        <div className="flex gap-2 flex-wrap">
+        <div className="flex gap-1.5 flex-wrap">
           <Btn size="sm" disabled={exportBlocked} title={exportBlocked ? "Resolve preflight errors or check the reviewed override" : undefined} onClick={() => download("cut-list.csv", cutListCsv(cabinets, settings, grain, panels, rotation, sizeOverride, cutListOverrides), "text/csv")}>
-            <FileSpreadsheet size={14} /> {t(lang, "csv")}
+            <FileSpreadsheet size={13} /> {t(lang, "csv")}
           </Btn>
           <Btn size="sm" variant="ok" disabled={exportBlocked} title={exportBlocked ? "Resolve preflight errors or check the reviewed override" : undefined} onClick={() => openPrintWindow(cutListHtml(cabinets, settings, grain, panels, rotation, sizeOverride, cutListOverrides))}>
-            <FileText size={14} /> {t(lang, "print")}
+            <FileText size={13} /> {t(lang, "print")}
           </Btn>
           <Btn size="sm" variant="warn" disabled={exportBlocked} title={exportBlocked ? "Resolve preflight errors or check the reviewed override" : undefined} onClick={() => openPrintWindow(cutListHtml(cabinets, settings, grain, panels, rotation, sizeOverride, cutListOverrides))}>
-            <Printer size={14} /> {t(lang, "pdf")}
+            <Printer size={13} /> {t(lang, "pdf")}
           </Btn>
           <Btn size="sm" disabled={exportBlocked} title={exportBlocked ? "Resolve preflight errors or check the reviewed override" : undefined} onClick={() => openPrintWindow(labelsHtml(cabinets, settings, grain, panels, rotation, sizeOverride, cutListOverrides))}>
-            <Tags size={14} /> {t(lang, "labels")}
+            <Tags size={13} /> {t(lang, "labels")}
           </Btn>
           <Btn
             size="sm"
@@ -235,150 +232,163 @@ export function CutListTab({
             title={exportBlocked ? "Resolve preflight errors or check the reviewed override" : "Front elevation + Side L vs Vertical Divider boring datum schedule + complete cut list"}
             onClick={() => openPrintWindow(shopDrawingHtml(cabinets, settings, project, grain, panels, rotation, sizeOverride, cutListOverrides))}
           >
-            <Compass size={14} /> Shop Drawing
+            <Compass size={13} /> Shop Drawing
           </Btn>
         </div>
       </div>
 
-      <ProductionPreflight issues={preflightIssues} onNavigate={onNavigateToIssue} />
-      {blockingIssues.length > 0 && (
-        <label className="mb-3 flex cursor-pointer items-start gap-2 rounded-lg border border-red-500/30 dark:border-red-400/20 bg-red-50 dark:bg-red-400/[0.04] p-2.5 text-[11px] text-red-800 dark:text-red-100">
-          <input type="checkbox" className="chk mt-0.5" checked={allowInvalidExport} onChange={(e) => setAllowInvalidExport(e.target.checked)} />
-          I reviewed the blocking issues and want to export anyway
-        </label>
-      )}
-
-      <div className="flex gap-2.5 mt-4 flex-wrap">
-        <Stat label={t(lang, "parts")} value={String(totalParts)} />
-        <Stat label={t(lang, "netArea")} value={totalArea.toFixed(2)} unit="m²" tone="#38bdf8" />
-        <Stat label={t(lang, "holes")} value={String(totalHoles)} tone="#0284c7" />
-        <Stat label={t(lang, "edgeBanding")} value={bandM.toFixed(1)} unit="m" tone="#2dd4bf" />
-        <Stat label={t(lang, "grainLock")} value={`${lockedCount}/${parts.length}`} tone="#fb923c" />
-        <Stat label="Auto rotation" value="L↔W" unit="applied" tone="#7dd3fc" />
-        <Stat label="Rotated 90°" value={String(rotatedCount)} unit={rotatedCount === 1 ? "piece" : "pieces"} tone="#67e8f9" />
-      </div>
-
-      <div className="mt-3 flex gap-2 flex-wrap items-center">
-        <span className="text-[11px] text-ink-400">Filter:</span>
-        <select
-          className="rounded-md border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-ink-900/80 px-2 py-1 text-[12px] text-ink-100"
-          value={filterCab}
-          onChange={(e) => setFilterCab(e.target.value)}
-          title="Only show this cabinet's parts (across all materials)"
-        >
-          <option value="all">All cabinets</option>
-          {cabOptions.map((n) => <option key={n} value={n}>{n}</option>)}
-        </select>
-        <select
-          className="rounded-md border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-ink-900/80 px-2 py-1 text-[12px] text-ink-100"
-          value={filterMat}
-          onChange={(e) => setFilterMat(e.target.value)}
-          title="Only show this material's parts (across all cabinets)"
-        >
-          <option value="all">All materials</option>
-          {matOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </select>
-        {excludedInView > 0 && <Chip tone="amber">Excluded from nesting: {excludedInView}</Chip>}
-        {overriddenInView > 0 && (
-          <span title="These parts are cut at edited sizes that don't match the 3D model — nesting/DXF show the override, drilling stays on the real geometry">
-            <Chip tone="amber">Nest-only size override: {overriddenInView} part{overriddenInView === 1 ? "" : "s"}</Chip>
-          </span>
-        )}
-      </div>
-
-      <div className="mt-3 flex gap-2 flex-wrap">
-        <Btn size="sm" onClick={() => setGrain(() => Object.fromEntries(parts.map((p) => [partToggleId(p), true])))}>
-          <Lock size={13} /> Lock all
-        </Btn>
-        <Btn size="sm" onClick={() => setGrain(() => Object.fromEntries(parts.map((p) => [partToggleId(p), false])))}>
-          Unlock all
-        </Btn>
-        {filtered.some((p) => p.skipNest) && (
-          <Btn
-            size="sm"
-            variant="ghost"
-            onClick={() =>
-              setSkipNest((s) => {
-                const n = { ...s };
-                filtered.forEach((p) => {
-                  n[partToggleId(p)] = false;
-                });
-                return n;
-              })
-            }
-            title="Include all parts currently shown (across the active filters)"
+      {/* Filters & Bulk Grain/Rotation Toolbar */}
+      <div className="cad-toolbar justify-between gap-2">
+        <div className="flex gap-1.5 flex-wrap items-center">
+          <span className="text-[11px] font-medium text-ink-400">Filter:</span>
+          <select
+            className="inp !w-auto !py-1 !px-2 text-[11.5px]"
+            value={filterCab}
+            onChange={(e) => setFilterCab(e.target.value)}
+            title="Only show this cabinet's parts (across all materials)"
           >
-            <Lock size={13} /> Include {filtered.filter((p) => p.skipNest).length} excluded
-          </Btn>
-        )}
-        <Btn size="sm" variant="ghost" onClick={() => setGrain(() => ({}))}>
-          Follow system ({settings.grainLock ? "locked" : "free"})
-        </Btn>
-        {rotatedCount > 0 && (
-          <Btn size="sm" variant="ghost" onClick={() => setRotation?.(() => ({}))} title="Clear every manual 90° rotation">
-            <RotateCw size={13} /> Reset rotations ({rotatedCount})
-          </Btn>
-        )}
-        {overriddenCount > 0 && (
-          <Btn
-            size="sm"
-            variant="ghost"
-            onClick={() => setSizeOverride(() => ({}))}
-            title="Restore every part to its real cabinet size (clears all nest-only size overrides)"
+            <option value="all">All cabinets</option>
+            {cabOptions.map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+          <select
+            className="inp !w-auto !py-1 !px-2 text-[11.5px]"
+            value={filterMat}
+            onChange={(e) => setFilterMat(e.target.value)}
+            title="Only show this material's parts (across all cabinets)"
           >
-            ↺ Reset size overrides ({overriddenCount})
+            <option value="all">All materials</option>
+            {matOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+          {excludedInView > 0 && <Chip tone="amber">Excluded: {excludedInView}</Chip>}
+          {overriddenInView > 0 && (
+            <span title="These parts are cut at edited sizes that don't match the 3D model — nesting/DXF show the override, drilling stays on the real geometry">
+              <Chip tone="amber">Size override: {overriddenInView}</Chip>
+            </span>
+          )}
+        </div>
+
+        <div className="flex gap-1.5 flex-wrap items-center">
+          <Btn size="sm" onClick={() => setGrain(() => Object.fromEntries(parts.map((p) => [partToggleId(p), true])))}>
+            <Lock size={12} /> Lock all
           </Btn>
-        )}
+          <Btn size="sm" onClick={() => setGrain(() => Object.fromEntries(parts.map((p) => [partToggleId(p), false])))}>
+            Unlock all
+          </Btn>
+          {filtered.some((p) => p.skipNest) && (
+            <Btn
+              size="sm"
+              variant="ghost"
+              onClick={() =>
+                setSkipNest((s) => {
+                  const n = { ...s };
+                  filtered.forEach((p) => {
+                    n[partToggleId(p)] = false;
+                  });
+                  return n;
+                })
+              }
+              title="Include all parts currently shown (across the active filters)"
+            >
+              <Lock size={12} /> Include {filtered.filter((p) => p.skipNest).length} excluded
+            </Btn>
+          )}
+          <Btn size="sm" variant="ghost" onClick={() => setGrain(() => ({}))}>
+            Follow system ({settings.grainLock ? "locked" : "free"})
+          </Btn>
+          {rotatedCount > 0 && (
+            <Btn size="sm" variant="ghost" onClick={() => setRotation?.(() => ({}))} title="Clear every manual 90° rotation">
+              <RotateCw size={12} /> Reset rot ({rotatedCount})
+            </Btn>
+          )}
+          {overriddenCount > 0 && (
+            <Btn
+              size="sm"
+              variant="ghost"
+              onClick={() => setSizeOverride(() => ({}))}
+              title="Restore every part to its real cabinet size (clears all nest-only size overrides)"
+            >
+              ↺ Reset sizes ({overriddenCount})
+            </Btn>
+          )}
+        </div>
       </div>
 
-      {byMat.map(([key, list]) => {
-        const [mat, thk, mid] = key.split("@");
-        const matId = mid === "def" ? null : mid;
-        // veneer back follows the cabinet plywood — group by its board name
-        const ply = mat === "plywood" || mat === "back" ? plyMaterialById(settings, matId) : null;
-        const matLabel =
-          mat === "back" ? partMatName(settings, { material: "back", matId }) : ply ? ply.name : MATERIAL_LABEL[mat as keyof typeof MATERIAL_LABEL];
-        const area = list.reduce((a, p) => a + (p.w * p.h * p.qty) / 1e6, 0);
-        // rule R — one checkbox locks/unlocks the grain of the WHOLE group
-        const groupLocked = list.every((p) => p.grain);
-        const groupSome = list.some((p) => p.grain);
-        const setGroupGrain = (v: boolean) =>
-          setGrain((g) => {
-            const ng = { ...g };
-            list.forEach((p) => (ng[partToggleId(p)] = v));
-            return ng;
-          });
-        return (
-          <div key={key} className="mt-6">
-            <div className="flex items-center gap-2 mb-2">
-              <Download size={13} className="text-sky-600 dark:text-sky-400" />
-              {ply && <span className="inline-block h-3 w-3 rounded-sm" style={{ background: ply.color }} />}
-              <span className="font-display text-sm font-semibold">
-                {matLabel} — {thk}mm
-              </span>
-              <Chip tone="cobalt">{area.toFixed(2)} m²</Chip>
-              <Chip>{list.reduce((a, p) => a + p.qty, 0)} {t(lang, "parts")}</Chip>
-              <button
-                className="ml-auto inline-flex items-center gap-1 rounded-md border border-cyan-500/40 dark:border-cyan-400/30 px-1.5 py-0.5 text-[11px] text-cyan-800 dark:text-cyan-300 hover:bg-cyan-500/10 dark:hover:bg-cyan-400/10"
-                title="Rotate every piece of this group 90° (toggles off when all are already rotated)"
-                onClick={() =>
-                  setRotation?.((r) => {
-                    const ids = list.map(partToggleId);
-                    const allOn = ids.every((id) => r[id]);
-                    const n = { ...r };
-                    ids.forEach((id) => {
-                      if (allOn) delete n[id];
-                      else n[id] = true;
-                    });
-                    return n;
-                  })
-                }
-              >
-                <RotateCw size={12} /> Rotate group 90°
-              </button>
-            </div>
-            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/[0.07]">
-              <table className="tbl w-full min-w-[860px]">
+      <div className="p-4 space-y-4">
+        <p className="hint">
+          Span panels (tops, bottoms, shelves, sections) and backs keep their <span className="text-sky-700 dark:text-sky-300 font-medium">grain along the length</span>; every
+          other piece is <span className="text-sky-700 dark:text-sky-300 font-medium">rotated once (length ↔ width)</span> before grain lock is applied. {t(lang, "grainHint")} The{" "}
+          <RotateCw size={11} className="inline -mt-0.5 text-teal-700 dark:text-teal-300" /> button rotates <span className="text-teal-700 dark:text-teal-300 font-medium">any piece 90°</span> — length,
+          width, holes, grooves and banding all follow across nesting, DXF, drilling, and BOM.
+        </p>
+
+        <ProductionPreflight issues={preflightIssues} onNavigate={onNavigateToIssue} />
+        {blockingIssues.length > 0 && (
+          <label className="flex cursor-pointer items-start gap-2 rounded-[4px] border border-red-500/30 dark:border-red-400/20 bg-red-50 dark:bg-red-400/[0.04] p-2.5 text-[11px] text-red-800 dark:text-red-100">
+            <input type="checkbox" className="chk mt-0.5" checked={allowInvalidExport} onChange={(e) => setAllowInvalidExport(e.target.checked)} />
+            I reviewed the blocking issues and want to export anyway
+          </label>
+        )}
+
+        <div className="flex gap-2 flex-wrap">
+          <Stat label={t(lang, "parts")} value={String(totalParts)} />
+          <Stat label={t(lang, "netArea")} value={totalArea.toFixed(2)} unit="m²" tone="#38bdf8" />
+          <Stat label={t(lang, "holes")} value={String(totalHoles)} tone="#0284c7" />
+          <Stat label={t(lang, "edgeBanding")} value={bandM.toFixed(1)} unit="m" tone="#2dd4bf" />
+          <Stat label={t(lang, "grainLock")} value={`${lockedCount}/${parts.length}`} tone="#fb923c" />
+          <Stat label="Auto rotation" value="L↔W" unit="applied" tone="#7dd3fc" />
+          <Stat label="Rotated 90°" value={String(rotatedCount)} unit={rotatedCount === 1 ? "piece" : "pieces"} tone="#67e8f9" />
+        </div>
+
+        {byMat.map(([key, list]) => {
+          const [mat, thk, mid] = key.split("@");
+          const matId = mid === "def" ? null : mid;
+          // veneer back follows the cabinet plywood — group by its board name
+          const ply = mat === "plywood" || mat === "back" ? plyMaterialById(settings, matId) : null;
+          const matLabel =
+            mat === "back" ? partMatName(settings, { material: "back", matId }) : ply ? ply.name : MATERIAL_LABEL[mat as keyof typeof MATERIAL_LABEL];
+          const area = list.reduce((a, p) => a + (p.w * p.h * p.qty) / 1e6, 0);
+          // rule R — one checkbox locks/unlocks the grain of the WHOLE group
+          const groupLocked = list.every((p) => p.grain);
+          const groupSome = list.some((p) => p.grain);
+          const setGroupGrain = (v: boolean) =>
+            setGrain((g) => {
+              const ng = { ...g };
+              list.forEach((p) => (ng[partToggleId(p)] = v));
+              return ng;
+            });
+          return (
+            <div key={key} className="rounded-[5px] border border-slate-200 dark:border-white/[0.08] overflow-hidden bg-white dark:bg-[#0b121e]">
+              <div className="cad-pane-header">
+                <div className="flex items-center gap-2">
+                  <Download size={13} className="text-sky-600 dark:text-sky-400" />
+                  {ply && <span className="inline-block h-3 w-3 rounded-[2px] border border-black/15" style={{ background: ply.color }} />}
+                  <span className="font-display text-[12.5px] font-semibold text-ink-100">
+                    {matLabel} — {thk}mm
+                  </span>
+                  <Chip tone="cobalt">{area.toFixed(2)} m²</Chip>
+                  <Chip>{list.reduce((a, p) => a + p.qty, 0)} {t(lang, "parts")}</Chip>
+                </div>
+                <button
+                  className="cad-toolbtn !border-slate-300 dark:!border-white/[0.1] !text-[11px]"
+                  title="Rotate every piece of this group 90° (toggles off when all are already rotated)"
+                  onClick={() =>
+                    setRotation?.((r) => {
+                      const ids = list.map(partToggleId);
+                      const allOn = ids.every((id) => r[id]);
+                      const n = { ...r };
+                      ids.forEach((id) => {
+                        if (allOn) delete n[id];
+                        else n[id] = true;
+                      });
+                      return n;
+                    })
+                  }
+                >
+                  <RotateCw size={12} /> Rotate group 90°
+                </button>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="tbl w-full min-w-[860px]">
                 <caption className="sr-only">{matLabel} {thk} mm material cut list</caption>
                 <thead className="bg-slate-100/90 dark:bg-ink-900/80">
                   <tr>
@@ -545,6 +555,7 @@ export function CutListTab({
           </div>
         );
       })}
+      </div>
     </div>
   );
 }

@@ -80,7 +80,28 @@ function createSyntecAtcProfile(id) {
 
 // src/lib/polyboard.ts
 var DEFAULT_METHOD_ID = "method-standard-flush";
+var WORKSHOP_METHOD_ID = "method-workshop-white";
 var NO_FITTING = { type: "none", edgeInsetMm: 37, countRule: "auto" };
+var WORKSHOP_165_SNAPSHOT = {
+  bodyThk: 16.5,
+  mdfThk: 19,
+  backThk: 5,
+  dividerDeduct: 33,
+  shelfHoleCenter: 39,
+  shelfHoleSpacing: 32,
+  shelfHolesPerSide: 3,
+  shelfFrontSetback: 5,
+  shelfIncrease: 0.5,
+  slotWidth: 18.5,
+  slotFromFront: 80,
+  kickInNesting: false,
+  clampHoles: false,
+  bandMarkers: false,
+  mdfSheet: "3050x1220",
+  plyName: "Polyboard WHITE",
+  plyColor: "#ffffff",
+  plySolid: true
+};
 function defaultManufacturingMethods() {
   return [
     {
@@ -94,7 +115,10 @@ function defaultManufacturingMethods() {
         backMode: "applied",
         backGrooveDepthMm: 8,
         backRearClearanceMm: 12,
-        plinthMode: "separate-box"
+        plinthMode: "separate-box",
+        dividerOppositeSideL: true,
+        dividerCenterY: true,
+        shortDividerThresholdMm: 330
       },
       edgeRules: "carcassFrontOnly",
       edgeThicknessMm: 1,
@@ -105,6 +129,33 @@ function defaultManufacturingMethods() {
         fixedShelfJoin: { ...NO_FITTING },
         backJoin: { ...NO_FITTING }
       }
+    },
+    {
+      id: WORKSHOP_METHOD_ID,
+      name: "Workshop 16.5mm White (JSON Spec)",
+      description: "Imported shop profile: 16.5mm Polyboard WHITE carcass, 19mm MDF, 5mm back, 33mm divider deduct, 39/32\xD73 shelf boring, mirrored Side L dividers.",
+      builtin: true,
+      structure: {
+        topPriority: "underpass",
+        bottomPriority: "underpass",
+        backMode: "applied",
+        backGrooveDepthMm: 8,
+        backRearClearanceMm: 12,
+        plinthMode: "separate-box",
+        dividerOppositeSideL: true,
+        dividerCenterY: true,
+        shortDividerThresholdMm: 330
+      },
+      edgeRules: "carcassFrontOnly",
+      edgeThicknessMm: 1,
+      fittings: {
+        topSide: { ...NO_FITTING },
+        bottomSide: { ...NO_FITTING },
+        divisionJoin: { ...NO_FITTING },
+        fixedShelfJoin: { ...NO_FITTING },
+        backJoin: { ...NO_FITTING }
+      },
+      workshopSettings: { ...WORKSHOP_165_SNAPSHOT }
     },
     {
       id: "method-euro-minifix",
@@ -209,7 +260,10 @@ function migrateManufacturingMethods(raw) {
         backMode: item.structure?.backMode === "grooved" || item.structure?.backMode === "rabbeted" || item.structure?.backMode === "inset" ? item.structure.backMode : "applied",
         backGrooveDepthMm: Number.isFinite(item.structure?.backGrooveDepthMm) ? Math.max(4, Math.min(14, Number(item.structure.backGrooveDepthMm))) : matchingBuiltin.structure.backGrooveDepthMm,
         backRearClearanceMm: Number.isFinite(item.structure?.backRearClearanceMm) ? Math.max(0, Math.min(40, Number(item.structure.backRearClearanceMm))) : matchingBuiltin.structure.backRearClearanceMm,
-        plinthMode: item.structure?.plinthMode === "integrated-sides" || item.structure?.plinthMode === "legs" ? item.structure.plinthMode : "separate-box"
+        plinthMode: item.structure?.plinthMode === "integrated-sides" || item.structure?.plinthMode === "legs" ? item.structure.plinthMode : "separate-box",
+        dividerOppositeSideL: item.structure?.dividerOppositeSideL ?? true,
+        dividerCenterY: item.structure?.dividerCenterY ?? true,
+        shortDividerThresholdMm: Number.isFinite(item.structure?.shortDividerThresholdMm) ? Math.max(80, Math.min(1e3, Number(item.structure.shortDividerThresholdMm))) : 330
       },
       edgeRules: item.edgeRules === "visibleSidesAndFront" || item.edgeRules === "allSides" ? item.edgeRules : "carcassFrontOnly",
       edgeThicknessMm: thk,
@@ -219,10 +273,13 @@ function migrateManufacturingMethods(raw) {
         divisionJoin: cleanRule(item.fittings?.divisionJoin, matchingBuiltin.fittings.divisionJoin),
         fixedShelfJoin: cleanRule(item.fittings?.fixedShelfJoin, matchingBuiltin.fittings.fixedShelfJoin),
         backJoin: cleanRule(item.fittings?.backJoin, matchingBuiltin.fittings.backJoin)
-      }
+      },
+      ...item.workshopSettings ? { workshopSettings: { ...item.workshopSettings } } : matchingBuiltin.workshopSettings ? { workshopSettings: { ...matchingBuiltin.workshopSettings } } : {}
     });
   }
   if (!out.some((m) => m.id === DEFAULT_METHOD_ID)) out.unshift(std);
+  const wsPreset = builtins.find((b) => b.id === WORKSHOP_METHOD_ID);
+  if (wsPreset && !out.some((m) => m.id === WORKSHOP_METHOD_ID)) out.splice(1, 0, wsPreset);
   return out;
 }
 function resolveCabinetMethod(cab2, S) {
@@ -560,6 +617,10 @@ function migrateSettings(raw) {
   const savedCncSimulation = raw?.cncSimulation;
   const cncDefaults = DEFAULT_SETTINGS.cncSimulation;
   const positiveCncValue = (value, fallback) => typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
+  const validControllers = /* @__PURE__ */ new Set(["grbl", "mach3", "linuxcnc", "syntec-atc", "artcam-atc", "iso-tap"]);
+  const validOffsets = /* @__PURE__ */ new Set(["G54", "G55", "G56", "G57", "G58", "G59"]);
+  const validHoldDown = /* @__PURE__ */ new Set(["tabs", "onion-skin", "both"]);
+  const validPark = /* @__PURE__ */ new Set(["safe-z", "g28", "g53-z0"]);
   base.cncSimulation = {
     safeZ: positiveCncValue(savedCncSimulation?.safeZ, cncDefaults.safeZ),
     origin: savedCncSimulation?.origin === "bottom-right" || savedCncSimulation?.origin === "top-left" || savedCncSimulation?.origin === "top-right" ? savedCncSimulation.origin : cncDefaults.origin,
@@ -569,7 +630,19 @@ function migrateSettings(raw) {
     tabThickness: positiveCncValue(savedCncSimulation?.tabThickness, cncDefaults.tabThickness),
     playbackSpeed: positiveCncValue(savedCncSimulation?.playbackSpeed, cncDefaults.playbackSpeed),
     showToolEnvelope: typeof savedCncSimulation?.showToolEnvelope === "boolean" ? savedCncSimulation.showToolEnvelope : cncDefaults.showToolEnvelope,
-    showTabMarkers: typeof savedCncSimulation?.showTabMarkers === "boolean" ? savedCncSimulation.showTabMarkers : cncDefaults.showTabMarkers
+    showTabMarkers: typeof savedCncSimulation?.showTabMarkers === "boolean" ? savedCncSimulation.showTabMarkers : cncDefaults.showTabMarkers,
+    controller: savedCncSimulation?.controller && validControllers.has(savedCncSimulation.controller) ? savedCncSimulation.controller : cncDefaults.controller,
+    emitMetricG21: typeof savedCncSimulation?.emitMetricG21 === "boolean" ? savedCncSimulation.emitMetricG21 : cncDefaults.emitMetricG21,
+    workOffset: savedCncSimulation?.workOffset && validOffsets.has(savedCncSimulation.workOffset) ? savedCncSimulation.workOffset : cncDefaults.workOffset,
+    rampEnabled: typeof savedCncSimulation?.rampEnabled === "boolean" ? savedCncSimulation.rampEnabled : cncDefaults.rampEnabled,
+    rampLengthMm: positiveCncValue(savedCncSimulation?.rampLengthMm, cncDefaults.rampLengthMm ?? 24),
+    holdDownMode: savedCncSimulation?.holdDownMode && validHoldDown.has(savedCncSimulation.holdDownMode) ? savedCncSimulation.holdDownMode : cncDefaults.holdDownMode,
+    onionSkinMm: positiveCncValue(savedCncSimulation?.onionSkinMm, cncDefaults.onionSkinMm ?? 0.3),
+    useCannedDrill: typeof savedCncSimulation?.useCannedDrill === "boolean" ? savedCncSimulation.useCannedDrill : cncDefaults.useCannedDrill,
+    vacuumControl: typeof savedCncSimulation?.vacuumControl === "boolean" ? savedCncSimulation.vacuumControl : cncDefaults.vacuumControl,
+    parkMode: savedCncSimulation?.parkMode && validPark.has(savedCncSimulation.parkMode) ? savedCncSimulation.parkMode : cncDefaults.parkMode,
+    optimizeRapids: typeof savedCncSimulation?.optimizeRapids === "boolean" ? savedCncSimulation.optimizeRapids : cncDefaults.optimizeRapids,
+    viewMode: savedCncSimulation?.viewMode === "3d" ? "3d" : "2d"
   };
   for (const profile2 of base.machineProfiles) {
     let activeCutTool = profile2.tools.find(
@@ -667,6 +740,33 @@ function migrateSettings(raw) {
   base.sheetW = 2440;
   base.sheetH = 1220;
   if (base.mdfSheet !== "3050x1220" && base.mdfSheet !== "2440x1220") base.mdfSheet = "auto";
+  const normDim = (v, fb) => typeof v === "number" && Number.isFinite(v) && v >= 200 ? Math.round(v) : fb;
+  const savedSheets = raw?.materialSheets;
+  base.materialSheets = {
+    plywood: {
+      w: normDim(savedSheets?.plywood?.w, 2440),
+      h: normDim(savedSheets?.plywood?.h, 1220)
+    },
+    back: {
+      w: normDim(savedSheets?.back?.w, 2440),
+      h: normDim(savedSheets?.back?.h, 1220)
+    },
+    mdf: {
+      w: normDim(savedSheets?.mdf?.w, base.mdfSheet === "3050x1220" ? 3050 : 2440),
+      h: normDim(savedSheets?.mdf?.h, 1220)
+    }
+  };
+  base.offcutLibrary = Array.isArray(raw?.offcutLibrary) ? raw.offcutLibrary.filter((o) => o && typeof o.id === "string" && Number.isFinite(o.w) && o.w >= 100 && Number.isFinite(o.h) && o.h >= 100 && Number.isFinite(o.thickness) && o.thickness > 0).map((o) => ({
+    id: o.id,
+    material: o.material,
+    matId: o.matId ?? null,
+    thickness: Number(o.thickness),
+    w: Math.round(o.w),
+    h: Math.round(o.h),
+    ...typeof o.label === "string" && o.label.trim() ? { label: o.label.trim() } : {},
+    ...typeof o.createdAt === "string" ? { createdAt: o.createdAt } : {}
+  })) : [];
+  base.useSavedOffcuts = raw?.useSavedOffcuts === true;
   const savedLib = Array.isArray((raw ?? {}).plyMaterials) ? (raw ?? {}).plyMaterials : null;
   const lib = (savedLib && savedLib.length ? savedLib : defaultPlyMaterials()).map((m) => ({
     id: m.id || uid(),
@@ -674,7 +774,9 @@ function migrateSettings(raw) {
     color: /^#[0-9a-fA-F]{6}$/.test(m.color || "") ? m.color : DEFAULT_PLY_COLOR,
     opacity: Math.min(1, Math.max(0.05, Number(m.opacity) || 1)),
     solid: m.solid === true,
-    grainRot: m.grainRot === 90 ? 90 : 0
+    grainRot: m.grainRot === 90 ? 90 : 0,
+    ...typeof m.sheetW === "number" && Number.isFinite(m.sheetW) && m.sheetW >= 200 ? { sheetW: Math.round(m.sheetW) } : {},
+    ...typeof m.sheetH === "number" && Number.isFinite(m.sheetH) && m.sheetH >= 200 ? { sheetH: Math.round(m.sheetH) } : {}
   }));
   for (const m of lib) {
     if (m.id === DEFAULT_PLY_ID && m.name === STOCK_PLY_NAME && m.color === DEFAULT_PLY_COLOR && !m.solid) {
@@ -819,11 +921,30 @@ var DEFAULT_SETTINGS = {
     tabThickness: 2,
     playbackSpeed: 1,
     showToolEnvelope: true,
-    showTabMarkers: true
+    showTabMarkers: true,
+    controller: "syntec-atc",
+    emitMetricG21: true,
+    workOffset: "G54",
+    rampEnabled: true,
+    rampLengthMm: 24,
+    holdDownMode: "tabs",
+    onionSkinMm: 0.3,
+    useCannedDrill: false,
+    vacuumControl: true,
+    parkMode: "safe-z",
+    optimizeRapids: true,
+    viewMode: "2d"
   },
   toolpathValidationRecords: [],
   manufacturingMethods: defaultManufacturingMethods(),
-  activeMethodId: DEFAULT_METHOD_ID
+  activeMethodId: DEFAULT_METHOD_ID,
+  materialSheets: {
+    plywood: { w: 2440, h: 1220 },
+    back: { w: 2440, h: 1220 },
+    mdf: { w: 2440, h: 1220 }
+  },
+  offcutLibrary: [],
+  useSavedOffcuts: false
 };
 function wastePctOf(S) {
   const v = Number(S?.bomWastePct);
@@ -1945,8 +2066,10 @@ function buildBody(cab2, S, mk, T) {
         note: "row divider \xB7 banding: front",
         noRotate: true
       });
+    const oppositeL = method.structure.dividerOppositeSideL !== false;
     lays.forEach((lay, ci) => {
       if (lay.last) return;
+      const dvBand = oppositeL ? { left: true } : { right: true };
       const dv = mk({
         panelKey: `upright:${row2.id}:${lay.col.id}`,
         name: `Vertical divider R${ri + 1}C${ci + 1}`,
@@ -1954,8 +2077,8 @@ function buildBody(cab2, S, mk, T) {
         h: Math.max(20, row2.h - S.dividerDeduct),
         material: "plywood",
         thickness: T,
-        band: methodDefaultBand("divider", method, { right: true }),
-        note: `side depth \xD7 row \u2212 ${S.dividerDeduct}mm \xB7 banding: front`
+        band: methodDefaultBand("divider", method, dvBand),
+        note: `side depth \xD7 row \u2212 ${S.dividerDeduct}mm \xB7 banding: front${oppositeL ? " (opposite Side L)" : ""}`
       });
       lay.divider = dv;
     });
@@ -1973,7 +2096,11 @@ function buildBody(cab2, S, mk, T) {
         fullH: BH,
         suppressDoor: fullDoorCols.has(ci),
         depthMm: D,
-        sideYOffset: joint.sideYOffset
+        sideYOffset: joint.sideYOffset,
+        centerDividerY: method.structure.dividerCenterY !== false,
+        shortDividerThresholdMm: method.structure.shortDividerThresholdMm ?? 330,
+        dividerRowH: row2.h,
+        dividerRowY: y0
       });
     });
     y0 += row2.h;
@@ -2078,16 +2205,19 @@ function buildStackedBody(cab2, S, mk, T) {
           note: `box ${bi + 1} row divider \xB7 banding: front`,
           noRotate: true
         });
+      const stackMethod = resolveCabinetMethod(cab2, S);
+      const stackOppositeL = stackMethod.structure.dividerOppositeSideL !== false;
       lays.forEach((lay, ci) => {
         if (lay.last) return;
+        const dvBand = stackOppositeL ? { left: true } : { right: true };
         const dv = mk({
           name: `Vertical divider R${i + 1}C${ci + 1}${bTag}`,
           w: D,
           h: Math.max(20, r.h - S.dividerDeduct),
           material: "plywood",
           thickness: T,
-          band: { right: true },
-          note: `side depth \xD7 row \u2212 ${S.dividerDeduct}mm \xB7 banding: front`
+          band: methodDefaultBand("divider", stackMethod, dvBand),
+          note: `side depth \xD7 row \u2212 ${S.dividerDeduct}mm \xB7 banding: front${stackOppositeL ? " (opposite Side L)" : ""}`
         });
         lay.divider = dv;
       });
@@ -2104,7 +2234,11 @@ function buildStackedBody(cab2, S, mk, T) {
           rowY: y0,
           fullH,
           suppressDoor: fullDoorCols.has(ci),
-          suppressAllDoors: cabDoor ? true : void 0
+          suppressAllDoors: cabDoor ? true : void 0,
+          centerDividerY: stackMethod.structure.dividerCenterY !== false,
+          shortDividerThresholdMm: stackMethod.structure.shortDividerThresholdMm ?? 330,
+          dividerRowH: r.h,
+          dividerRowY: y0
         });
       });
       y0 += r.h;
@@ -2117,8 +2251,12 @@ function buildColumn(cab2, S, mk, lay, faceW, rowH, y0, tag, sides) {
   const col = lay.col;
   const D = sides.depthMm ?? effectiveCarcassDepth(cab2, S);
   const ySideOff = sides.sideYOffset ?? 0;
+  const centerDivY = sides.centerDividerY !== false;
+  const shortDivThreshold = sides.shortDividerThresholdMm ?? 330;
   const hasDr = columnHasDrawers(col);
   const rowY = sides.rowY ?? 0;
+  const divBaseH = sides.dividerRowH ?? rowH;
+  const divBaseY = sides.dividerRowY ?? rowY;
   const nested = col.rows ?? [];
   if (nested.length > 0) {
     const total = nested.reduce((a, r) => a + r.h, 0) || 1;
@@ -2148,8 +2286,8 @@ function buildColumn(cab2, S, mk, lay, faceW, rowH, y0, tag, sides) {
             h: Math.max(20, subH - S.dividerDeduct),
             material: "plywood",
             thickness: T,
-            band: { right: true },
-            note: "row \u2192 column divider \xB7 banding: front",
+            band: { left: true },
+            note: "row \u2192 column divider \xB7 banding: front (opposite Side L)",
             grain: true
           });
         const subFaceW = subLays.length === 1 ? lay.w : sl.w + T;
@@ -2162,26 +2300,36 @@ function buildColumn(cab2, S, mk, lay, faceW, rowH, y0, tag, sides) {
           dividerR: sides.dividerR,
           rowY: sy,
           depthMm: D,
-          sideYOffset: ySideOff
+          sideYOffset: ySideOff,
+          centerDividerY: centerDivY,
+          shortDividerThresholdMm: shortDivThreshold,
+          dividerRowH: divBaseH,
+          dividerRowY: divBaseY
         });
       });
       sy += subH;
     });
     return;
   }
-  const drillLeft = (x, y, dia, kind) => {
+  const drillLeft = (x, y, dia, kind, forcedY) => {
     const part = sides.first ? sides.L : sides.dividerL;
     if (!part) return;
-    const rawY = sides.first ? y - ySideOff : y - rowY;
-    part.holes.push({ x, y: clamp(rawY, 8, part.h - 8), dia, depth: 12, kind });
-    if (kind === "slide") part.drawerSlideFrontEdge = "right";
+    const divYOff = !sides.first && centerDivY ? Math.max(0, (divBaseH - part.h) / 2) : 0;
+    const rawY = !sides.first && forcedY !== void 0 ? forcedY : sides.first ? y - ySideOff : y - divBaseY - divYOff;
+    const flipX = !sides.first && !!part.band.left && !part.band.right;
+    const holeX = flipX ? D - x : x;
+    part.holes.push({ x: holeX, y: clamp(rawY, 8, part.h - 8), dia, depth: 12, kind });
+    if (kind === "slide") part.drawerSlideFrontEdge = flipX ? "left" : "right";
   };
-  const drillRight = (x, y, dia, kind) => {
+  const drillRight = (x, y, dia, kind, forcedY) => {
     const part = sides.last ? sides.R : sides.dividerR;
     if (!part) return;
-    const rawY = sides.last ? y - ySideOff : y - rowY;
-    part.holes.push({ x: D - x, y: clamp(rawY, 8, part.h - 8), dia, depth: 12, kind });
-    if (kind === "slide") part.drawerSlideFrontEdge = "left";
+    const divYOff = !sides.last && centerDivY ? Math.max(0, (divBaseH - part.h) / 2) : 0;
+    const rawY = !sides.last && forcedY !== void 0 ? forcedY : sides.last ? y - ySideOff : y - divBaseY - divYOff;
+    const flipX = sides.last || !!part.band.left && !part.band.right;
+    const holeX = flipX ? D - x : x;
+    part.holes.push({ x: holeX, y: clamp(rawY, 8, part.h - 8), dia, depth: 12, kind });
+    if (kind === "slide") part.drawerSlideFrontEdge = flipX ? "left" : "right";
   };
   const bank = hasDr ? drawerBank(col, rowH, S) : { y: 0, h: 0 };
   const aboveBank = col.drawerAlign !== "top";
@@ -2205,13 +2353,18 @@ function buildColumn(cab2, S, mk, lay, faceW, rowH, y0, tag, sides) {
       noRotate: true
     });
     const n = Math.max(1, Math.round(S.shelfHolesPerSide));
+    const leftDivShortCenter = !sides.first && !!sides.dividerL && sides.dividerL.h < shortDivThreshold && col.shelves === 1 && !hasDr && col.shelfMode !== "manual";
+    const rightDivShortCenter = !sides.last && !!sides.dividerR && sides.dividerR.h < shortDivThreshold && col.shelves === 1 && !hasDr && col.shelfMode !== "manual";
     for (let k = 0; k < col.shelves; k++) {
       const sy = shelfZoneY + positions[k];
       for (let j = 0; j < n; j++) {
-        const yy = clamp(sy + (j - (n - 1) / 2) * S.shelfHoleSpacing, S.bodyThk + 4, ySideOff + sides.L.h - S.bodyThk - 4);
+        const offsetJ = (j - (n - 1) / 2) * S.shelfHoleSpacing;
+        const yy = clamp(sy + offsetJ, S.bodyThk + 4, ySideOff + sides.L.h - S.bodyThk - 4);
+        const yyLeftDiv = leftDivShortCenter && sides.dividerL ? sides.dividerL.h / 2 + offsetJ : void 0;
+        const yyRightDiv = rightDivShortCenter && sides.dividerR ? sides.dividerR.h / 2 + offsetJ : void 0;
         [S.shelfHoleCenter, D - S.shelfHoleCenter].forEach((x) => {
-          drillLeft(x, yy, S.holeDiameter, "shelf");
-          drillRight(x, yy, S.holeDiameter, "shelf");
+          drillLeft(x, yy, S.holeDiameter, "shelf", yyLeftDiv);
+          drillRight(x, yy, S.holeDiameter, "shelf", yyRightDiv);
         });
       }
     }

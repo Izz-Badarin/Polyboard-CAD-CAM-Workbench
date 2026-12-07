@@ -4,7 +4,7 @@ import type { Cabinet, CabinetCutout, HoleKind, PanelItem, Part, Settings, Toolp
 import { HOLE_COLOR, MATERIAL_LABEL } from "../types";
 import { allParts, drillOps, generateCabinetParts, glassDoorRefs, type GrainOverrides, type RotationOverrides } from "../lib/model";
 import { download, downloadRaw, drillingCsv } from "../lib/export";
-import { Btn, Chip, Empty, Stat } from "../components/ui";
+import { Btn, Chip, Empty } from "../components/ui";
 import { useDebounced } from "../lib/useDebounced";
 import { uid } from "../lib/defaults";
 import { alignedCutoutFits, alignedCutoutPosition, type CutoutHorizontalAlign, type CutoutVerticalAlign } from "../lib/cutouts";
@@ -139,7 +139,7 @@ export function DrillTab({
 
   if (cabinets.length === 0) {
     return (
-      <div className="card p-4 anim-rise">
+      <div className="cad-pane flex flex-1 min-h-0 items-center justify-center p-6">
         <Empty title="No drilling data" sub="Drilling operations appear once cabinets exist: 32mm shelf pins, hinge cups, slide holes and drawer grooves." icon={<Crosshair size={26} />} />
       </div>
     );
@@ -256,158 +256,31 @@ export function DrillTab({
   };
 
   return (
-    <div className="card p-5 anim-rise">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h2 className="card-h"><Crosshair size={17} className="text-sky-600 dark:text-sky-400" /> Drilling Operations</h2>
-          <p className="hint mt-1">
-            Shelf pins Ø{settings.holeDiameter}mm ({settings.shelfHolesPerSide}/side at {settings.shelfHoleCenter}mm offset) · rail-bracket
-            pilots Ø{settings.bitDiameter}mm (2 per rail) · drawer slide patterns on mirrored L/R sides · {settings.grooveWidth}mm drawer
-            grooves · {settings.slotWidth}mm linear slots. Glass doors appear as <b className="text-teal-700 dark:text-teal-300">dashed REFERENCE entries</b>
-            (not drilled). Datum dimensions measure every hole from the panel edges — hover a hole for its exact position.
-          </p>
+    <div className="cad-pane flex flex-1 min-h-0 flex-col overflow-hidden bg-ink-900 dark:bg-[#0b121e]">
+      {/* Header bar */}
+      <div className="cad-pane-header shrink-0 flex-wrap gap-2 py-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <Crosshair size={15} className="text-sky-600 dark:text-sky-400 shrink-0" />
+          <span className="font-display text-[13px] font-semibold text-ink-100 truncate">Drilling Operations &amp; Boring Datum</span>
+          <span className="hidden md:inline-block text-[11px] font-mono tabular-nums text-ink-400">
+            · Ø{settings.holeDiameter}mm shelf ({settings.shelfHolesPerSide}/side) · Ø{settings.slideHoleDiameter}mm slide · {settings.grooveWidth}mm groove
+          </span>
         </div>
-        <Btn size="sm" onClick={() => download("drilling.csv", drillingCsv(cabinets, settings, grain, panels, rotation), "text/csv")}>
-          <FileSpreadsheet size={14} /> Drilling CSV ({holeOps.length} rows)
-        </Btn>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <Chip tone="cobalt">{holeOps.length} holes</Chip>
+          <Chip>{count("shelf")} pins</Chip>
+          <Chip tone="cyan">{count("slide")} slide</Chip>
+          <Chip tone="amber">{count("fitting")} fittings</Chip>
+          <Chip>{ops.filter((o) => o.type === "groove").length} grooves</Chip>
+          <Btn size="sm" onClick={() => download("drilling.csv", drillingCsv(cabinets, settings, grain, panels, rotation), "text/csv")}>
+            <FileSpreadsheet size={13} /> Drilling CSV ({holeOps.length})
+          </Btn>
+        </div>
       </div>
 
-      <div className="flex gap-2.5 mt-4 flex-wrap">
-        <Stat label="Total holes" value={String(holeOps.length)} tone="#0284c7" />
-        <Stat label="Shelf pins" value={String(count("shelf"))} tone="#38bdf8" />
-        <Stat label="Slide holes" value={String(count("slide"))} tone="#2dd4bf" />
-        <Stat label="Fittings" value={String(count("fitting"))} tone="#fb923c" />
-        <Stat label="Grooves" value={String(ops.filter((o) => o.type === "groove").length)} tone="#a78bfa" />
-        <Stat label="Panel cutouts" value={String(allParts(dCabinets, dSettings, grain, panels, rotation).reduce((total, part) => total + (part.cutouts?.length ?? 0) * part.qty, 0))} tone="#fb923c" />
-      </div>
-
-      <section className="mt-5 rounded-xl border border-orange-500/30 dark:border-orange-400/20 bg-orange-50/70 dark:bg-orange-400/[0.035] p-4" aria-label="Panel cutout editor">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h3 className="text-[13px] font-semibold text-ink-100">Panel cutouts</h3>
-            <p className="mt-1 text-[11px] text-ink-400">Add sink, hob, grommet, or vent openings in panel-local mm. Coordinates start at the panel’s lower-left; matching identical panels receive the same cutout.</p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Chip tone="amber">DXF layer: CUTOUTS</Chip>
-            <button
-              type="button"
-              className="rounded-lg border border-slate-300 dark:border-white/[0.1] px-2.5 py-1.5 text-[11px] text-ink-200 transition-colors hover:bg-slate-100 dark:hover:bg-white/[0.07] hover:text-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70"
-              aria-expanded={cutoutExpanded}
-              aria-controls="panel-cutout-content"
-              onClick={() => setCutoutExpanded((expanded) => !expanded)}
-            >
-              {cutoutExpanded ? <><ChevronUp size={13} className="mr-1 inline" />Minimize</> : <><ChevronDown size={13} className="mr-1 inline" />Open cutouts</>}
-            </button>
-          </div>
-        </div>
-        <div id="panel-cutout-content" hidden={!cutoutExpanded}>
-          {cutoutCabinet && (
-            <>
-            <div className="mt-3">
-              <span className="text-[10px] text-ink-400">Cabinet</span>
-              <div className="mt-1 flex gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Choose cabinet for panel cutouts">
-                {cabinets.map((cabinet) => {
-                  const selected = cabinet.id === cutoutCabinet.id;
-                  return (
-                    <button
-                      key={cabinet.id}
-                      type="button"
-                      aria-pressed={selected}
-                      title={`${cabinet.name} · ${cabinet.width} × ${cabinet.height} × ${cabinet.depth} mm`}
-                      onClick={() => {
-                        setCutoutCabinetId(cabinet.id);
-                        setCutoutTargetKey("");
-                        setEditingCutoutId(null);
-                      }}
-                      className={`shrink-0 rounded-lg border px-3 py-1.5 text-[11px] transition-colors ${
-                        selected
-                          ? "border-orange-500/50 dark:border-orange-300/50 bg-orange-100 dark:bg-orange-400/15 font-semibold text-orange-900 dark:text-orange-100"
-                          : "border-slate-200 dark:border-white/[0.08] bg-white dark:bg-ink-950/40 text-ink-300 hover:border-slate-300 dark:hover:border-white/20 hover:text-ink-100"
-                      }`}
-                    >
-                      {cabinet.name}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              <label className="text-[10px] text-ink-400">Panel
-                <select className="inp mt-1 !py-1.5 text-[11px]" value={cutoutTarget ? targetKey(cutoutTarget) : ""} onChange={(event) => setCutoutTargetKey(event.target.value)} disabled={!cutoutTargets.length}>
-                  {cutoutTargets.map((part) => <option key={targetKey(part)} value={targetKey(part)}>{part.name} · {part.w}×{part.h} mm</option>)}
-                </select>
-              </label>
-              <label className="text-[10px] text-ink-400">Opening shape
-                <select className="inp mt-1 !py-1.5 text-[11px]" value={cutoutShape} onChange={(event) => setCutoutShape(event.target.value as "rect" | "circle")}>
-                  <option value="rect">Rectangle</option>
-                  <option value="circle">Circle</option>
-                </select>
-              </label>
-              <label className="text-[10px] text-ink-400">Label (optional)
-                <input className="inp mt-1 !py-1.5 text-[11px]" value={cutoutLabel} onChange={(event) => setCutoutLabel(event.target.value)} placeholder="Sink opening" />
-              </label>
-            </div>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-              <NumberField label="X mm" value={cutoutPosition.x} onChange={(value) => { setCutoutX(value); setCutoutHorizontalAlign("manual"); }} min={0} disabled={cutoutHorizontalAlign !== "manual"} />
-              <NumberField label="Y mm" value={cutoutPosition.y} onChange={(value) => { setCutoutY(value); setCutoutVerticalAlign("manual"); }} min={0} disabled={cutoutVerticalAlign !== "manual"} />
-              {cutoutShape === "circle" ? (
-                <NumberField label="Diameter mm" value={cutoutDiameter} onChange={setCutoutDiameter} min={0.1} />
-              ) : (
-                <>
-                  <NumberField label="Width mm" value={cutoutWidth} onChange={setCutoutWidth} min={0.1} />
-                  <NumberField label="Height mm" value={cutoutHeight} onChange={setCutoutHeight} min={0.1} />
-                </>
-              )}
-              <div className="flex items-end">
-                <Btn size="sm" variant="ok" onClick={addCutout} disabled={!cutoutTarget || !cutoutFormValid}>
-                  {editingCutoutId ? <Pencil size={13} /> : <Plus size={13} />} {editingCutoutId ? "Save cutout" : "Add cutout"}
-                </Btn>
-                {editingCutoutId && <Btn size="sm" onClick={() => setEditingCutoutId(null)}>Cancel</Btn>}
-              </div>
-            </div>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              <label className="text-[10px] text-ink-400">Horizontal align
-                <select className="inp mt-1 !py-1.5 text-[11px]" value={cutoutHorizontalAlign} onChange={(event) => setCutoutHorizontalAlign(event.target.value as CutoutHorizontalAlign)}>
-                  <option value="manual">Manual X</option>
-                  <option value="left">Left</option>
-                  <option value="center">Center</option>
-                  <option value="right">Right</option>
-                </select>
-              </label>
-              <label className="text-[10px] text-ink-400">Vertical align
-                <select className="inp mt-1 !py-1.5 text-[11px]" value={cutoutVerticalAlign} onChange={(event) => setCutoutVerticalAlign(event.target.value as CutoutVerticalAlign)}>
-                  <option value="manual">Manual Y</option>
-                  <option value="bottom">Bottom</option>
-                  <option value="center">Center</option>
-                  <option value="top">Top</option>
-                </select>
-              </label>
-              <NumberField label="Edge inset mm" value={cutoutInset} onChange={setCutoutInset} min={0} disabled={cutoutHorizontalAlign === "center" && cutoutVerticalAlign === "center"} />
-              <div className="flex items-end text-[10px] text-ink-400">
-                Aligned position: X {cutoutPosition.x.toFixed(1)} · Y {cutoutPosition.y.toFixed(1)} mm
-              </div>
-            </div>
-            {!cutoutFormValid && <p className="mt-2 text-[11px] text-red-700 dark:text-red-200">Check the opening dimensions, alignment inset, and position; the complete opening must fit inside the selected panel.</p>}
-            {!cutoutTargets.length && <p className="mt-2 text-[11px] text-amber-800 dark:text-amber-200">This cabinet has no rectangular cut panels available for cutouts.</p>}
-            <div className="mt-3 space-y-1.5">
-              {(cutoutCabinet.cutouts ?? []).map((cutout) => (
-                <div key={cutout.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-200 dark:border-white/[0.06] bg-white dark:bg-ink-950/40 px-2.5 py-2 text-[10.5px]">
-                  <span className="font-semibold text-orange-800 dark:text-orange-200">{cutout.label || (cutout.shape === "circle" ? "Circle cutout" : "Rectangular cutout")}</span>
-                  <span className="text-ink-300">{cutout.partName} · {cutout.shape === "circle" ? `Ø${cutout.diameter}` : `${cutout.width}×${cutout.height}`} mm at X{cutout.x}, Y{cutout.y}</span>
-                  <div className="ml-auto flex items-center gap-1">
-                    <button type="button" className="rounded p-1 text-ink-400 hover:bg-slate-100 dark:hover:bg-white/10 hover:text-amber-700 dark:hover:text-amber-200" onClick={() => editCutout(cutout)} aria-label={`Edit ${cutout.label || "cutout"}`} title="Edit cutout"><Pencil size={13} /></button>
-                    <button type="button" className="rounded p-1 text-ink-400 hover:bg-slate-100 dark:hover:bg-white/10 hover:text-red-600 dark:hover:text-red-300" onClick={() => removeCutout(cutout.id)} aria-label={`Remove ${cutout.label || "cutout"}`} title="Remove cutout"><Trash2 size={13} /></button>
-                  </div>
-                </div>
-              ))}
-            </div>
-            </>
-          )}
-        </div>
-      </section>
-
+      {/* Main 2-Pane Split: Left Drilled Parts Table | Right CAD Blueprint + Cutouts + Toolpath */}
       <div
-        className="grid gap-5 mt-6 xl:grid-cols-[2fr_3fr] outline-none"
+        className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[minmax(360px,42%)_minmax(0,1fr)] overflow-hidden outline-none"
         tabIndex={0}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") {
@@ -419,10 +292,11 @@ export function DrillTab({
           }
         }}
       >
-        <div className="min-w-0">
-          <div className="mb-2 space-y-2">
+        {/* Left Pane: Cabinet Filter + Part Search + Parts Table */}
+        <div className="flex min-w-0 min-h-0 flex-col border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0b121e]">
+          <div className="cad-toolbar shrink-0 flex-col items-stretch gap-1.5">
             <div
-              className="flex gap-1.5 overflow-x-auto pb-1"
+              className="flex gap-1 overflow-x-auto pb-0.5"
               role="tablist"
               aria-label="Filter drilling parts by cabinet"
               onKeyDown={(event) => {
@@ -443,7 +317,7 @@ export function DrillTab({
               }}
             >
               {[
-                { id: "all", name: `All cabinets (${dCabinets.length})` },
+                { id: "all", name: `All (${dCabinets.length})` },
                 ...dCabinets.map((cabinet) => ({ id: cabinet.id, name: cabinet.name })),
               ].map((cabinet) => {
                 const selected = cabinet.id === cabSelEff;
@@ -459,11 +333,7 @@ export function DrillTab({
                     tabIndex={selected ? 0 : -1}
                     title={`Show drilling parts for ${cabinet.name}`}
                     onClick={() => setCabSel(cabinet.id)}
-                    className={`shrink-0 rounded-lg border px-3 py-1.5 text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70 ${
-                      selected
-                        ? "border-amber-500/50 dark:border-amber-300/50 bg-amber-50 dark:bg-amber-400/15 font-semibold text-amber-900 dark:text-amber-100"
-                        : "border-slate-200 dark:border-white/[0.08] bg-white dark:bg-ink-950/40 text-ink-300 hover:border-slate-300 dark:hover:border-white/20 hover:text-ink-100"
-                    }`}
+                    className={`cad-toolbtn ${selected ? "active" : ""}`}
                   >
                     {cabinet.name}
                   </button>
@@ -471,155 +341,288 @@ export function DrillTab({
               })}
             </div>
             <input
-              className="inp !py-1.5 text-[12px] w-full"
-              placeholder="Search parts… (cabinet or part name)"
+              className="inp !py-1 !px-2 text-[11.5px] w-full rounded-[4px]"
+              placeholder="Filter drilled parts by cabinet or part name…"
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
           </div>
-          <div id="drilling-parts-panel" role="tabpanel" aria-labelledby={`drill-cabinet-tab-${cabSelEff}`} className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/[0.07]">
-          <table className="tbl w-full min-w-[520px]">
-            <thead className="bg-slate-100/90 dark:bg-ink-900/80">
-              <tr>
-                <th>Part</th><th>Material</th><th className="!text-right">Size</th>
-                <th className="!text-right text-amber-700 dark:text-amber-300">Pins</th>
-                <th className="!text-right text-sky-700 dark:text-sky-300">Slide</th>
-                <th className="!text-right">Groove</th><th className="!text-right">Qty</th>
-              </tr>
-            </thead>
-            <tbody
-              className="bg-white dark:bg-ink-850/60"
-              onClick={(e) => {
-                const tr = (e.target as HTMLElement).closest("tr[data-i]") as HTMLElement | null;
-                if (tr) selectIdx(parseInt(tr.dataset.i!, 10));
-              }}
-            >
-              {drilledParts.map((p, i) => (
-                <tr key={p.cabId + p.name + i} data-i={i} className={`cursor-pointer ${i === curIdx ? "bg-amber-50/90 dark:bg-amber-400/[0.07]" : ""}`}>
-                  <td>
-                    <span className="text-ink-300">{p.cabName} · </span>
-                    {p.name}
-                    {p.reference && (
-                      <span className="ml-1.5 rounded border border-dashed border-cyan-600/50 dark:border-cyan-400/50 px-1 text-[9px] font-semibold text-cyan-800 dark:text-cyan-300 align-middle">
-                        REF
-                      </span>
-                    )}
-                  </td>
-                  <td className="text-ink-300">
-                    {MATERIAL_LABEL[p.material]}
-                    {p.reference ? "" : ` ${p.thickness}`}
-                  </td>
-                  <td className="!text-right font-mono">{p.w}×{p.h}</td>
-                  <td className="!text-right font-mono text-amber-700 dark:text-amber-300">{p.holes.filter((h) => h.kind === "shelf").length || "—"}</td>
-                  <td className="!text-right font-mono text-sky-700 dark:text-sky-300">{p.holes.filter((h) => h.kind === "slide").length || "—"}</td>
-                  <td className="!text-right font-mono text-fuchsia-700 dark:text-fuchsia-300">{p.grooves.length || "—"}</td>
-                  <td className="!text-right font-mono text-amber-700 dark:text-amber-300">{p.qty}</td>
+
+          <div id="drilling-parts-panel" role="tabpanel" aria-labelledby={`drill-cabinet-tab-${cabSelEff}`} className="flex-1 min-h-0 overflow-auto">
+            <table className="tbl w-full min-w-[460px]">
+              <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-[#0f1826]">
+                <tr>
+                  <th>Part</th><th>Mat</th><th className="!text-right">Size</th>
+                  <th className="!text-right text-sky-700 dark:text-sky-300">Pins</th>
+                  <th className="!text-right text-teal-700 dark:text-teal-300">Slide</th>
+                  <th className="!text-right">Grv</th><th className="!text-right">Qty</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody
+                onClick={(e) => {
+                  const tr = (e.target as HTMLElement).closest("tr[data-i]") as HTMLElement | null;
+                  if (tr) selectIdx(parseInt(tr.dataset.i!, 10));
+                }}
+              >
+                {drilledParts.map((p, i) => (
+                  <tr key={p.cabId + p.name + i} data-i={i} className={`cursor-pointer ${i === curIdx ? "bg-sky-50/90 dark:bg-sky-400/[0.1]" : ""}`}>
+                    <td>
+                      <span className="text-ink-400 text-[11px]">{p.cabName} · </span>
+                      <span className="font-medium text-ink-100">{p.name}</span>
+                      {p.reference && (
+                        <span className="ml-1.5 rounded-[3px] border border-dashed border-sky-600/50 dark:border-sky-400/50 px-1 text-[9px] font-semibold text-sky-800 dark:text-sky-300 align-middle">
+                          REF
+                        </span>
+                      )}
+                    </td>
+                    <td className="text-ink-300 text-[11px]">
+                      {MATERIAL_LABEL[p.material]}
+                      {p.reference ? "" : ` ${p.thickness}`}
+                    </td>
+                    <td className="!text-right font-mono text-[11.5px]">{p.w}×{p.h}</td>
+                    <td className="!text-right font-mono text-[11.5px] text-sky-700 dark:text-sky-300">{p.holes.filter((h) => h.kind === "shelf").length || "—"}</td>
+                    <td className="!text-right font-mono text-[11.5px] text-teal-700 dark:text-teal-300">{p.holes.filter((h) => h.kind === "slide").length || "—"}</td>
+                    <td className="!text-right font-mono text-[11.5px] text-fuchsia-700 dark:text-fuchsia-300">{p.grooves.length || "—"}</td>
+                    <td className="!text-right font-mono text-[11.5px] font-semibold text-ink-200">{p.qty}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {drilledParts.length === 0 && (
+              <p className="hint p-4">No parts match &ldquo;{q}&rdquo;.</p>
+            )}
           </div>
-          {drilledParts.length === 0 && (
-            <p className="hint mt-2">No parts match “{q}”.</p>
-          )}
         </div>
 
-        <div className="rounded-xl border border-slate-200 dark:border-white/[0.07] bg-white dark:bg-[#0a0f18] p-4 h-fit min-w-0">
-          <div className="text-[11px] text-ink-300 font-mono mb-2">
-            {cur ? `${cur.cabName} · ${cur.name} — ${cur.w}×${cur.h}` : "select a part"}
-          </div>
-          {cur?.reference && (
-            <div className="mb-2 rounded-md border border-dashed border-cyan-500/40 dark:border-cyan-400/40 bg-cyan-50 dark:bg-cyan-400/[0.05] px-2.5 py-1.5 text-[11px] leading-relaxed text-cyan-900 dark:text-cyan-100/90">
-              <Crosshair size={10} className="mr-1 inline -mt-0.5" />
-              <b>REFERENCE — NOT DRILLED.</b> Glass door hinge-cup positions (dashed). The glass is drilled on the glass line at these exact
-              X/Y values — nothing is drilled in the cabinet here.
-            </div>
-          )}
-          {sideHint && (
-            <div className="mb-2 rounded-md border border-amber-500/35 dark:border-amber-400/25 bg-amber-50 dark:bg-amber-400/[0.06] px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 dark:text-amber-100">
-              {sideHint}
-            </div>
-          )}
-          {cur && (cur.holes.some((h) => h.kind === "slide") || /drawer/i.test(cur.name)) && (
-            <div className="mb-2 rounded-md border border-sky-500/35 dark:border-sky-400/25 bg-sky-50 dark:bg-sky-400/[0.06] px-2.5 py-1.5 text-[11px] leading-relaxed text-sky-900 dark:text-sky-100/90">
-              <Crosshair size={10} className="mr-1 inline -mt-0.5" />
-              <b>Slide holes follow the slide length from the marked FRONT edge</b> — the L/R panels mirror the pattern. Y is measured upward from the panel bottom (0). Ø{settings.slideHoleDiameter}mm · pattern offsets (mm from front):
-              <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5">
-                {Object.entries(settings.slideHolePatterns ?? {}).map(([depth, pat]) => (
-                  <span key={depth} className="font-mono text-[10.5px]">
-                    <b className="text-sky-700 dark:text-sky-300">{depth}cm</b> → {pat.join(", ")}
-                  </span>
-                ))}
+        {/* Right Pane: Datum Blueprint + Controls + Cutouts + Toolpath */}
+        <div className="flex-1 min-w-0 min-h-0 overflow-y-auto p-3 lg:p-4 blueprint-grid space-y-3">
+          <div className="rounded-[5px] border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0a0f18] p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-white/[0.07] pb-2 mb-2.5">
+              <div className="font-mono text-[12px] font-semibold tabular-nums text-ink-100">
+                {cur ? `${cur.cabName} · ${cur.name} — ${cur.w}×${cur.h} mm` : "Select a part on the left"}
               </div>
-            </div>
-          )}
-          {cur && <PartDrillPreview part={curShown!} dimMode={dimMode} grid32={grid32} />}
-          {cur && (
-            <div className="flex items-center gap-2 flex-wrap mt-2">
-              <span className="text-[10.5px] text-ink-400">Dims:</span>
-              <Seg options={[{ v: "datum", l: "From datum" }, { v: "chain", l: "Chain" }]} value={dimMode} onChange={(v) => setDimMode(v as "chain" | "datum")} />
-              <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-ink-300" title="Overlay a 32mm system grid (shelf-pin columns)">
-                <input type="checkbox" className="chk !h-3 !w-3" checked={grid32} onChange={(e) => setGrid32(e.target.checked)} />
-                32mm grid
-              </label>
-            </div>
-          )}
-          {cur && kindsPresent.length > 0 && (
-            <div className="flex items-center gap-1.5 flex-wrap mt-2">
-              <span className="text-[10.5px] text-ink-400">Show:</span>
-              {[...new Set(kindsPresent)].map((k) => (
-                <button
-                  key={k}
-                  onClick={() => toggleHide(k)}
-                  className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10.5px] ${hide.includes(k) ? "border-slate-200 dark:border-white/10 text-ink-500 line-through" : "border-slate-300 dark:border-white/20 text-ink-200"}`}
-                >
-                  <span className="h-2 w-2 rounded-full" style={{ background: HOLE_COLOR[k] }} /> {k}
-                </button>
-              ))}
-              {cur.grooves.length > 0 && (
-                <button
-                  onClick={() => setShowGrooves((s) => !s)}
-                  className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10.5px] ${!showGrooves ? "border-slate-200 dark:border-white/10 text-ink-500 line-through" : "border-slate-300 dark:border-white/20 text-ink-200"}`}
-                >
-                  <span className="h-2 w-2 rounded-full bg-fuchsia-500 dark:bg-fuchsia-400" /> groove
-                </button>
+              {cur && (
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[10.5px] text-ink-400">Dims:</span>
+                  <Seg options={[{ v: "datum", l: "Datum" }, { v: "chain", l: "Chain" }]} value={dimMode} onChange={(v) => setDimMode(v as "chain" | "datum")} />
+                  <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-ink-300" title="Overlay a 32mm system grid (shelf-pin columns)">
+                    <input type="checkbox" className="chk !h-3 !w-3" checked={grid32} onChange={(e) => setGrid32(e.target.checked)} />
+                    32mm grid
+                  </label>
+                </div>
               )}
             </div>
-          )}
-          <div className="flex gap-3 mt-2 flex-wrap">
-            {(Object.keys(HOLE_COLOR) as HoleKind[]).map((k) => (
-              <span key={k} className="inline-flex items-center gap-1.5 text-[11px] text-ink-300">
-                <span className="h-2.5 w-2.5 rounded-full" style={{ background: HOLE_COLOR[k] }} /> {k}
-              </span>
-            ))}
-            <Chip tone="slate">groove — line</Chip>
+
+            {cur?.reference && (
+              <div className="mb-2 rounded-[4px] border border-dashed border-sky-500/45 bg-sky-50 dark:border-sky-400/40 dark:bg-sky-400/[0.06] px-2.5 py-1.5 text-[11px] leading-relaxed text-sky-900 dark:text-sky-100">
+                <Crosshair size={11} className="mr-1 inline -mt-0.5" />
+                <b>REFERENCE — NOT DRILLED.</b> Glass door hinge-cup positions (dashed). The glass is drilled on the glass line at these exact X/Y values.
+              </div>
+            )}
+            {sideHint && (
+              <div className="mb-2 rounded-[4px] border border-amber-500/35 dark:border-amber-400/25 bg-amber-50 dark:bg-amber-400/[0.06] px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 dark:text-amber-100">
+                {sideHint}
+              </div>
+            )}
+            {cur && (cur.holes.some((h) => h.kind === "slide") || /drawer/i.test(cur.name)) && (
+              <div className="mb-2 rounded-[4px] border border-sky-500/35 dark:border-sky-400/25 bg-sky-50 dark:bg-sky-400/[0.06] px-2.5 py-1.5 text-[11px] leading-relaxed text-sky-900 dark:text-sky-100">
+                <Crosshair size={11} className="mr-1 inline -mt-0.5" />
+                <b>Slide holes follow slide length from marked FRONT edge</b> (L/R panels mirror; Y upward from bottom). Ø{settings.slideHoleDiameter}mm offsets:
+                <div className="mt-1 grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-0.5">
+                  {Object.entries(settings.slideHolePatterns ?? {}).map(([depth, pat]) => (
+                    <span key={depth} className="font-mono text-[10.5px] tabular-nums">
+                      <b className="text-sky-700 dark:text-sky-300">{depth}cm</b> → {pat.join(", ")}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {cur && <PartDrillPreview part={curShown!} dimMode={dimMode} grid32={grid32} />}
+
+            {cur && kindsPresent.length > 0 && (
+              <div className="flex items-center gap-1.5 flex-wrap mt-2">
+                <span className="text-[10.5px] text-ink-400">Show:</span>
+                {[...new Set(kindsPresent)].map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => toggleHide(k)}
+                    className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2 py-0.5 text-[10.5px] ${hide.includes(k) ? "border-slate-200 dark:border-white/10 text-ink-500 line-through" : "border-slate-300 dark:border-white/20 text-ink-200"}`}
+                  >
+                    <span className="h-2 w-2 rounded-[2px]" style={{ background: HOLE_COLOR[k] }} /> {k}
+                  </button>
+                ))}
+                {cur.grooves.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowGrooves((s) => !s)}
+                    className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2 py-0.5 text-[10.5px] ${!showGrooves ? "border-slate-200 dark:border-white/10 text-ink-500 line-through" : "border-slate-300 dark:border-white/20 text-ink-200"}`}
+                  >
+                    <span className="h-2 w-2 rounded-[2px] bg-fuchsia-500 dark:bg-fuchsia-400" /> groove
+                  </button>
+                )}
+              </div>
+            )}
+            <div className="flex gap-3 mt-2 flex-wrap items-center border-t border-slate-200/70 dark:border-white/[0.06] pt-2">
+              {(Object.keys(HOLE_COLOR) as HoleKind[]).map((k) => (
+                <span key={k} className="inline-flex items-center gap-1.5 text-[11px] text-ink-300">
+                  <span className="h-2.5 w-2.5 rounded-[2px]" style={{ background: HOLE_COLOR[k] }} /> {k}
+                </span>
+              ))}
+              <Chip tone="slate">groove — line</Chip>
+            </div>
           </div>
-          {cur && !cur.reference && (
-            <section className="mt-3 overflow-hidden rounded-lg border border-amber-500/35 dark:border-amber-400/20 bg-amber-50/60 dark:bg-amber-400/[0.035]" aria-label="CNC toolpath preview and program export">
+
+          {/* Collapsible Panel Cutouts Drawer */}
+          <section className="rounded-[5px] border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0b121e] overflow-hidden" aria-label="Panel cutout editor">
+            <div className="cad-pane-header">
+              <div className="flex items-center gap-2">
+                <span>Panel Cutouts</span>
+                <Chip tone="amber">DXF: CUTOUTS</Chip>
+                <span className="hidden sm:inline text-[10.5px] font-normal text-ink-400">Sink, hob, grommet, or vent openings (panel-local mm)</span>
+              </div>
               <button
                 type="button"
-                className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-left hover:bg-amber-500/[0.06] dark:hover:bg-amber-400/[0.04]"
+                className="cad-toolbtn"
+                aria-expanded={cutoutExpanded}
+                aria-controls="panel-cutout-content"
+                onClick={() => setCutoutExpanded((expanded) => !expanded)}
+              >
+                {cutoutExpanded ? <><ChevronUp size={13} /> Minimize</> : <><ChevronDown size={13} /> Open cutouts</>}
+              </button>
+            </div>
+            <div id="panel-cutout-content" hidden={!cutoutExpanded} className="p-3">
+              {cutoutCabinet && (
+                <>
+                  <div>
+                    <span className="text-[10px] font-semibold uppercase tracking-wide text-ink-400">Cabinet</span>
+                    <div className="mt-1 flex gap-1 overflow-x-auto pb-1" role="group" aria-label="Choose cabinet for panel cutouts">
+                      {cabinets.map((cabinet) => {
+                        const selected = cabinet.id === cutoutCabinet.id;
+                        return (
+                          <button
+                            key={cabinet.id}
+                            type="button"
+                            aria-pressed={selected}
+                            title={`${cabinet.name} · ${cabinet.width} × ${cabinet.height} × ${cabinet.depth} mm`}
+                            onClick={() => {
+                              setCutoutCabinetId(cabinet.id);
+                              setCutoutTargetKey("");
+                              setEditingCutoutId(null);
+                            }}
+                            className={`cad-toolbtn ${selected ? "active" : ""}`}
+                          >
+                            {cabinet.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                    <label className="text-[10px] text-ink-400">Panel
+                      <select className="inp mt-1 !py-1 text-[11px] rounded-[4px]" value={cutoutTarget ? targetKey(cutoutTarget) : ""} onChange={(event) => setCutoutTargetKey(event.target.value)} disabled={!cutoutTargets.length}>
+                        {cutoutTargets.map((part) => <option key={targetKey(part)} value={targetKey(part)}>{part.name} · {part.w}×{part.h} mm</option>)}
+                      </select>
+                    </label>
+                    <label className="text-[10px] text-ink-400">Opening shape
+                      <select className="inp mt-1 !py-1 text-[11px] rounded-[4px]" value={cutoutShape} onChange={(event) => setCutoutShape(event.target.value as "rect" | "circle")}>
+                        <option value="rect">Rectangle</option>
+                        <option value="circle">Circle</option>
+                      </select>
+                    </label>
+                    <label className="text-[10px] text-ink-400">Label (optional)
+                      <input className="inp mt-1 !py-1 text-[11px] rounded-[4px]" value={cutoutLabel} onChange={(event) => setCutoutLabel(event.target.value)} placeholder="Sink opening" />
+                    </label>
+                  </div>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                    <NumberField label="X mm" value={cutoutPosition.x} onChange={(value) => { setCutoutX(value); setCutoutHorizontalAlign("manual"); }} min={0} disabled={cutoutHorizontalAlign !== "manual"} />
+                    <NumberField label="Y mm" value={cutoutPosition.y} onChange={(value) => { setCutoutY(value); setCutoutVerticalAlign("manual"); }} min={0} disabled={cutoutVerticalAlign !== "manual"} />
+                    {cutoutShape === "circle" ? (
+                      <NumberField label="Diameter mm" value={cutoutDiameter} onChange={setCutoutDiameter} min={0.1} />
+                    ) : (
+                      <>
+                        <NumberField label="Width mm" value={cutoutWidth} onChange={setCutoutWidth} min={0.1} />
+                        <NumberField label="Height mm" value={cutoutHeight} onChange={setCutoutHeight} min={0.1} />
+                      </>
+                    )}
+                    <div className="flex items-end gap-1.5">
+                      <Btn size="sm" variant="ok" onClick={addCutout} disabled={!cutoutTarget || !cutoutFormValid}>
+                        {editingCutoutId ? <Pencil size={12} /> : <Plus size={12} />} {editingCutoutId ? "Save" : "Add cutout"}
+                      </Btn>
+                      {editingCutoutId && <Btn size="sm" onClick={() => setEditingCutoutId(null)}>Cancel</Btn>}
+                    </div>
+                  </div>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                    <label className="text-[10px] text-ink-400">Horizontal align
+                      <select className="inp mt-1 !py-1 text-[11px] rounded-[4px]" value={cutoutHorizontalAlign} onChange={(event) => setCutoutHorizontalAlign(event.target.value as CutoutHorizontalAlign)}>
+                        <option value="manual">Manual X</option>
+                        <option value="left">Left</option>
+                        <option value="center">Center</option>
+                        <option value="right">Right</option>
+                      </select>
+                    </label>
+                    <label className="text-[10px] text-ink-400">Vertical align
+                      <select className="inp mt-1 !py-1 text-[11px] rounded-[4px]" value={cutoutVerticalAlign} onChange={(event) => setCutoutVerticalAlign(event.target.value as CutoutVerticalAlign)}>
+                        <option value="manual">Manual Y</option>
+                        <option value="bottom">Bottom</option>
+                        <option value="center">Center</option>
+                        <option value="top">Top</option>
+                      </select>
+                    </label>
+                    <NumberField label="Edge inset mm" value={cutoutInset} onChange={setCutoutInset} min={0} disabled={cutoutHorizontalAlign === "center" && cutoutVerticalAlign === "center"} />
+                    <div className="flex items-end font-mono text-[10.5px] tabular-nums text-ink-400">
+                      X {cutoutPosition.x.toFixed(1)} · Y {cutoutPosition.y.toFixed(1)} mm
+                    </div>
+                  </div>
+                  {!cutoutFormValid && <p className="mt-2 text-[11px] text-red-700 dark:text-red-200">Check opening dimensions, alignment inset, and position so the opening fits inside the panel.</p>}
+                  {!cutoutTargets.length && <p className="mt-2 text-[11px] text-amber-800 dark:text-amber-200">This cabinet has no rectangular cut panels available for cutouts.</p>}
+                  {(cutoutCabinet.cutouts ?? []).length > 0 && (
+                    <div className="mt-2.5 divide-y divide-slate-200 dark:divide-white/[0.06] rounded-[4px] border border-slate-200 dark:border-white/[0.07]">
+                      {(cutoutCabinet.cutouts ?? []).map((cutout) => (
+                        <div key={cutout.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2.5 py-1.5 text-[11px]">
+                          <span className="font-semibold text-sky-800 dark:text-sky-200">{cutout.label || (cutout.shape === "circle" ? "Circle cutout" : "Rectangular cutout")}</span>
+                          <span className="font-mono tabular-nums text-ink-300">{cutout.partName} · {cutout.shape === "circle" ? `Ø${cutout.diameter}` : `${cutout.width}×${cutout.height}`} mm at X{cutout.x}, Y{cutout.y}</span>
+                          <div className="ml-auto flex items-center gap-1">
+                            <button type="button" className="rounded-[4px] p-1 text-ink-400 hover:bg-slate-100 dark:hover:bg-white/10 hover:text-sky-700 dark:hover:text-sky-200" onClick={() => editCutout(cutout)} aria-label={`Edit ${cutout.label || "cutout"}`} title="Edit cutout"><Pencil size={12} /></button>
+                            <button type="button" className="rounded-[4px] p-1 text-ink-400 hover:bg-slate-100 dark:hover:bg-white/10 hover:text-red-600 dark:hover:text-red-300" onClick={() => removeCutout(cutout.id)} aria-label={`Remove ${cutout.label || "cutout"}`} title="Remove cutout"><Trash2 size={12} /></button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </section>
+
+          {/* Collapsible Single-Part CNC Toolpath Drawer */}
+          {cur && !cur.reference && (
+            <section className="rounded-[5px] border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0b121e] overflow-hidden" aria-label="CNC toolpath preview and program export">
+              <button
+                type="button"
+                className="cad-pane-header w-full text-left"
                 aria-expanded={toolpathExpanded}
                 aria-controls="drill-toolpath-content"
                 onClick={() => setToolpathExpanded((expanded) => !expanded)}
               >
-                <span className="flex items-center gap-2 text-[11px] font-semibold text-amber-900 dark:text-amber-200">
-                  <Wrench size={13} />
-                  CNC toolpath{activeMachineProfile ? ` · ${activeMachineProfile.name}` : ""}
-                  {toolpathEstimate && <span className="font-normal text-ink-300">· {formatEstimate(toolpathEstimate.estimatedSeconds)}</span>}
+                <span className="flex items-center gap-2 text-[11.5px] font-semibold text-ink-100">
+                  <Wrench size={13} className="text-sky-600 dark:text-sky-400" />
+                  Single-Panel CNC Toolpath{activeMachineProfile ? ` · ${activeMachineProfile.name}` : ""}
+                  {toolpathEstimate && <span className="font-mono font-normal tabular-nums text-ink-400">· {formatEstimate(toolpathEstimate.estimatedSeconds)}</span>}
                 </span>
-                <span className="flex items-center gap-1 text-[10px] text-amber-800 dark:text-amber-100/80">
+                <span className="flex items-center gap-1 text-[10.5px] text-sky-700 dark:text-sky-300">
                   {toolpathExpanded ? "Minimize" : "Open"}
                   {toolpathExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                 </span>
               </button>
-              <div id="drill-toolpath-content" hidden={!toolpathExpanded} className="border-t border-amber-500/20 dark:border-amber-400/15 p-3">
+              <div id="drill-toolpath-content" hidden={!toolpathExpanded} className="p-3">
                 {activeMachineProfile && toolpathEstimate ? (
                   <>
-                    <div className="flex flex-wrap gap-1.5 font-mono text-[9px]">
+                    <div className="flex flex-wrap gap-1.5 font-mono text-[9.5px]">
                       {partToolNumbers.map((toolNumber) => {
                         const tool = activeMachineProfile.tools.find((candidate) => candidate.toolNumber === toolNumber);
-                        return tool ? <Chip key={toolNumber} tone={toolNumber === activeMachineProfile.activeCutToolNumber ? "amber" : "cyan"}>
+                        return tool ? <Chip key={toolNumber} tone={toolNumber === activeMachineProfile.activeCutToolNumber ? "cobalt" : "cyan"}>
                           T{tool.toolNumber} · {tool.name} · Ø{tool.diameter}mm
                         </Chip> : null;
                       })}
@@ -632,18 +635,18 @@ export function DrillTab({
                       onSaveValidation={saveValidationRecord}
                       onDeleteValidation={deleteValidationRecord}
                     />
-                    <div className="mt-2 grid grid-cols-2 gap-2 text-[10px] text-ink-300 sm:grid-cols-4">
-                      <span>Rough time: <b className="text-amber-800 dark:text-amber-200">{formatEstimate(toolpathEstimate.estimatedSeconds)}</b></span>
+                    <div className="mt-2 grid grid-cols-2 gap-2 text-[10.5px] font-mono tabular-nums text-ink-300 sm:grid-cols-4">
+                      <span>Rough time: <b className="text-sky-700 dark:text-sky-300">{formatEstimate(toolpathEstimate.estimatedSeconds)}</b></span>
                       <span>Cut distance: <b>{(toolpathEstimate.cuttingDistanceMm / 1000).toFixed(2)}m</b></span>
                       <span>Passes: <b>{toolpathEstimate.passes}</b></span>
                       <span>Part tools: <b>{partToolNumbers.map((toolNumber) => `T${toolNumber}`).join(" + ") || "none"}</b></span>
                     </div>
-                    <p className="mt-2 text-[9.5px] leading-relaxed text-amber-900/80 dark:text-amber-100/70">
-                      Time and distance are rough estimates. T5 is reserved for 6mm-deep sheet-clamping holes; it is not used for part holes. G-code export is a separate, selected-panel program; it excludes lead-ins, ramping, fixture geometry, material-specific tuning, and machine-specific settings.
+                    <p className="mt-2 text-[10px] leading-relaxed text-ink-400">
+                      Time and distance are rough estimates. T5 is reserved for 6mm-deep sheet-clamping holes; it is not used for part holes.
                     </p>
                   </>
                 ) : (
-                  <p className="rounded-md border border-amber-500/30 dark:border-amber-400/20 bg-amber-50 dark:bg-amber-400/[0.04] px-2.5 py-2 text-[10px] text-amber-900 dark:text-amber-100" role="status">
+                  <p className="rounded-[4px] border border-amber-500/30 dark:border-amber-400/20 bg-amber-50 dark:bg-amber-400/[0.04] px-2.5 py-2 text-[10.5px] text-amber-900 dark:text-amber-100" role="status">
                     {activeMachineProfile
                       ? "Toolpath preview is unavailable until the active profile has finite, positive tool and feed values."
                       : "Select a machine profile with configured tools and feed values to generate a toolpath preview."}
@@ -967,12 +970,13 @@ function NumberField({ label, value, onChange, min, disabled = false }: { label:
 
 function Seg({ options, value, onChange }: { options: { v: string; l: string }[]; value: string; onChange: (v: string) => void }) {
   return (
-    <div className="inline-flex rounded-lg border border-slate-300 dark:border-ink-600/70 bg-slate-100 dark:bg-ink-900/90 p-0.5 gap-0.5">
+    <div className="inline-flex rounded-[4px] border border-slate-300 dark:border-white/[0.1] bg-slate-100 dark:bg-ink-900/90 p-0.5 gap-0.5">
       {options.map((o) => (
         <button
           key={o.v}
+          type="button"
           onClick={() => onChange(o.v)}
-          className={`rounded-md px-2 py-0.5 text-[11px] transition-colors ${value === o.v ? "bg-amber-400 text-slate-950 font-semibold" : "text-ink-300 hover:text-ink-100"}`}
+          className={`rounded-[3px] px-2 py-0.5 text-[11px] transition-colors ${value === o.v ? "bg-sky-600 text-white dark:bg-sky-400 dark:text-slate-950 font-semibold" : "text-ink-300 hover:text-ink-100"}`}
         >
           {o.l}
         </button>

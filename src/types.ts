@@ -467,6 +467,31 @@ export interface PlywoodMaterial {
   solid?: boolean;
   /** wood-grain texture direction in the 3D view: 0° = horizontal, 90° = vertical */
   grainRot?: 0 | 90;
+  /** Optional custom sheet width/height override (mm) for this plywood material */
+  sheetW?: number;
+  sheetH?: number;
+}
+
+export interface SheetSizeMm {
+  w: number;
+  h: number;
+}
+
+export interface MaterialSheetConfig {
+  plywood: SheetSizeMm;
+  back: SheetSizeMm;
+  mdf: SheetSizeMm;
+}
+
+export interface OffcutStockItem {
+  id: string;
+  material: PartMaterial;
+  matId: string | null;
+  thickness: number;
+  w: number;
+  h: number;
+  label?: string;
+  createdAt?: string;
 }
 
 export interface MachineToolProfile {
@@ -488,7 +513,7 @@ export interface MachineToolProfile {
   activeDrillToolNumber: number;
 }
 
-export type CncController = "grbl" | "mach3" | "linuxcnc" | "syntec-atc" | "artcam-atc";
+export type CncController = "grbl" | "mach3" | "linuxcnc" | "syntec-atc" | "artcam-atc" | "iso-tap";
 
 export interface MachineToolSlot {
   toolNumber: number;
@@ -683,6 +708,12 @@ export interface Settings {
   manufacturingMethods?: ManufacturingMethod[];
   /** Active project-wide Manufacturing Method id */
   activeMethodId?: string;
+  /** Custom per-material stock sheet dimensions in mm (plywood, back, mdf) */
+  materialSheets?: MaterialSheetConfig;
+  /** Saved reusable offcuts / remnants available to pre-pack before opening new sheets */
+  offcutLibrary?: OffcutStockItem[];
+  /** When enabled, nesting consumes matching saved offcuts first before full sheets */
+  useSavedOffcuts?: boolean;
 }
 
 /* ---------- Polyboard construction methods & panel overrides ---------- */
@@ -832,6 +863,10 @@ export interface RoomConfig {
   showCountertopIn3D: boolean;
 }
 
+export type CncHoldDownMode = "tabs" | "onion-skin" | "both";
+export type CncWorkOffset = "G54" | "G55" | "G56" | "G57" | "G58" | "G59";
+export type CncParkMode = "safe-z" | "g28" | "g53-z0";
+
 export interface CncSimulationSettings {
   safeZ: number;
   origin: WorkOriginSetting;
@@ -842,6 +877,18 @@ export interface CncSimulationSettings {
   playbackSpeed: number;
   showToolEnvelope: boolean;
   showTabMarkers: boolean;
+  controller?: CncController;
+  emitMetricG21?: boolean;
+  workOffset?: CncWorkOffset;
+  rampEnabled?: boolean;
+  rampLengthMm?: number;
+  holdDownMode?: CncHoldDownMode;
+  onionSkinMm?: number;
+  useCannedDrill?: boolean;
+  vacuumControl?: boolean;
+  parkMode?: CncParkMode;
+  optimizeRapids?: boolean;
+  viewMode?: "2d" | "3d";
 }
 
 export type WorkOriginSetting = "bottom-left" | "bottom-right" | "top-left" | "top-right";

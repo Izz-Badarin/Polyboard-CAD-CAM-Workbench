@@ -238,19 +238,22 @@ export function ProjectTab({
       startIndex={panels.length}
       onAdd={(added) => setPanels?.((ps) => [...ps, ...added])}
     />
-    <div className="grid gap-5 xl:grid-cols-[380px_1fr] anim-rise">
+    <div className="grid gap-4 xl:grid-cols-[380px_1fr] anim-rise">
       {/* ============ left: add + project ============ */}
-      <div className="space-y-4">
+      <div className="space-y-3">
         {/* ---- add cabinet (primary action) ---- */}
-        <div className="card p-5">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="card-h"><Box size={17} className="text-amber-400" /> Add Cabinet</h2>
+        <div className="cad-pane rounded-[5px] border border-slate-200 dark:border-white/[0.08] overflow-hidden">
+          <div className="cad-pane-header">
+            <span className="flex items-center gap-1.5 font-display text-[12.5px] font-semibold text-ink-100">
+              <Box size={15} className="text-sky-600 dark:text-sky-400" /> Add Cabinet
+            </span>
             {onOpenWizard && (
-              <Btn size="sm" variant="warn" onClick={onOpenWizard} title="Open 3-step Guided Kitchen & Wardrobe Builder">
-                <Sparkles size={13} /> Guided Builder
+              <Btn size="sm" variant="primary" onClick={onOpenWizard} title="Open 3-step Guided Kitchen & Wardrobe Builder">
+                <Sparkles size={12} /> Guided Builder
               </Btn>
             )}
           </div>
+          <div className="p-4">
 
           <div className="mt-4 space-y-3.5">
             <Field label="Type">
@@ -272,14 +275,12 @@ export function ProjectTab({
               </select>
             </Field>
 
-            <div className="rounded-2xl border border-slate-200 dark:border-white/[0.07] bg-slate-50/80 dark:bg-ink-950/60 p-3">
+            <div className="rounded-[4px] border border-slate-200 dark:border-white/[0.07] bg-slate-50/80 dark:bg-[#09101a] p-2.5">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="field-label !mb-0">Cabinet preview</span>
-                <span className="rounded-full border border-amber-500/40 dark:border-amber-400/40 bg-amber-50 dark:bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:text-amber-200">
-                  {TYPE_META[type].label}
-                </span>
+                <Chip tone="cobalt">{TYPE_META[type].label}</Chip>
               </div>
-              <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-white/[0.06] bg-[#eef2f7] dark:bg-[#0a0f18]">
+              <div className="overflow-hidden rounded-[4px] border border-slate-200 dark:border-white/[0.06] bg-[#eef2f7] dark:bg-[#0a0f18]">
                 <ThreeCanvas
                   cabinets={[previewCabinet]}
                   settings={settings}
@@ -291,7 +292,7 @@ export function ProjectTab({
                   className="h-40 w-full"
                 />
               </div>
-              <div className="mt-2 flex items-center justify-between text-[11px] text-ink-400">
+              <div className="mt-2 flex items-center justify-between text-[11px] font-mono tabular-nums text-ink-400">
                 <span>{w} × {h} × {d} mm</span>
                 <span>{TYPE_META[type].kick ? "Toe kick" : "Wall mounted"}</span>
               </div>
@@ -307,10 +308,10 @@ export function ProjectTab({
                       <button
                         key={`${qw}x${qh}`}
                         onClick={() => { setW(qw); setH(qh); setD(qd); }}
-                        className={`rounded-lg border px-2.5 py-1.5 font-mono text-[11.5px] transition-all ${
+                        className={`cad-toolbtn border px-2.5 py-1 font-mono text-[11.5px] tabular-nums ${
                           active
-                            ? "border-amber-500/60 dark:border-amber-400/60 bg-amber-50 dark:bg-amber-400/15 text-amber-800 dark:text-amber-200 font-semibold"
-                            : "border-slate-200 dark:border-white/[0.07] bg-slate-100/80 dark:bg-ink-900/70 text-ink-300 hover:text-ink-100 hover:border-slate-300 dark:hover:border-white/20"
+                            ? "active"
+                            : "border-slate-200 dark:border-white/[0.07] bg-slate-100/80 dark:bg-[#0f1826]"
                         }`}
                       >
                         {qw}×{qh}
@@ -348,16 +349,19 @@ export function ProjectTab({
             </div>
             <p className="hint">
               Opens the editor right away. Identical cabinets merge into one line with a higher quantity.
-              <span className="text-amber-700 dark:text-amber-300"> Type, size &amp; qty stay as you set them.</span>
+              <span className="text-sky-700 dark:text-sky-300"> Type, size &amp; qty stay as you set them.</span>
             </p>
+          </div>
           </div>
         </div>
 
         {/* ---- raw panels (project-level cut parts — full editor in Phase 8) ---- */}
-        <div className="card p-4">
-          <div className="flex items-center justify-between">
-            <span className="card-h text-[14px]"><Layers size={15} className="text-amber-400" /> Panels</span>
-            <div className="flex items-center gap-2">
+        <div className="cad-pane rounded-[5px] border border-slate-200 dark:border-white/[0.08] overflow-hidden">
+          <div className="cad-pane-header">
+            <span className="flex items-center gap-1.5 font-display text-[12.5px] font-semibold text-ink-100">
+              <Layers size={14} className="text-sky-600 dark:text-sky-400" /> Panels
+            </span>
+            <div className="flex items-center gap-1.5">
               <Btn
                 size="sm"
                 onClick={() =>
@@ -379,14 +383,15 @@ export function ProjectTab({
               </Btn>
             </div>
           </div>
+          <div className="p-3.5">
           {panels.length === 0 ? (
-            <p className="hint mt-2">
+            <p className="hint">
               Raw panels are standalone cut parts (an oak MDF panel, a plyboard piece…) — no cabinet needed.
               They flow into the cut list, nesting, DXF and BOM, and show as labeled rectangles in the
               Front / Plan views (floating in 3D).
             </p>
           ) : (
-            <div className="mt-2 space-y-2">
+            <div className="space-y-2">
               {panels.map((p) => (
                 <PanelEditor
                   key={p.id}
@@ -407,33 +412,36 @@ export function ProjectTab({
               ))}
             </div>
           )}
+          </div>
         </div>
 
         {/* ---- library (collapsible) ---- */}
-        <div className="card p-4">
-          <button className="flex w-full items-center justify-between" onClick={() => setShowLibrary((v) => !v)}>
-            <span className="card-h text-[14px]"><Library size={15} className="text-amber-400" /> Library</span>
+        <div className="cad-pane rounded-[5px] border border-slate-200 dark:border-white/[0.08] overflow-hidden">
+          <button className="cad-pane-header w-full text-left" onClick={() => setShowLibrary((v) => !v)}>
+            <span className="flex items-center gap-1.5 font-display text-[12.5px] font-semibold text-ink-100">
+              <Library size={14} className="text-sky-600 dark:text-sky-400" /> Library
+            </span>
             <span className="flex items-center gap-2">
               <Chip>{library.length}</Chip>
-              <ChevronDown size={15} className={`text-ink-400 transition-transform ${showLibrary ? "rotate-180" : ""}`} />
+              <ChevronDown size={14} className={`text-ink-400 transition-transform ${showLibrary ? "rotate-180" : ""}`} />
             </span>
           </button>
           {showLibrary && (
-            <div className="mt-3 max-h-[320px] overflow-y-auto pr-1">
+            <div className="p-3.5 max-h-[320px] overflow-y-auto">
               <p className="hint mb-2">
                 Cabinet templates — <b>“Save as template”</b> in the Edit tab stores any cabinet here; the <b>+</b> button adds a copy
                 to this project (identical configs merge into one line).
               </p>
               <div className="space-y-1.5">
               {library.map((it) => (
-                <div key={it.id} className="group flex items-center gap-2 rounded-lg border border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-ink-900/60 px-2.5 py-2 hover:border-amber-500/40 dark:hover:border-amber-400/30 transition-colors">
+                <div key={it.id} className="group flex items-center gap-2 rounded-[4px] border border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-[#09101a] px-2.5 py-1.5 hover:border-sky-500/40 dark:hover:border-sky-400/30 transition-colors">
                   <div className="min-w-0 flex-1">
                     <input
-                      className="w-full bg-transparent border-0 outline-none text-[12.5px] text-ink-100 focus:text-amber-700 dark:focus:text-amber-200"
+                      className="w-full bg-transparent border-0 outline-none text-[12.5px] text-ink-100 focus:text-sky-700 dark:focus:text-sky-300"
                       value={it.name}
                       onChange={(e) => setLibrary((l) => l.map((x) => (x.id === it.id ? { ...x, name: e.target.value } : x)))}
                     />
-                    <div className="font-mono text-[10.5px] text-ink-400">
+                    <div className="font-mono text-[10.5px] tabular-nums text-ink-400">
                       {it.cabinet.width}×{it.cabinet.height}×{it.cabinet.depth}
                     </div>
                   </div>
@@ -457,17 +465,19 @@ export function ProjectTab({
         </div>
 
         {/* ---- project details (collapsible) ---- */}
-        <div className="card p-4">
-          <button className="flex w-full items-center justify-between" onClick={() => setShowDetails((v) => !v)}>
-            <span className="card-h text-[14px]"><Briefcase size={15} className="text-amber-400" /> Project details</span>
+        <div className="cad-pane rounded-[5px] border border-slate-200 dark:border-white/[0.08] overflow-hidden">
+          <button className="cad-pane-header w-full text-left" onClick={() => setShowDetails((v) => !v)}>
+            <span className="flex items-center gap-1.5 font-display text-[12.5px] font-semibold text-ink-100">
+              <Briefcase size={14} className="text-sky-600 dark:text-sky-400" /> Project details
+            </span>
             <span className="flex items-center gap-2">
-              {customer && <Chip tone="cyan">{customer.name}</Chip>}
-              <ChevronDown size={15} className={`text-ink-400 transition-transform ${showDetails ? "rotate-180" : ""}`} />
+              {customer && <Chip tone="cobalt">{customer.name}</Chip>}
+              <ChevronDown size={14} className={`text-ink-400 transition-transform ${showDetails ? "rotate-180" : ""}`} />
             </span>
           </button>
 
           {showDetails && (
-            <div className="mt-4 space-y-3.5">
+            <div className="p-3.5 space-y-3.5">
               <Field label="Project name">
                 <input className="inp" value={project.name} onChange={(e) => setProject({ ...project, name: e.target.value })} placeholder="Smith Kitchen" />
               </Field>
@@ -501,7 +511,7 @@ export function ProjectTab({
                 }}><UserPlus size={13} /></Btn>
               </div>
               {customer && (
-                <div className="space-y-2 rounded-lg border border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-ink-900/60 p-2.5">
+                <div className="space-y-2 rounded-[4px] border border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-[#09101a] p-2.5">
                   <input className="inp !py-1.5 text-[12px]" placeholder="Phone" value={customer.phone} onChange={(e) => setCustomers((cs) => cs.map((x) => (x.id === customer.id ? { ...x, phone: e.target.value } : x)))} />
                   <input className="inp !py-1.5 text-[12px]" placeholder="Email" value={customer.email} onChange={(e) => setCustomers((cs) => cs.map((x) => (x.id === customer.id ? { ...x, email: e.target.value } : x)))} />
                 </div>
@@ -515,19 +525,19 @@ export function ProjectTab({
       </div>
 
       {/* ============ right: cabinet list ============ */}
-      <div className="card p-5">
-        <div className="flex items-center justify-between flex-wrap gap-3">
-          <h2 className="card-h">
-            <Boxes size={17} className="text-sky-600 dark:text-sky-400" /> Cabinets
-            {panels.length > 0 && <Chip tone="cyan" className="ml-2">{panels.length} panel{panels.length > 1 ? "s" : ""}</Chip>}
-          </h2>
-          <div className="flex gap-2">
+      <div className="cad-pane rounded-[5px] border border-slate-200 dark:border-white/[0.08] overflow-hidden flex flex-col">
+        <div className="cad-pane-header">
+          <span className="flex items-center gap-2 font-display text-[13px] font-semibold text-ink-100">
+            <Boxes size={15} className="text-sky-600 dark:text-sky-400" /> Cabinets
+            {panels.length > 0 && <Chip tone="cobalt">{panels.length} panel{panels.length > 1 ? "s" : ""}</Chip>}
+          </span>
+          <div className="flex items-center gap-1.5">
             <Btn size="sm" onClick={() => {
               const out: { cab: string; level: string; msg: string }[] = [];
               cabinets.forEach((c) => validateCabinet(c, settings).forEach((v) => out.push({ cab: c.name, level: v.level, msg: v.msg })));
               setValidation(out);
             }}>
-              <ScanSearch size={14} /> Validate
+              <ScanSearch size={13} /> Validate
             </Btn>
             <Btn
               size="sm"
@@ -538,21 +548,22 @@ export function ProjectTab({
               }}
               disabled={!cabinets.length}
             >
-              <Trash2 size={14} /> {clearArmed ? "Confirm clear" : "Clear"}
+              <Trash2 size={13} /> {clearArmed ? "Confirm clear" : "Clear"}
             </Btn>
             {clearArmed && <Btn size="sm" variant="ghost" onClick={() => setClearArmed(false)}>Cancel</Btn>}
           </div>
         </div>
 
-        <div className="mt-4 rounded-xl border border-slate-200 dark:border-white/[0.07] bg-slate-50/90 dark:bg-ink-900/60 p-3">
+        <div className="p-4 flex-1 flex flex-col">
+        <div className="rounded-[4px] border border-slate-200 dark:border-white/[0.07] bg-slate-50/90 dark:bg-[#09101a] p-3">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <div className="text-[11px] uppercase tracking-[0.12em] text-ink-400">Project health</div>
-              <div className="mt-1 text-[13px] font-semibold text-ink-100">{projectHealth.label}</div>
+              <div className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-ink-400">Project health</div>
+              <div className="mt-0.5 text-[13px] font-semibold text-ink-100">{projectHealth.label}</div>
             </div>
             <Chip tone={projectHealth.tone}>{projectHealth.errors} err · {projectHealth.warnings} warn</Chip>
           </div>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
             <Btn size="sm" onClick={() => setValidation(projectValidation.length ? projectValidation : null)}>Open validation</Btn>
             {selectedCabIds.length > 0 && (
               <>
@@ -564,7 +575,7 @@ export function ProjectTab({
           </div>
         </div>
 
-        <div className="flex gap-2.5 mt-4 flex-wrap">
+        <div className="flex gap-2.5 mt-3.5 flex-wrap">
           <Stat label="Lines" value={String(cabinets.length)} />
           <Stat label="Units" value={String(stats.units)} tone="#2dd4bf" />
           <Stat label="Parts" value={String(stats.parts)} tone="#0284c7" />
@@ -572,7 +583,7 @@ export function ProjectTab({
         </div>
 
         {validation && (
-          <div className="mt-4 rounded-xl border border-slate-200 dark:border-white/[0.07] bg-slate-50/90 dark:bg-ink-900/60 p-3">
+          <div className="mt-3.5 rounded-[4px] border border-slate-200 dark:border-white/[0.07] bg-slate-50/90 dark:bg-[#09101a] p-3">
             <div className="flex items-center justify-between mb-1.5">
               <span className="text-[12px] font-semibold text-ink-200">Validation</span>
               <button onClick={() => setValidation(null)} className="text-ink-400 hover:text-ink-100"><X size={14} /></button>
@@ -593,13 +604,13 @@ export function ProjectTab({
         )}
 
         {cabinets.length > 4 && (
-          <div className="relative mt-4">
+          <div className="relative mt-3.5">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
             <input className="inp !pl-9" placeholder="Search cabinets…" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
         )}
 
-        <div className="mt-4 space-y-2 max-h-[calc(100vh-330px)] overflow-y-auto pr-1">
+        <div className="mt-3.5 space-y-2 max-h-[calc(100vh-330px)] overflow-y-auto pr-1">
           {cabinets.length === 0 && (
             <Empty title="No cabinets yet" sub="Pick a type and size on the left, then press Add — the editor opens automatically." />
           )}
@@ -611,7 +622,7 @@ export function ProjectTab({
               <div
                 key={c.id}
                 onDoubleClick={() => onEdit(c.id)}
-                className="group flex items-center gap-3 rounded-xl border border-slate-200 dark:border-white/[0.06] bg-white dark:bg-ink-800/50 px-4 py-3 hover:border-sky-500/50 dark:hover:border-sky-400/40 hover:bg-slate-50 dark:hover:bg-ink-800 transition-all cursor-pointer"
+                className="group flex items-center gap-3 rounded-[5px] border border-slate-200 dark:border-white/[0.07] bg-white dark:bg-[#0f1826]/70 px-3.5 py-2.5 hover:border-sky-500/50 dark:hover:border-sky-400/40 hover:bg-slate-50 dark:hover:bg-[#142033] transition-colors cursor-pointer"
               >
                 <input
                   type="checkbox"
@@ -620,32 +631,32 @@ export function ProjectTab({
                   onClick={(e) => e.stopPropagation()}
                   onChange={() => toggleCabinetSelection(c.id)}
                 />
-                <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg font-mono text-sm font-semibold ${errs ? "bg-red-100 dark:bg-red-400/15 text-red-700 dark:text-red-300" : "bg-sky-100 dark:bg-sky-400/15 text-sky-800 dark:text-sky-300"}`}>
+                <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] font-mono text-[13px] font-semibold tabular-nums ${errs ? "bg-red-100 dark:bg-red-400/15 text-red-700 dark:text-red-300" : "bg-sky-100 dark:bg-sky-400/15 text-sky-800 dark:text-sky-300"}`}>
                   {String(i + 1).padStart(2, "0")}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <input
-                      className="bg-transparent border-0 outline-none font-semibold text-ink-100 focus:text-sky-700 dark:focus:text-sky-300 min-w-0"
+                      className="bg-transparent border-0 outline-none font-semibold text-[13px] text-ink-100 focus:text-sky-700 dark:focus:text-sky-300 min-w-0"
                       value={c.name}
                       onClick={(e) => e.stopPropagation()}
                       onChange={(e) => setCabinets((cs) => cs.map((x) => (x.id === c.id ? { ...x, name: e.target.value } : x)))}
                       size={Math.max(8, c.name.length)}
                     />
-                    <Chip tone="cyan">{TYPE_META[c.type].label}</Chip>
+                    <Chip tone="cobalt">{TYPE_META[c.type].label}</Chip>
                     {c.isKitchen && <Chip tone="green">kitchen</Chip>}
                     {errs > 0 && <Chip tone="red">{errs} error{errs > 1 ? "s" : ""}</Chip>}
                   </div>
-                  <div className="mt-1 flex items-center gap-3 text-[12px] text-ink-300 font-mono">
-                    <span className="inline-flex items-center gap-1"><Ruler size={12} /> {c.width}×{c.height}×{c.depth}</span>
+                  <div className="mt-1 flex items-center gap-3 text-[11.5px] text-ink-300 font-mono tabular-nums">
+                    <span className="inline-flex items-center gap-1"><Ruler size={11} /> {c.width}×{c.height}×{c.depth}</span>
                     <span>{c.rows.length} sect.</span>
                     <span className="text-sky-700 dark:text-sky-300/90 font-medium">{pc} parts</span>
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                  <div className="flex items-center rounded-lg border border-slate-200 dark:border-white/[0.07] bg-slate-100 dark:bg-ink-900/70">
+                  <div className="flex items-center rounded-[4px] border border-slate-200 dark:border-white/[0.08] bg-slate-100 dark:bg-[#09101a]">
                     <button className="px-2 py-1 text-ink-300 hover:text-ink-100" onClick={() => setCabinets((cs) => cs.map((x) => (x.id === c.id ? { ...x, qty: Math.max(1, x.qty - 1) } : x)))}>−</button>
-                    <span className="w-7 text-center font-mono text-[12px] text-ink-100">{c.qty}</span>
+                    <span className="w-7 text-center font-mono text-[12px] tabular-nums text-ink-100">{c.qty}</span>
                     <button className="px-2 py-1 text-ink-300 hover:text-ink-100" onClick={() => setCabinets((cs) => cs.map((x) => (x.id === c.id ? { ...x, qty: x.qty + 1 } : x)))}>+</button>
                   </div>
                   <Btn size="sm" onClick={() => onEdit(c.id)}><Pencil size={13} /> Edit</Btn>
@@ -663,6 +674,7 @@ export function ProjectTab({
           {cabinets.length > 0 && filtered.length === 0 && (
             <div className="py-8 text-center text-sm text-ink-400">No cabinets match “{search}”.</div>
           )}
+        </div>
         </div>
       </div>
     </div>
@@ -688,7 +700,7 @@ function PanelEditor({
   const plys = plyMaterialsOf(S);
   const autoThk = p.material === "plywood" ? S.bodyThk : p.material === "back" ? S.backThk : S.mdfThk;
   return (
-    <div className="rounded-lg border border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-ink-900/60 px-2.5 py-2">
+    <div className="rounded-[4px] border border-slate-200 dark:border-white/[0.07] bg-slate-50 dark:bg-[#09101a] px-2.5 py-2">
       <div className="flex items-center gap-2 flex-wrap">
         <input
           className="inp !w-[150px] !py-1 text-[12px]"

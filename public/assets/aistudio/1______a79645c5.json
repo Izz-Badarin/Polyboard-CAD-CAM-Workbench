@@ -1,4 +1,4 @@
-﻿{
+{
   "version": 14,
   "settings": {
     "bodyThk": 16.5,
@@ -1049,7 +1049,7 @@
                 "type": "double",
                 "style": "overlay",
                 "swing": "left",
-                "material": "mdf",
+                "material": "poly",
                 "mdfThk": 19,
                 "hingeBrand": "Blum Clip Top",
                 "hasHandle": true,

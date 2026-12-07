@@ -1,4 +1,11 @@
-import type { CncController, MachineToolProfile, Part } from "../types";
+import type {
+  CncController,
+  CncHoldDownMode,
+  CncParkMode,
+  CncWorkOffset,
+  MachineToolProfile,
+  Part,
+} from "../types";
 import { nestSheetEdgeMargins, type Sheet, type PlacedPart } from "./nesting";
 import { generateToolpaths, validateToolpathSetup, type Toolpath, type ToolpathSetup } from "./toolpath";
 import {
@@ -9,6 +16,22 @@ import {
 
 const CNC_CLAMP_HOLE_EDGE_CLEARANCE = 10;
 
+export interface CncSimMove {
+  lineNumber: number; // 1-based line in program
+  kind: "rapid" | "plunge" | "ramp" | "cut" | "retract" | "dwell";
+  operationKind: "hole" | "groove" | "cutout" | "profile" | "system";
+  operationId: string;
+  toolNumber: number;
+  toolDiameter: number;
+  passNumber: number;
+  totalPasses: number;
+  /** Sheet-space coordinates (mm): X=[0..W], Y=[0..H], Z relative to sheet top (0=top, <0=cut depth, >0=clearance) */
+  from: [number, number, number];
+  to: [number, number, number];
+  feedRate: number;
+  distanceMm: number;
+}
+
 export interface CncProgramOptions {
   grooveDepth: number;
   tabCount: number;
@@ -16,11 +39,23 @@ export interface CncProgramOptions {
   tabThickness: number;
   toolNumber?: number;
   startNodesByPart?: Record<number, number>;
+  emitMetricG21?: boolean;
+  workOffset?: CncWorkOffset;
+  rampEnabled?: boolean;
+  rampLengthMm?: number;
+  holdDownMode?: CncHoldDownMode;
+  onionSkinMm?: number;
+  useCannedDrill?: boolean;
+  vacuumControl?: boolean;
+  parkMode?: CncParkMode;
+  optimizeRapids?: boolean;
 }
 
 export interface CncProgramResult {
   program: string;
   issues: string[];
+  moves?: CncSimMove[];
+  extension?: ".nc" | ".TXT" | ".tap";
 }
 
 export interface CncSheetOptions extends CncProgramOptions {
@@ -35,17 +70,21 @@ function controllerName(controller: CncController): string {
   if (controller === "grbl") return "GRBL";
   if (controller === "mach3") return "Mach3";
   if (controller === "linuxcnc") return "LinuxCNC";
+  if (controller === "iso-tap") return "ISO G-code (mm)";
   if (controller === "artcam-atc") return "ArtCAM ATC reference";
   return "Syntec-MM-Arcs-ATC";
 }
 
-export function cncProgramExtension(controller: CncController): ".nc" | ".TXT" {
-  return controller === "syntec-atc" || controller === "artcam-atc" ? ".TXT" : ".nc";
+export function cncProgramExtension(controller: CncController): ".nc" | ".TXT" | ".tap" {
+  if (controller === "syntec-atc" || controller === "artcam-atc") return ".TXT";
+  if (controller === "iso-tap") return ".tap";
+  return ".nc";
 }
 
 export function cncProgramFormatLabel(controller: CncController): string {
   if (controller === "syntec-atc") return "Syntec-MM-Arcs-ATC (*.TXT)";
   if (controller === "artcam-atc") return "ArtCAM ATC reference · one tool (*.TXT)";
+  if (controller === "iso-tap") return "ISO G-code · mm (*.tap)";
   return `${controllerName(controller)} (*.nc)`;
 }
 
@@ -183,7 +222,14 @@ export function generateCncProgram(
   const drillTool = profile.activeDrillToolNumber === 0
     ? undefined
     : profile.tools?.find((tool) => tool.toolNumber === profile.activeDrillToolNumber);
-  if (profile.controller !== "grbl" && profile.controller !== "mach3" && profile.controller !== "linuxcnc" && profile.controller !== "syntec-atc" && profile.controller !== "artcam-atc") {
+  const isSupportedController =
+    profile.controller === "grbl" ||
+    profile.controller === "mach3" ||
+    profile.controller === "linuxcnc" ||
+    profile.controller === "iso-tap" ||
+    profile.controller === "syntec-atc" ||
+    profile.controller === "artcam-atc";
+  if (!isSupportedController) {
     issues.push("Choose a supported CNC post-processor in Settings → Workshop.");
   }
   if (!cutTool?.enabled || cutTool.kind !== "router") issues.push("The active cutting tool must be enabled and configured as a router/end mill.");
@@ -213,10 +259,21 @@ export function generateCncProgram(
     (!Number.isFinite(options.grooveDepth) || options.grooveDepth <= 0 || options.grooveDepth > part.thickness)) {
     issues.push("Groove depth must be greater than zero and no deeper than the part thickness.");
   }
-  if (!Number.isInteger(options.tabCount) || options.tabCount < 2) issues.push("Use at least two holding tabs on each closed contour.");
-  if (!Number.isFinite(options.tabWidth) || options.tabWidth <= 0) issues.push("Tab width must be greater than zero.");
-  if (!Number.isFinite(options.tabThickness) || options.tabThickness <= 0 || options.tabThickness >= part.thickness) {
-    issues.push("Tab thickness must be greater than zero and less than the part thickness.");
+  const holdDownMode = options.holdDownMode ?? "tabs";
+  const usesTabs = holdDownMode === "tabs" || holdDownMode === "both";
+  const usesOnionSkin = holdDownMode === "onion-skin" || holdDownMode === "both";
+  if (usesTabs) {
+    if (!Number.isInteger(options.tabCount) || options.tabCount < 2) issues.push("Use at least two holding tabs on each closed contour.");
+    if (!Number.isFinite(options.tabWidth) || options.tabWidth <= 0) issues.push("Tab width must be greater than zero.");
+    if (!Number.isFinite(options.tabThickness) || options.tabThickness <= 0 || options.tabThickness >= part.thickness) {
+      issues.push("Tab thickness must be greater than zero and less than the part thickness.");
+    }
+  }
+  if (usesOnionSkin) {
+    const skin = options.onionSkinMm ?? 0;
+    if (!Number.isFinite(skin) || skin <= 0 || skin >= part.thickness) {
+      issues.push("Onion-skin thickness must be greater than zero and less than the part thickness.");
+    }
   }
   if (profile.controller === "artcam-atc") {
     if (!Number.isInteger(options.toolNumber)) issues.push("Select one tool for the ArtCAM-reference single-tool file.");
@@ -229,13 +286,15 @@ export function generateCncProgram(
   if (profile.controller === "syntec-atc" && setup.safeZ <= setup.stockThickness) {
     issues.push("Syntec safe Z must be above the sheet top surface (stock thickness) because this post uses bottom-referenced Z.");
   }
-  for (const path of paths.filter((candidate) => candidate.closed && candidate.kind !== "hole")) {
-    const length = pathLength(contourPoints(path));
-    if (options.tabCount > 0 && options.tabWidth * options.tabCount >= length) {
-      issues.push(`${path.id}: tab width/count exceed the contour length.`);
-    }
-    if (options.tabWidth <= path.toolDiameter) {
-      issues.push(`${path.id}: holding tab width must exceed the ${number(path.toolDiameter)}mm cutter diameter.`);
+  if (usesTabs) {
+    for (const path of paths.filter((candidate) => candidate.closed && candidate.kind !== "hole")) {
+      const length = pathLength(contourPoints(path));
+      if (options.tabCount > 0 && options.tabWidth * options.tabCount >= length) {
+        issues.push(`${path.id}: tab width/count exceed the contour length.`);
+      }
+      if (options.tabWidth <= path.toolDiameter) {
+        issues.push(`${path.id}: holding tab width must exceed the ${number(path.toolDiameter)}mm cutter diameter.`);
+      }
     }
   }
   for (const issue of validateToolpathSetup(part, profile, setup, paths)) {
@@ -243,7 +302,7 @@ export function generateCncProgram(
       issues.push(issue.message);
     }
   }
-  if (issues.length) return { program: "", issues: [...new Set(issues)] };
+  if (issues.length) return { program: "", issues: [...new Set(issues)], moves: [] };
 
   const outputPaths = profile.controller === "artcam-atc"
     ? paths.filter((path) => path.toolNumber === options.toolNumber)
@@ -523,10 +582,21 @@ export function generateCncSheetProgram(
   if (options.requireClampHoles && (options.screwHoles?.length ?? 0) < 3) {
     issues.push(`At least 3 clamp holes must fit along the selected X0 or Y0 edge; adjust the layout or disable clamp holes.`);
   }
-  if (!Number.isInteger(options.tabCount) || options.tabCount < 2) issues.push("Use at least two holding tabs on each closed contour.");
-  if (!Number.isFinite(options.tabWidth) || options.tabWidth <= 0) issues.push("Tab width must be greater than zero.");
-  if (!Number.isFinite(options.tabThickness) || options.tabThickness <= 0 || options.tabThickness >= sheet.thickness) {
-    issues.push("Tab thickness must be greater than zero and less than the sheet thickness.");
+  const holdDownMode = options.holdDownMode ?? "tabs";
+  const usesTabs = holdDownMode === "tabs" || holdDownMode === "both";
+  const usesOnionSkin = holdDownMode === "onion-skin" || holdDownMode === "both";
+  if (usesTabs) {
+    if (!Number.isInteger(options.tabCount) || options.tabCount < 2) issues.push("Use at least two holding tabs on each closed contour.");
+    if (!Number.isFinite(options.tabWidth) || options.tabWidth <= 0) issues.push("Tab width must be greater than zero.");
+    if (!Number.isFinite(options.tabThickness) || options.tabThickness <= 0 || options.tabThickness >= sheet.thickness) {
+      issues.push("Tab thickness must be greater than zero and less than the sheet thickness.");
+    }
+  }
+  if (usesOnionSkin) {
+    const skin = options.onionSkinMm ?? 0;
+    if (!Number.isFinite(skin) || skin <= 0 || skin >= sheet.thickness) {
+      issues.push("Onion-skin thickness must be greater than zero and less than the sheet thickness.");
+    }
   }
 
   const activeCutTool = profile.tools.find((tool) => tool.toolNumber === profile.activeCutToolNumber);
@@ -537,10 +607,17 @@ export function generateCncSheetProgram(
   if (profile.activeDrillToolNumber !== 0 && (!activeDrillTool?.enabled || activeDrillTool.kind !== "drill")) {
     issues.push("The active drilling tool must be enabled and configured as a drill, or disable the drill assignment to route holes with the cutter.");
   }
-  if (profile.controller !== "grbl" && profile.controller !== "mach3" && profile.controller !== "linuxcnc" && profile.controller !== "syntec-atc" && profile.controller !== "artcam-atc") {
+  const isSupportedController =
+    profile.controller === "grbl" ||
+    profile.controller === "mach3" ||
+    profile.controller === "linuxcnc" ||
+    profile.controller === "iso-tap" ||
+    profile.controller === "syntec-atc" ||
+    profile.controller === "artcam-atc";
+  if (!isSupportedController) {
     issues.push("Choose a supported CNC post-processor in Settings → Workshop.");
   }
-  if (!sheet.placed.length) return { program: "", issues: [...new Set(issues)] };
+  if (!sheet.placed.length) return { program: "", issues: [...new Set(issues)], moves: [] };
   if (profile.controller === "artcam-atc") {
     if (!Number.isInteger(options.toolNumber)) issues.push("Select one tool for the ArtCAM-reference single-tool file.");
     else if (!profile.tools.some((tool) => tool.toolNumber === options.toolNumber && tool.enabled)) {
@@ -551,7 +628,7 @@ export function generateCncSheetProgram(
   if (profile.controller === "syntec-atc" && setup.safeZ <= sheet.thickness) {
     issues.push("Syntec safe Z must be above the sheet top surface (stock thickness) because this post uses bottom-referenced Z.");
   }
-  if (issues.length) return { program: "", issues: [...new Set(issues)] };
+  if (issues.length) return { program: "", issues: [...new Set(issues)], moves: [] };
 
   const paths = generateCncSheetToolpaths(
     sheet, profile, options.sheetMargin, options.grooveDepth, options.partOrder, options.startNodesByPart, options.screwHoles,
@@ -628,7 +705,7 @@ export function generateCncSheetProgram(
   if (profile.controller === "artcam-atc" && !paths.some((path) => path.toolNumber === options.toolNumber)) {
     issues.push(`No sheet operations use T${options.toolNumber ?? "(selected tool)"}.`);
   }
-  if (issues.length) return { program: "", issues: [...new Set(issues)] };
+  if (issues.length) return { program: "", issues: [...new Set(issues)], moves: [] };
   const sheetPart: Part = {
     ...sheet.placed[0].part,
     cabName: "Nested sheet",
@@ -664,17 +741,172 @@ export function generateCncSheetProgram(
   issues.push(...validateToolpathSetup(sheetPart, profile, setup, paths)
     .filter((issue) => issue.level === "error")
     .map((issue) => issue.message));
-  for (const path of paths.filter((candidate) => candidate.closed && candidate.kind !== "hole")) {
-    const length = pathLength(contourPoints(path));
-    if (options.tabCount > 0 && options.tabWidth * options.tabCount >= length) issues.push(`${path.id}: tab width/count exceed the contour length.`);
-    if (activeCutTool && options.tabWidth <= activeCutTool.diameter) issues.push(`${path.id}: holding tab width must exceed the ${number(activeCutTool.diameter)}mm cutter diameter.`);
+  if (usesTabs) {
+    for (const path of paths.filter((candidate) => candidate.closed && candidate.kind !== "hole")) {
+      const length = pathLength(contourPoints(path));
+      if (options.tabCount > 0 && options.tabWidth * options.tabCount >= length) issues.push(`${path.id}: tab width/count exceed the contour length.`);
+      if (activeCutTool && options.tabWidth <= activeCutTool.diameter) issues.push(`${path.id}: holding tab width must exceed the ${number(activeCutTool.diameter)}mm cutter diameter.`);
+    }
   }
-  if (issues.length) return { program: "", issues: [...new Set(issues)] };
+  if (issues.length) return { program: "", issues: [...new Set(issues)], moves: [] };
 
-  const outputPaths = profile.controller === "artcam-atc"
+  let outputPaths = profile.controller === "artcam-atc"
     ? paths.filter((path) => path.toolNumber === options.toolNumber)
     : paths;
+  if (options.optimizeRapids) {
+    const requestedOrder = options.partOrder ?? cncSheetPartOrder(sheet);
+    const lastPartIdx = requestedOrder.at(-1);
+    const lastProfileId = lastPartIdx != null ? `part-${lastPartIdx + 1}-part-profile` : undefined;
+    outputPaths = optimizeSheetPathOrder(outputPaths, setup.origin, lastProfileId);
+  }
   return renderProgram(sheetPart, profile, setup, options, outputPaths, 0, 0);
+}
+
+function pathAnchorPoints(path: Toolpath, origin: ToolpathSetup["origin"]): { start: [number, number]; end: [number, number] } {
+  const pts = conventionalCutPoints(path, contourPoints(path), origin);
+  if (!pts.length) return { start: [0, 0], end: [0, 0] };
+  return { start: pts[0], end: pts[pts.length - 1] };
+}
+
+function optimizeSheetPathOrder(
+  paths: Toolpath[],
+  origin: ToolpathSetup["origin"],
+  lastProfileId?: string,
+): Toolpath[] {
+  const screwHoles = paths.filter((p) => p.id.startsWith("sheet-screw-hole-"));
+  const rest = paths.filter((p) => !p.id.startsWith("sheet-screw-hole-"));
+  const ordered: Toolpath[] = [];
+  let cursor: [number, number] = [0, 0];
+
+  const pickNearest = (pool: Toolpath[], pinnedLastId?: string) => {
+    const remaining = [...pool];
+    let pinned: Toolpath | undefined;
+    if (pinnedLastId) {
+      const idx = remaining.findIndex((p) => p.id === pinnedLastId);
+      if (idx >= 0) pinned = remaining.splice(idx, 1)[0];
+    }
+    while (remaining.length) {
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < remaining.length; i++) {
+        const { start } = pathAnchorPoints(remaining[i], origin);
+        const d = Math.hypot(start[0] - cursor[0], start[1] - cursor[1]);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      const chosen = remaining.splice(bestIdx, 1)[0];
+      ordered.push(chosen);
+      cursor = pathAnchorPoints(chosen, origin).end;
+    }
+    if (pinned) {
+      ordered.push(pinned);
+      cursor = pathAnchorPoints(pinned, origin).end;
+    }
+  };
+
+  if (screwHoles.length) pickNearest(screwHoles);
+  const kinds: Toolpath["kind"][] = ["hole", "groove", "cutout", "profile"];
+  for (const kind of kinds) {
+    const bucket = rest.filter((p) => p.kind === kind);
+    if (!bucket.length) continue;
+    const toolOrder: number[] = [];
+    for (const p of bucket) {
+      if (!toolOrder.includes(p.toolNumber)) toolOrder.push(p.toolNumber);
+    }
+    for (let ti = 0; ti < toolOrder.length; ti++) {
+      const tn = toolOrder[ti];
+      const sub = bucket.filter((p) => p.toolNumber === tn);
+      const pinId = kind === "profile" && lastProfileId && sub.some((p) => p.id === lastProfileId)
+        ? lastProfileId
+        : undefined;
+      pickNearest(sub, pinId);
+    }
+  }
+  return ordered;
+}
+
+interface PassStep {
+  passDepth: number;
+  useTabs: boolean;
+}
+
+function buildPassSchedule(
+  path: Toolpath,
+  depth: number,
+  stepDown: number,
+  options: CncProgramOptions,
+  isArtcamReference: boolean,
+  pointCount: number,
+): PassStep[] {
+  const isTabbedCapable =
+    path.kind !== "hole" &&
+    (!isArtcamReference || path.kind === "profile") &&
+    path.closed &&
+    pointCount > 2;
+  const holdDownMode = options.holdDownMode ?? "tabs";
+  const onionSkin = options.onionSkinMm ?? 0;
+
+  if (
+    path.kind === "profile" &&
+    isTabbedCapable &&
+    (holdDownMode === "onion-skin" || holdDownMode === "both") &&
+    Number.isFinite(onionSkin) &&
+    onionSkin > 0 &&
+    onionSkin < depth
+  ) {
+    const roughDepth = depth - onionSkin;
+    const roughPasses = Math.max(1, Math.ceil(roughDepth / stepDown));
+    const schedule: PassStep[] = [];
+    for (let pass = 1; pass <= roughPasses; pass++) {
+      schedule.push({ passDepth: Math.min(pass * stepDown, roughDepth), useTabs: false });
+    }
+    schedule.push({ passDepth: depth, useTabs: holdDownMode === "both" });
+    return schedule;
+  }
+
+  const passCount = Math.ceil(depth / stepDown);
+  return Array.from({ length: passCount }, (_, index) => {
+    const pass = index + 1;
+    return {
+      passDepth: Math.min(pass * stepDown, depth),
+      useTabs: holdDownMode !== "onion-skin" && isTabbedCapable && pass === passCount,
+    };
+  });
+}
+
+function buildRampPrefix(
+  sheetPts: [number, number][],
+  rampLength: number,
+): { rampPts: [number, number][]; rampDistances: number[]; rampEndIndex: number; remainingStartDist: number } {
+  const dists = cumulativeDistances(sheetPts);
+  const totalLen = dists[dists.length - 1] ?? 0;
+  if (sheetPts.length < 2 || totalLen <= 1e-6) {
+    return { rampPts: sheetPts.slice(0, 1), rampDistances: [0], rampEndIndex: 0, remainingStartDist: 0 };
+  }
+  const target = Math.max(0.5, Math.min(rampLength, totalLen));
+  const rampPts: [number, number][] = [sheetPts[0]];
+  const rampDistances: number[] = [0];
+  let endIndex = 1;
+  for (let i = 1; i < sheetPts.length; i++) {
+    if (dists[i] <= target + 1e-6) {
+      rampPts.push(sheetPts[i]);
+      rampDistances.push(dists[i]);
+      endIndex = i;
+      if (Math.abs(dists[i] - target) <= 1e-6) break;
+    } else {
+      const segLen = dists[i] - dists[i - 1];
+      const ratio = segLen > 0 ? (target - dists[i - 1]) / segLen : 1;
+      const ix = sheetPts[i - 1][0] + (sheetPts[i][0] - sheetPts[i - 1][0]) * ratio;
+      const iy = sheetPts[i - 1][1] + (sheetPts[i][1] - sheetPts[i - 1][1]) * ratio;
+      rampPts.push([ix, iy]);
+      rampDistances.push(target);
+      endIndex = i - 1;
+      break;
+    }
+  }
+  return { rampPts, rampDistances, rampEndIndex: endIndex, remainingStartDist: rampDistances[rampDistances.length - 1] };
 }
 
 function renderProgram(
@@ -687,7 +919,7 @@ function renderProgram(
   stockBottom: number,
 ): CncProgramResult {
   const activeCutTool = profile.tools.find((tool) => tool.toolNumber === profile.activeCutToolNumber);
-  if (!activeCutTool) return { program: "", issues: ["The active cutting tool is not configured."] };
+  if (!activeCutTool) return { program: "", issues: ["The active cutting tool is not configured."], moves: [] };
   const toolRuns: { toolNumber: number; paths: Toolpath[] }[] = [];
   for (const path of paths) {
     const currentRun = toolRuns.at(-1);
@@ -697,146 +929,581 @@ function renderProgram(
   const isArtcamReference = profile.controller === "artcam-atc";
   const isSyntec = profile.controller === "syntec-atc";
   const isBottomReferenced = isArtcamReference || isSyntec;
+  const workOffset: CncWorkOffset = options.workOffset ?? "G54";
+  const parkMode: CncParkMode = options.parkMode ?? "safe-z";
+  const vacuumControl = options.vacuumControl === true;
+  const emitMetricG21 = options.emitMetricG21 === true;
+  const useCannedDrill = options.useCannedDrill === true;
+  const rampEnabled = options.rampEnabled === true;
+  const rampLengthMm = Math.max(2, Math.min(80, options.rampLengthMm ?? 20));
+  const useArcForAllPosts = true;
+  const clearanceTopRel = isBottomReferenced ? setup.safeZ - setup.stockThickness : setup.safeZ;
+
   const firstTool = toolRuns[0] && profile.tools.find((candidate) => candidate.toolNumber === toolRuns[0].toolNumber);
   if (isArtcamReference && (!options.toolNumber || toolRuns.length !== 1 || !firstTool)) {
-    return { program: "", issues: ["ArtCAM-reference output requires exactly one configured tool per file."] };
+    return { program: "", issues: ["ArtCAM-reference output requires exactly one configured tool per file."], moves: [] };
   }
-  const lines = isArtcamReference && firstTool
-    ? [
-      `(CNC-PRO ${controllerName(profile.controller)} program - single tool)`,
-      `(STOCK) (X=${setup.stockWidth.toFixed(3)}, Y=${setup.stockHeight.toFixed(3)}, Z=${setup.stockThickness.toFixed(3)})`,
-      `(XY work zero: ${setup.origin}; Z0: bottom of stock; verify G54 setup)`,
-      `(Verify the controller, tool length offset, spindle direction, workholding and clearances before cycle start)`,
-      "G90 G80 G54",
-      `T${firstTool.toolNumber}`,
-      `G43 H${firstTool.toolNumber}`,
-      `(TOOL NUMBER:${firstTool.toolNumber}) (${firstTool.diameter.toFixed(3)} mm dia. ${safeComment(firstTool.name)})`,
-      `G0 Z${artcamNumber(setup.safeZ)}`,
-      `M3 S${artcamNumber(firstTool.spindleSpeed > 0 ? firstTool.spindleSpeed : profile.spindleSpeed)}`,
-    ]
-    : isSyntec
-    ? [
-      `(${safeComment(part.name)})`,
-      `(STOCK) (X=${setup.stockWidth.toFixed(3)}, Y=${setup.stockHeight.toFixed(3)}, Z=${setup.stockThickness.toFixed(3)})`,
-      "(XY machine-home moves omitted: verified home coordinates are not configured)",
-      "G90 G80 G54",
-    ]
-    : [
-    `(CNC-PRO ${controllerName(profile.controller)} program)`,
-    `(${safeComment(part.cabName)} - ${safeComment(part.name)})`,
-    `(Units: mm; XY work zero: ${setup.origin}; Z0: top of stock)`,
-    `(Verify tooling, work offsets, workholding, spindle direction and clearances before cycle start)`,
-    "G21",
-    "G90",
-    "G17",
-    "G94",
-    "G54",
-    `G0 Z${number(setup.safeZ)}`,
-  ];
+
+  const lines: string[] = [];
+  const moves: CncSimMove[] = [];
+  let curPos: [number, number, number] = [0, 0, clearanceTopRel];
+
+  const emitLine = (text: string) => {
+    lines.push(text);
+    return lines.length; // 1-based line index
+  };
+
+  const recordMove = (
+    lineNumber: number,
+    spec: {
+      kind: CncSimMove["kind"];
+      operationKind: CncSimMove["operationKind"];
+      operationId: string;
+      toolNumber: number;
+      toolDiameter: number;
+      passNumber: number;
+      totalPasses: number;
+      to: [number, number, number];
+      feedRate: number;
+    },
+  ) => {
+    const from: [number, number, number] = [curPos[0], curPos[1], curPos[2]];
+    const to: [number, number, number] = [spec.to[0], spec.to[1], spec.to[2]];
+    const distanceMm = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+    moves.push({
+      lineNumber,
+      kind: spec.kind,
+      operationKind: spec.operationKind,
+      operationId: spec.operationId,
+      toolNumber: spec.toolNumber,
+      toolDiameter: spec.toolDiameter,
+      passNumber: spec.passNumber,
+      totalPasses: spec.totalPasses,
+      from,
+      to,
+      feedRate: spec.feedRate,
+      distanceMm,
+    });
+    curPos = to;
+  };
+
+  const emitArcSubMoves = (
+    lineNumber: number,
+    center: [number, number],
+    fromPt: [number, number],
+    toPt: [number, number],
+    fromZ: number,
+    toZ: number,
+    clockwise: boolean,
+    opKind: CncSimMove["operationKind"],
+    opId: string,
+    toolNumber: number,
+    toolDiameter: number,
+    passNumber: number,
+    totalPasses: number,
+    feedRate: number,
+  ) => {
+    const r = Math.hypot(fromPt[0] - center[0], fromPt[1] - center[1]);
+    const a1 = Math.atan2(fromPt[1] - center[1], fromPt[0] - center[0]);
+    let a2 = Math.atan2(toPt[1] - center[1], toPt[0] - center[0]);
+    if (clockwise) {
+      while (a2 >= a1 - 1e-6) a2 -= Math.PI * 2;
+    } else {
+      while (a2 <= a1 + 1e-6) a2 += Math.PI * 2;
+    }
+    const steps = 16;
+    const isRamp = toZ < fromZ - 1e-5;
+    for (let s = 1; s <= steps; s++) {
+      const t = s / steps;
+      const ang = a1 + (a2 - a1) * t;
+      const px = s === steps ? toPt[0] : center[0] + Math.cos(ang) * r;
+      const py = s === steps ? toPt[1] : center[1] + Math.sin(ang) * r;
+      const pz = fromZ + (toZ - fromZ) * t;
+      recordMove(lineNumber, {
+        kind: isRamp ? "ramp" : "cut",
+        operationKind: opKind,
+        operationId: opId,
+        toolNumber,
+        toolDiameter,
+        passNumber,
+        totalPasses,
+        to: [px, py, pz],
+        feedRate,
+      });
+    }
+  };
+
+  if (isArtcamReference && firstTool) {
+    emitLine(`(CNC-PRO ${controllerName(profile.controller)} program - single tool)`);
+    emitLine(`(STOCK) (X=${setup.stockWidth.toFixed(3)}, Y=${setup.stockHeight.toFixed(3)}, Z=${setup.stockThickness.toFixed(3)})`);
+    emitLine(`(XY work zero: ${setup.origin}; Z0: bottom of stock; verify ${workOffset} setup)`);
+    emitLine(`(Verify the controller, tool length offset, spindle direction, workholding and clearances before cycle start)`);
+    if (emitMetricG21) emitLine("G21");
+    emitLine(`G90 G80 ${workOffset}`);
+    emitLine(`T${firstTool.toolNumber}`);
+    emitLine(`G43 H${firstTool.toolNumber}`);
+    emitLine(`(TOOL NUMBER:${firstTool.toolNumber}) (${firstTool.diameter.toFixed(3)} mm dia. ${safeComment(firstTool.name)})`);
+    emitLine(`G0 Z${artcamNumber(setup.safeZ)}`);
+    emitLine(`M3 S${artcamNumber(firstTool.spindleSpeed > 0 ? firstTool.spindleSpeed : profile.spindleSpeed)}`);
+    if (vacuumControl) emitLine("M8");
+  } else if (isSyntec) {
+    emitLine(`(${safeComment(part.name)})`);
+    emitLine(`(STOCK) (X=${setup.stockWidth.toFixed(3)}, Y=${setup.stockHeight.toFixed(3)}, Z=${setup.stockThickness.toFixed(3)})`);
+    emitLine("(XY machine-home moves omitted: verified home coordinates are not configured)");
+    if (emitMetricG21) emitLine("G21");
+    emitLine(`G90 G80 ${workOffset}`);
+  } else {
+    emitLine(`(CNC-PRO ${controllerName(profile.controller)} program)`);
+    emitLine(`(${safeComment(part.cabName)} - ${safeComment(part.name)})`);
+    emitLine(`(Units: mm; XY work zero: ${setup.origin}; Z0: top of stock)`);
+    emitLine(`(Verify tooling, work offsets, workholding, spindle direction and clearances before cycle start)`);
+    emitLine("G21");
+    emitLine("G90");
+    emitLine("G17");
+    emitLine("G94");
+    emitLine(workOffset);
+    emitLine(`G0 Z${number(setup.safeZ)}`);
+  }
+
   let directionCommentAdded = false;
   for (const [runIndex, { toolNumber, paths: toolPaths }] of toolRuns.entries()) {
     const tool = profile.tools.find((candidate) => candidate.toolNumber === toolNumber) ?? activeCutTool;
     const spindleSpeed = tool.spindleSpeed > 0 ? tool.spindleSpeed : profile.spindleSpeed;
+    const rapidRate = profile.rapidRate > 0 ? profile.rapidRate : 6000;
+
     if (isArtcamReference) {
-      if (toolNumber !== options.toolNumber) return { program: "", issues: ["ArtCAM-reference output cannot mix tools in one file."] };
+      if (toolNumber !== options.toolNumber) return { program: "", issues: ["ArtCAM-reference output cannot mix tools in one file."], moves: [] };
     } else if (isSyntec) {
-      if (runIndex > 0) lines.push(`G0 Z${artcamNumber(setup.safeZ)}`, "M5", "G49");
-      lines.push(
-        `T${toolNumber}`,
-        `(TOOL NUMBER:${toolNumber}) (${safeComment(tool.name)})`,
-        `G43 H${toolNumber}`,
-        `G0 Z${artcamNumber(setup.safeZ)}`,
-        `M3 S${Math.round(spindleSpeed)}`,
-      );
-    } else {
-      lines.push("", `(Tool T${toolNumber}: ${safeComment(tool.name)} dia ${number(tool.diameter)} mm)`, "M5");
-      if (profile.controller === "grbl") {
-        lines.push(`M0 (Install T${toolNumber} - ${safeComment(tool.name)} - then resume)`);
-      } else {
-        lines.push(`T${toolNumber} M6`);
+      if (runIndex > 0) {
+        if (vacuumControl) emitLine("M9");
+        const rLine = emitLine(`G0 Z${artcamNumber(setup.safeZ)}`);
+        recordMove(rLine, {
+          kind: "retract",
+          operationKind: "system",
+          operationId: `tool-change-${toolNumber}`,
+          toolNumber,
+          toolDiameter: tool.diameter,
+          passNumber: 1,
+          totalPasses: 1,
+          to: [curPos[0], curPos[1], clearanceTopRel],
+          feedRate: rapidRate,
+        });
+        emitLine("M5");
+        emitLine("G49");
       }
-      lines.push(`S${number(spindleSpeed)} M3`, `G4 P2`);
+      emitLine(`T${toolNumber}`);
+      emitLine(`(TOOL NUMBER:${toolNumber}) (${safeComment(tool.name)})`);
+      emitLine(`G43 H${toolNumber}`);
+      emitLine(`G0 Z${artcamNumber(setup.safeZ)}`);
+      emitLine(`M3 S${Math.round(spindleSpeed)}`);
+      if (vacuumControl) emitLine("M8");
+    } else {
+      emitLine("");
+      emitLine(`(Tool T${toolNumber}: ${safeComment(tool.name)} dia ${number(tool.diameter)} mm)`);
+      if (vacuumControl && runIndex > 0) emitLine("M9");
+      emitLine("M5");
+      if (profile.controller === "grbl") {
+        emitLine(`M0 (Install T${toolNumber} - ${safeComment(tool.name)} - then resume)`);
+      } else {
+        emitLine(`T${toolNumber} M6`);
+      }
+      emitLine(`S${number(spindleSpeed)} M3`);
+      emitLine("G4 P2");
+      if (vacuumControl) emitLine("M8");
     }
+
+    const format = isBottomReferenced ? artcamNumber : number;
+    const clearanceZ = format(setup.safeZ);
+    const plungeFeedStr = isSyntec ? String(Math.round(tool.plungeRate)) : format(tool.plungeRate);
+    const cutFeedStr = isSyntec ? String(Math.round(tool.feedRate)) : format(tool.feedRate);
+    const zCoord = (topRelDepth: number) =>
+      isBottomReferenced ? artcamNumber(setup.stockThickness + topRelDepth) : number(topRelDepth);
 
     for (const path of toolPaths) {
       const depth = pathDepth(part, path, options);
       const stepDown = tool.maxStepDown;
       if (!Number.isFinite(depth) || depth <= 0 || !Number.isFinite(stepDown) || stepDown <= 0) {
-        return { program: "", issues: [`${path.id}: operation depth and tool step-down must be positive finite values.`] };
+        return { program: "", issues: [`${path.id}: operation depth and tool step-down must be positive finite values.`], moves: [] };
       }
-      const points = conventionalCutPoints(path, contourPoints(path), setup.origin);
-      if (!points.length) continue;
+      const rawSheetPts = conventionalCutPoints(path, contourPoints(path), setup.origin);
+      if (!rawSheetPts.length) continue;
       if (!directionCommentAdded) {
-        lines.push("(Cut direction: conventional; external profiles CW, internal contours CCW)");
+        emitLine("(Cut direction: conventional; external profiles CW, internal contours CCW)");
         directionCommentAdded = true;
       }
-      lines.push("", `(${safeComment(path.kind)}: ${safeComment(path.id)})`);
-      const passCount = Math.ceil(depth / stepDown);
-      const originalDistances = cumulativeDistances(points);
+      emitLine("");
+      emitLine(`(${safeComment(path.kind)}: ${safeComment(path.id)})`);
+
+      const isDirectDrill = path.kind === "hole" && path.radius === 0;
+      if (isDirectDrill && useCannedDrill) {
+        const sheetPt = rawSheetPts[0];
+        const mPt = xyAtOrigin(sheetPt, setup, stockLeft, stockBottom);
+        const rTopRel = Math.min(clearanceTopRel, 2);
+        const rZ = isBottomReferenced ? artcamNumber(setup.stockThickness + rTopRel) : number(rTopRel);
+        const targetZ = zCoord(-depth);
+
+        const lClear = emitLine(`G0 Z${clearanceZ}`);
+        recordMove(lClear, {
+          kind: "retract", operationKind: path.kind, operationId: path.id,
+          toolNumber, toolDiameter: path.toolDiameter, passNumber: 1, totalPasses: 1,
+          to: [curPos[0], curPos[1], clearanceTopRel], feedRate: rapidRate,
+        });
+        const lRapid = emitLine(`G0 X${format(mPt[0])} Y${format(mPt[1])}`);
+        recordMove(lRapid, {
+          kind: "rapid", operationKind: path.kind, operationId: path.id,
+          toolNumber, toolDiameter: path.toolDiameter, passNumber: 1, totalPasses: 1,
+          to: [sheetPt[0], sheetPt[1], clearanceTopRel], feedRate: rapidRate,
+        });
+
+        const isPeck = depth > stepDown + 1e-5;
+        const drillLine = isPeck
+          ? `G83 X${format(mPt[0])} Y${format(mPt[1])} Z${targetZ} R${rZ} Q${format(stepDown)} F${plungeFeedStr}`
+          : `G81 X${format(mPt[0])} Y${format(mPt[1])} Z${targetZ} R${rZ} F${plungeFeedStr}`;
+        const lDrill = emitLine(drillLine);
+        recordMove(lDrill, {
+          kind: "plunge", operationKind: path.kind, operationId: path.id,
+          toolNumber, toolDiameter: path.toolDiameter, passNumber: 1, totalPasses: 1,
+          to: [sheetPt[0], sheetPt[1], -depth], feedRate: tool.plungeRate,
+        });
+        recordMove(lDrill, {
+          kind: "retract", operationKind: path.kind, operationId: path.id,
+          toolNumber, toolDiameter: path.toolDiameter, passNumber: 1, totalPasses: 1,
+          to: [sheetPt[0], sheetPt[1], rTopRel], feedRate: rapidRate,
+        });
+        emitLine("G80");
+        const lExit = emitLine(`G0 Z${clearanceZ}`);
+        recordMove(lExit, {
+          kind: "retract", operationKind: path.kind, operationId: path.id,
+          toolNumber, toolDiameter: path.toolDiameter, passNumber: 1, totalPasses: 1,
+          to: [sheetPt[0], sheetPt[1], clearanceTopRel], feedRate: rapidRate,
+        });
+        continue;
+      }
+
+      const schedule = buildPassSchedule(path, depth, stepDown, options, isArtcamReference, rawSheetPts.length);
+      const totalPasses = schedule.length;
+      const originalDistances = cumulativeDistances(rawSheetPts);
       const contourLength = originalDistances[originalDistances.length - 1];
       const tabCenters = Array.from({ length: options.tabCount }, (_, index) => (index + 0.5) * contourLength / options.tabCount);
 
-      for (let pass = 1; pass <= passCount; pass++) {
-        const passDepth = Math.min(pass * stepDown, depth);
-        const useTabs = path.kind !== "hole" && (!isArtcamReference || path.kind === "profile") &&
-          path.closed && points.length > 2 && pass === passCount;
-        const distances = useTabs ? contourBreaks(points, options.tabCount, options.tabWidth) : originalDistances;
-        const passPoints = useTabs ? distances.map((distance) => pointAtDistance(points, distance)) : points;
-        const xy = passPoints.map((point) => xyAtOrigin(point, setup, stockLeft, stockBottom));
-        const clearanceZ = isBottomReferenced ? artcamNumber(setup.safeZ) : number(setup.safeZ);
+      let prevPassDepth = 0;
+      for (let passIdx = 0; passIdx < totalPasses; passIdx++) {
+        const passNumber = passIdx + 1;
+        const { passDepth, useTabs } = schedule[passIdx];
+        const distances = useTabs ? contourBreaks(rawSheetPts, options.tabCount, options.tabWidth) : originalDistances;
+        const sheetPassPts = useTabs ? distances.map((distance) => pointAtDistance(rawSheetPts, distance)) : rawSheetPts;
+        const xy = sheetPassPts.map((point) => xyAtOrigin(point, setup, stockLeft, stockBottom));
+
+        const lClear = emitLine(`G0 Z${clearanceZ}`);
+        recordMove(lClear, {
+          kind: "retract", operationKind: path.kind, operationId: path.id,
+          toolNumber, toolDiameter: path.toolDiameter, passNumber, totalPasses,
+          to: [curPos[0], curPos[1], clearanceTopRel], feedRate: rapidRate,
+        });
+        const lRapid = emitLine(`G0 X${format(xy[0][0])} Y${format(xy[0][1])}`);
+        recordMove(lRapid, {
+          kind: "rapid", operationKind: path.kind, operationId: path.id,
+          toolNumber, toolDiameter: path.toolDiameter, passNumber, totalPasses,
+          to: [sheetPassPts[0][0], sheetPassPts[0][1], clearanceTopRel], feedRate: rapidRate,
+        });
+
         const cutZ = isBottomReferenced ? artcamNumber(setup.stockThickness - passDepth) : `-${number(passDepth)}`;
-        const format = isBottomReferenced ? artcamNumber : number;
-        lines.push(`G0 Z${clearanceZ}`, `G0 X${format(xy[0][0])} Y${format(xy[0][1])}`);
-        const plungeFeed = isSyntec ? Math.round(tool.plungeRate) : format(tool.plungeRate);
-        lines.push(`G1 Z${cutZ} F${plungeFeed}`);
-        if (path.kind === "hole" && path.radius === 0) {
-          lines.push(`G0 Z${clearanceZ}`);
+        const useArc = useArcForAllPosts && path.center && path.radius != null && path.radius > 0 && !useTabs;
+
+        if (isDirectDrill) {
+          const lPlunge = emitLine(`G1 Z${cutZ} F${plungeFeedStr}`);
+          recordMove(lPlunge, {
+            kind: "plunge", operationKind: path.kind, operationId: path.id,
+            toolNumber, toolDiameter: path.toolDiameter, passNumber, totalPasses,
+            to: [sheetPassPts[0][0], sheetPassPts[0][1], -passDepth], feedRate: tool.plungeRate,
+          });
+          const lRetract = emitLine(`G0 Z${clearanceZ}`);
+          recordMove(lRetract, {
+            kind: "retract", operationKind: path.kind, operationId: path.id,
+            toolNumber, toolDiameter: path.toolDiameter, passNumber, totalPasses,
+            to: [sheetPassPts[0][0], sheetPassPts[0][1], clearanceTopRel], feedRate: rapidRate,
+          });
+          prevPassDepth = passDepth;
           continue;
         }
 
-        const useArc = (profile.controller === "syntec-atc" || isArtcamReference) && path.center && path.radius != null && path.radius > 0 && !useTabs;
         if (useArc) {
-          const center = xyAtOrigin(path.center!, setup, stockLeft, stockBottom);
+          const centerSheet = path.center!;
+          const center = xyAtOrigin(centerSheet, setup, stockLeft, stockBottom);
           const start = xy[0];
-          const opposite = xyAtOrigin([path.center![0] - path.radius!, path.center![1]], setup, stockLeft, stockBottom);
+          const oppositeSheet: [number, number] = [centerSheet[0] - path.radius!, centerSheet[1]];
+          const opposite = xyAtOrigin(oppositeSheet, setup, stockLeft, stockBottom);
+          const originMirrors = setup.origin.includes("right") !== setup.origin.includes("top");
           const clockwise = path.kind === "profile";
+          const sheetClockwise = originMirrors ? !clockwise : clockwise;
           const motion = clockwise ? "G2" : "G3";
           const i1 = center[0] - start[0];
           const j1 = center[1] - start[1];
           const i2 = center[0] - opposite[0];
           const j2 = center[1] - opposite[1];
-          const format = isBottomReferenced ? artcamNumber : number;
-          const feed = isSyntec ? Math.round(tool.feedRate) : format(tool.feedRate);
-          lines.push(
-            `${motion} X${format(opposite[0])} Y${format(opposite[1])} I${format(i1)} J${format(j1)} F${feed}`,
-            `${motion} X${format(start[0])} Y${format(start[1])} I${format(i2)} J${format(j2)}${isSyntec ? "" : ` F${feed}`}`,
-          );
-        } else {
-          for (let index = 1; index < xy.length; index++) {
-            const point = xy[index];
-            const midpoint = ((distances[index - 1] ?? 0) + (distances[index] ?? 0)) / 2;
-            const inTab = useTabs && tabCenters.some((center) => Math.abs(midpoint - center) <= options.tabWidth / 2 + 1e-8);
-            const z = inTab
-              ? -Math.max(0, passDepth - options.tabThickness)
-              : -passDepth;
-            if (isBottomReferenced) {
-              const feed = isSyntec ? Math.round(tool.feedRate) : artcamNumber(tool.feedRate);
-              const move = `X${artcamNumber(point[0])} Y${artcamNumber(point[1])} Z${artcamNumber(setup.stockThickness + z)}`;
-              lines.push(isSyntec && index > 1 ? move : `G1 ${move} F${feed}`);
-            } else {
-              lines.push(`G1 X${number(point[0])} Y${number(point[1])} Z${number(z)} F${number(tool.feedRate)}`);
+
+          if (rampEnabled) {
+            const entryZTopRel = -prevPassDepth;
+            const midZTopRel = -(prevPassDepth + (passDepth - prevPassDepth) / 2);
+            const lStartPlunge = emitLine(`G1 Z${zCoord(entryZTopRel)} F${plungeFeedStr}`);
+            recordMove(lStartPlunge, {
+              kind: "plunge", operationKind: path.kind, operationId: path.id,
+              toolNumber, toolDiameter: path.toolDiameter, passNumber, totalPasses,
+              to: [sheetPassPts[0][0], sheetPassPts[0][1], entryZTopRel], feedRate: tool.plungeRate,
+            });
+            const lHelix1 = emitLine(
+              `${motion} X${format(opposite[0])} Y${format(opposite[1])} Z${zCoord(midZTopRel)} I${format(i1)} J${format(j1)} F${cutFeedStr}`,
+            );
+            emitArcSubMoves(
+              lHelix1, centerSheet, sheetPassPts[0], oppositeSheet, entryZTopRel, midZTopRel,
+              sheetClockwise, path.kind, path.id, toolNumber, path.toolDiameter, passNumber, totalPasses, tool.feedRate,
+            );
+            const lHelix2 = emitLine(
+              `${motion} X${format(start[0])} Y${format(start[1])} Z${cutZ} I${format(i2)} J${format(j2)}`,
+            );
+            emitArcSubMoves(
+              lHelix2, centerSheet, oppositeSheet, sheetPassPts[0], midZTopRel, -passDepth,
+              sheetClockwise, path.kind, path.id, toolNumber, path.toolDiameter, passNumber, totalPasses, tool.feedRate,
+            );
+            const lFlat1 = emitLine(
+              `${motion} X${format(opposite[0])} Y${format(opposite[1])} I${format(i1)} J${format(j1)} F${cutFeedStr}`,
+            );
+            emitArcSubMoves(
+              lFlat1, centerSheet, sheetPassPts[0], oppositeSheet, -passDepth, -passDepth,
+              sheetClockwise, path.kind, path.id, toolNumber, path.toolDiameter, passNumber, totalPasses, tool.feedRate,
+            );
+            const lFlat2 = emitLine(
+              `${motion} X${format(start[0])} Y${format(start[1])} I${format(i2)} J${format(j2)}${isSyntec ? "" : ` F${cutFeedStr}`}`,
+            );
+            emitArcSubMoves(
+              lFlat2, centerSheet, oppositeSheet, sheetPassPts[0], -passDepth, -passDepth,
+              sheetClockwise, path.kind, path.id, toolNumber, path.toolDiameter, passNumber, totalPasses, tool.feedRate,
+            );
+          } else {
+            const lPlunge = emitLine(`G1 Z${cutZ} F${plungeFeedStr}`);
+            recordMove(lPlunge, {
+              kind: "plunge", operationKind: path.kind, operationId: path.id,
+              toolNumber, toolDiameter: path.toolDiameter, passNumber, totalPasses,
+              to: [sheetPassPts[0][0], sheetPassPts[0][1], -passDepth], feedRate: tool.plungeRate,
+            });
+            const lArc1 = emitLine(
+              `${motion} X${format(opposite[0])} Y${format(opposite[1])} I${format(i1)} J${format(j1)} F${cutFeedStr}`,
+            );
+            emitArcSubMoves(
+              lArc1, centerSheet, sheetPassPts[0], oppositeSheet, -passDepth, -passDepth,
+              sheetClockwise, path.kind, path.id, toolNumber, path.toolDiameter, passNumber, totalPasses, tool.feedRate,
+            );
+            const lArc2 = emitLine(
+              `${motion} X${format(start[0])} Y${format(start[1])} I${format(i2)} J${format(j2)}${isSyntec ? "" : ` F${cutFeedStr}`}`,
+            );
+            emitArcSubMoves(
+              lArc2, centerSheet, oppositeSheet, sheetPassPts[0], -passDepth, -passDepth,
+              sheetClockwise, path.kind, path.id, toolNumber, path.toolDiameter, passNumber, totalPasses, tool.feedRate,
+            );
+          }
+          prevPassDepth = passDepth;
+          continue;
+        }
+
+        if (rampEnabled && sheetPassPts.length >= 2) {
+          const entryDepth = prevPassDepth;
+          const lStartPlunge = emitLine(`G1 Z${zCoord(-entryDepth)} F${plungeFeedStr}`);
+          recordMove(lStartPlunge, {
+            kind: "plunge", operationKind: path.kind, operationId: path.id,
+            toolNumber, toolDiameter: path.toolDiameter, passNumber, totalPasses,
+            to: [sheetPassPts[0][0], sheetPassPts[0][1], -entryDepth], feedRate: tool.plungeRate,
+          });
+          const { rampPts, rampDistances, rampEndIndex, remainingStartDist } = buildRampPrefix(sheetPassPts, rampLengthMm);
+          const rampSpan = Math.max(1e-6, remainingStartDist);
+
+          if (!path.closed) {
+            // Zig-zag ramp on open grooves: ramp forward half-way down, ramp back to full depth, then cut full groove flat
+            const midDepth = entryDepth + (passDepth - entryDepth) * 0.5;
+            for (let i = 1; i < rampPts.length; i++) {
+              const frac = rampDistances[i] / rampSpan;
+              const rz = -(entryDepth + (midDepth - entryDepth) * frac);
+              const mp = xyAtOrigin(rampPts[i], setup, stockLeft, stockBottom);
+              const lr = emitLine(`G1 X${format(mp[0])} Y${format(mp[1])} Z${zCoord(rz)} F${cutFeedStr}`);
+              recordMove(lr, {
+                kind: "ramp", operationKind: path.kind, operationId: path.id,
+                toolNumber, toolDiameter: path.toolDiameter, passNumber, totalPasses,
+                to: [rampPts[i][0], rampPts[i][1], rz], feedRate: tool.feedRate,
+              });
+            }
+            for (let i = rampPts.length - 2; i >= 0; i--) {
+              const frac = 1 - rampDistances[i] / rampSpan;
+              const rz = -(midDepth + (passDepth - midDepth) * frac);
+              const mp = xyAtOrigin(rampPts[i], setup, stockLeft, stockBottom);
+              const lr = emitLine(`G1 X${format(mp[0])} Y${format(mp[1])} Z${zCoord(rz)} F${cutFeedStr}`);
+              recordMove(lr, {
+                kind: "ramp", operationKind: path.kind, operationId: path.id,
+                toolNumber, toolDiameter: path.toolDiameter, passNumber, totalPasses,
+                to: [rampPts[i][0], rampPts[i][1], rz], feedRate: tool.feedRate,
+              });
+            }
+            for (let index = 1; index < xy.length; index++) {
+              const point = xy[index];
+              const sPt = sheetPassPts[index];
+              const z = -passDepth;
+              if (isBottomReferenced) {
+                const move = `X${artcamNumber(point[0])} Y${artcamNumber(point[1])} Z${artcamNumber(setup.stockThickness + z)}`;
+                const lc = emitLine(isSyntec && index > 1 ? move : `G1 ${move} F${cutFeedStr}`);
+                recordMove(lc, {
+                  kind: "cut", operationKind: path.kind, operationId: path.id,
+                  toolNumber, toolDiameter: path.toolDiameter, passNumber, totalPasses,
+                  to: [sPt[0], sPt[1], z], feedRate: tool.feedRate,
+                });
+              } else {
+                const lc = emitLine(`G1 X${number(point[0])} Y${number(point[1])} Z${number(z)} F${number(tool.feedRate)}`);
+                recordMove(lc, {
+                  kind: "cut", operationKind: path.kind, operationId: path.id,
+                  toolNumber, toolDiameter: path.toolDiameter, passNumber, totalPasses,
+                  to: [sPt[0], sPt[1], z], feedRate: tool.feedRate,
+                });
+              }
+            }
+          } else {
+            // Closed contour ramp: ramp down along prefix (observing tabs if final pass), continue rest of loop, then clean initial wedge
+            for (let i = 1; i < rampPts.length; i++) {
+              const midpoint = ((rampDistances[i - 1] ?? 0) + (rampDistances[i] ?? 0)) / 2;
+              const inTab = useTabs && tabCenters.some((center) => Math.abs(midpoint - center) <= options.tabWidth / 2 + 1e-8);
+              const targetDepth = inTab ? Math.max(0, passDepth - options.tabThickness) : passDepth;
+              const frac = rampDistances[i] / rampSpan;
+              const rz = -(entryDepth + (targetDepth - entryDepth) * frac);
+              const mp = xyAtOrigin(rampPts[i], setup, stockLeft, stockBottom);
+              const lr = emitLine(`G1 X${format(mp[0])} Y${format(mp[1])} Z${zCoord(rz)} F${cutFeedStr}`);
+              recordMove(lr, {
+                kind: "ramp", operationKind: path.kind, operationId: path.id,
+                toolNumber, toolDiameter: path.toolDiameter, passNumber, totalPasses,
+                to: [rampPts[i][0], rampPts[i][1], rz], feedRate: tool.feedRate,
+              });
+            }
+            for (let index = rampEndIndex + 1; index < xy.length; index++) {
+              const point = xy[index];
+              const sPt = sheetPassPts[index];
+              const prevDist = index === rampEndIndex + 1 ? Math.max(distances[index - 1] ?? 0, remainingStartDist) : (distances[index - 1] ?? 0);
+              const midpoint = (prevDist + (distances[index] ?? 0)) / 2;
+              const inTab = useTabs && tabCenters.some((center) => Math.abs(midpoint - center) <= options.tabWidth / 2 + 1e-8);
+              const z = inTab ? -Math.max(0, passDepth - options.tabThickness) : -passDepth;
+              if (isBottomReferenced) {
+                const move = `X${artcamNumber(point[0])} Y${artcamNumber(point[1])} Z${artcamNumber(setup.stockThickness + z)}`;
+                const lc = emitLine(isSyntec && index > rampEndIndex + 1 ? move : `G1 ${move} F${cutFeedStr}`);
+                recordMove(lc, {
+                  kind: "cut", operationKind: path.kind, operationId: path.id,
+                  toolNumber, toolDiameter: path.toolDiameter, passNumber, totalPasses,
+                  to: [sPt[0], sPt[1], z], feedRate: tool.feedRate,
+                });
+              } else {
+                const lc = emitLine(`G1 X${number(point[0])} Y${number(point[1])} Z${number(z)} F${number(tool.feedRate)}`);
+                recordMove(lc, {
+                  kind: "cut", operationKind: path.kind, operationId: path.id,
+                  toolNumber, toolDiameter: path.toolDiameter, passNumber, totalPasses,
+                  to: [sPt[0], sPt[1], z], feedRate: tool.feedRate,
+                });
+              }
+            }
+            // Cleanup overlap over initial ramp segment at full depth
+            for (let i = 1; i < rampPts.length; i++) {
+              const midpoint = ((rampDistances[i - 1] ?? 0) + (rampDistances[i] ?? 0)) / 2;
+              const inTab = useTabs && tabCenters.some((center) => Math.abs(midpoint - center) <= options.tabWidth / 2 + 1e-8);
+              const z = inTab ? -Math.max(0, passDepth - options.tabThickness) : -passDepth;
+              const mp = xyAtOrigin(rampPts[i], setup, stockLeft, stockBottom);
+              const lc = emitLine(`G1 X${format(mp[0])} Y${format(mp[1])} Z${zCoord(z)} F${cutFeedStr}`);
+              recordMove(lc, {
+                kind: "cut", operationKind: path.kind, operationId: path.id,
+                toolNumber, toolDiameter: path.toolDiameter, passNumber, totalPasses,
+                to: [rampPts[i][0], rampPts[i][1], z], feedRate: tool.feedRate,
+              });
             }
           }
+          prevPassDepth = passDepth;
+          continue;
         }
+
+        const lPlunge = emitLine(`G1 Z${cutZ} F${plungeFeedStr}`);
+        recordMove(lPlunge, {
+          kind: "plunge", operationKind: path.kind, operationId: path.id,
+          toolNumber, toolDiameter: path.toolDiameter, passNumber, totalPasses,
+          to: [sheetPassPts[0][0], sheetPassPts[0][1], -passDepth], feedRate: tool.plungeRate,
+        });
+
+        for (let index = 1; index < xy.length; index++) {
+          const point = xy[index];
+          const sPt = sheetPassPts[index];
+          const midpoint = ((distances[index - 1] ?? 0) + (distances[index] ?? 0)) / 2;
+          const inTab = useTabs && tabCenters.some((center) => Math.abs(midpoint - center) <= options.tabWidth / 2 + 1e-8);
+          const z = inTab
+            ? -Math.max(0, passDepth - options.tabThickness)
+            : -passDepth;
+          if (isBottomReferenced) {
+            const move = `X${artcamNumber(point[0])} Y${artcamNumber(point[1])} Z${artcamNumber(setup.stockThickness + z)}`;
+            const lc = emitLine(isSyntec && index > 1 ? move : `G1 ${move} F${cutFeedStr}`);
+            recordMove(lc, {
+              kind: "cut", operationKind: path.kind, operationId: path.id,
+              toolNumber, toolDiameter: path.toolDiameter, passNumber, totalPasses,
+              to: [sPt[0], sPt[1], z], feedRate: tool.feedRate,
+            });
+          } else {
+            const lc = emitLine(`G1 X${number(point[0])} Y${number(point[1])} Z${number(z)} F${number(tool.feedRate)}`);
+            recordMove(lc, {
+              kind: "cut", operationKind: path.kind, operationId: path.id,
+              toolNumber, toolDiameter: path.toolDiameter, passNumber, totalPasses,
+              to: [sPt[0], sPt[1], z], feedRate: tool.feedRate,
+            });
+          }
+        }
+        prevPassDepth = passDepth;
       }
-      lines.push(`G0 Z${isBottomReferenced ? artcamNumber(setup.safeZ) : number(setup.safeZ)}`);
+
+      const lOpRetract = emitLine(`G0 Z${clearanceZ}`);
+      recordMove(lOpRetract, {
+        kind: "retract", operationKind: path.kind, operationId: path.id,
+        toolNumber, toolDiameter: path.toolDiameter, passNumber: totalPasses, totalPasses,
+        to: [curPos[0], curPos[1], clearanceTopRel], feedRate: rapidRate,
+      });
     }
   }
+
+  emitLine("");
+  if (vacuumControl) emitLine("M9");
   if (isSyntec) {
-    lines.push("", `G0 Z${artcamNumber(setup.safeZ)}`, "M5", "M30");
+    const lEndZ = emitLine(`G0 Z${artcamNumber(setup.safeZ)}`);
+    recordMove(lEndZ, {
+      kind: "retract", operationKind: "system", operationId: "program-end",
+      toolNumber: activeCutTool.toolNumber, toolDiameter: activeCutTool.diameter,
+      passNumber: 1, totalPasses: 1, to: [curPos[0], curPos[1], clearanceTopRel],
+      feedRate: profile.rapidRate > 0 ? profile.rapidRate : 6000,
+    });
+    emitLine("M5");
+    if (parkMode === "g28") {
+      emitLine("G91 G28 Z0");
+      emitLine("G90");
+    } else if (parkMode === "g53-z0") {
+      emitLine("G53 G0 Z0");
+    }
+    emitLine("M30");
   } else {
-    lines.push("", "M5", `G0 Z${isArtcamReference ? artcamNumber(setup.safeZ) : number(setup.safeZ)}`, "M30");
+    emitLine("M5");
+    const lEndZ = emitLine(`G0 Z${isArtcamReference ? artcamNumber(setup.safeZ) : number(setup.safeZ)}`);
+    recordMove(lEndZ, {
+      kind: "retract", operationKind: "system", operationId: "program-end",
+      toolNumber: activeCutTool.toolNumber, toolDiameter: activeCutTool.diameter,
+      passNumber: 1, totalPasses: 1, to: [curPos[0], curPos[1], clearanceTopRel],
+      feedRate: profile.rapidRate > 0 ? profile.rapidRate : 6000,
+    });
+    if (parkMode === "g28") {
+      emitLine("G91 G28 Z0");
+      emitLine("G90");
+    } else if (parkMode === "g53-z0") {
+      emitLine("G53 G0 Z0");
+    }
+    emitLine("M30");
   }
-  if (!isArtcamReference && !isSyntec) lines.push("%");
-  return { program: lines.join("\n"), issues: [] };
+  if (!isArtcamReference && !isSyntec) emitLine("%");
+  return {
+    program: lines.join("\n"),
+    issues: [],
+    moves,
+    extension: cncProgramExtension(profile.controller),
+  };
 }

@@ -792,4 +792,107 @@ assert.deepEqual(hingeBore.issues, [], "larger hinge cups route with the end mil
 assert.ok(hingeBore.program.includes("(hole: hole-0-ring-1)"), "large holes are pocketed with overlapping concentric tool lanes");
 assert.ok(hingeBore.program.includes("(hole: hole-0-center)"), "large-hole pocket clears the center plug");
 
-console.log("PASS G-code posts: GRBL, Mach3, LinuxCNC, Syntec ATC, imported tools, arcs, coordinates, multi-pass cuts/drills, tabs, and export interlocks");
+// 1. ISO .tap post-processor & metric G21
+assert.equal(cncProgramExtension("iso-tap"), ".tap", "ISO post exports with .tap extension");
+assert.equal(cncProgramFormatLabel("iso-tap"), "ISO G-code · mm (*.tap)", "ISO post label identifies metric .tap output");
+const isoTapProgram = generateCncProgram(
+  part,
+  { ...profile, controller: "iso-tap" },
+  { ...setup, stockThickness: 9, safeZ: 20, clamps: [] },
+  { ...options, workOffset: "G55", vacuumControl: true, parkMode: "g28" },
+);
+assert.deepEqual(isoTapProgram.issues, [], "ISO .tap post validates cleanly");
+assert.equal(isoTapProgram.extension, ".tap", "ISO result carries .tap extension");
+assert.ok(isoTapProgram.program.includes("G21\n") && !isoTapProgram.program.includes("G20"), "ISO .tap uses strict metric G21");
+assert.ok(isoTapProgram.program.includes("G55\n") && isoTapProgram.program.includes("T1 M6"), "ISO .tap emits requested work offset and tool change");
+assert.ok(isoTapProgram.program.includes("M8") && isoTapProgram.program.includes("M9"), "vacuum control emits M8/M9");
+assert.ok(isoTapProgram.program.includes("G91 G28 Z0"), "parkMode g28 homes spindle cleanly");
+assert.ok(isoTapProgram.program.endsWith("M30\n%"), "ISO .tap finishes with M30 and %");
+
+// 2. Metric G21 opt-in on Syntec & ArtCAM, plus G53 Z0 park
+const syntecMetric = generateCncProgram(
+  syntecPart,
+  syntecProfile,
+  syntecSetup,
+  { ...options, emitMetricG21: true, workOffset: "G56", vacuumControl: true, parkMode: "g53-z0" },
+);
+assert.deepEqual(syntecMetric.issues, [], "metric Syntec G21 option produces valid G-code");
+assert.ok(syntecMetric.program.includes("G21") && syntecMetric.program.includes("G56"), "Syntec G21 & G56 appear when enabled");
+assert.ok(syntecMetric.program.includes("M8") && syntecMetric.program.includes("M9"), "Syntec emits M8/M9 vacuum control");
+assert.ok(syntecMetric.program.includes("G53 G0 Z0"), "Syntec parkMode g53-z0 emits G53 G0 Z0");
+
+const artcamMetric = generateCncProgram(
+  syntecPart,
+  artcamProfile,
+  artcamSetup,
+  { ...options, toolNumber: 4, emitMetricG21: true },
+);
+assert.ok(artcamMetric.program.includes("G21"), "ArtCAM G21 appears when enabled");
+
+// 3. Ramp lead-in, onion-skin / both hold-down, and canned drill cycles (G81 / G83 / G80)
+const rampedOnionCanned = generateCncProgram(
+  {
+    ...part,
+    thickness: 18,
+    holes: [
+      { x: 30, y: 20, dia: 4.9, depth: 2, kind: "shelf" },
+      { x: 60, y: 20, dia: 4.9, depth: 12, kind: "shelf" },
+    ],
+  },
+  profile,
+  { ...setup, stockThickness: 18, safeZ: 20, clamps: [] },
+  {
+    ...options,
+    rampEnabled: true,
+    rampLengthMm: 25,
+    holdDownMode: "both",
+    onionSkinMm: 0.6,
+    useCannedDrill: true,
+  },
+);
+assert.deepEqual(rampedOnionCanned.issues, [], "ramp + onion-skin + both hold-down + canned drill validates cleanly");
+assert.ok(rampedOnionCanned.program.includes("G81 ") && rampedOnionCanned.program.includes("G83 ") && rampedOnionCanned.program.includes("G80"), "canned drill emits G81 for shallow holes, G83 peck for deep holes, and G80 cancel");
+assert.ok(rampedOnionCanned.program.includes("Z-17.4"), "onion-skin leaves 0.6mm skin before final cleanup pass");
+assert.ok((rampedOnionCanned.moves ?? []).some((m) => m.kind === "ramp"), "CncSimMove trace records explicit ramp moves");
+
+// 4. Rapid optimization keeps clamped last part's profile last while reducing sheet transit distance
+const multiPartSheet: Sheet = {
+  index: 0,
+  key: "plywood@18@def",
+  material: "plywood",
+  matId: null,
+  thickness: 18,
+  sheetW: 1200,
+  sheetH: 800,
+  placed: [
+    { part: { ...part, name: "P1", thickness: 18, holes: [], grooves: [] }, x: 30, y: 30, w: part.w, h: part.h, rotated: false },
+    { part: { ...part, name: "P2", thickness: 18, holes: [], grooves: [] }, x: 900, y: 600, w: part.w, h: part.h, rotated: false },
+    { part: { ...part, name: "P3", thickness: 18, holes: [], grooves: [] }, x: 880, y: 50, w: part.w, h: part.h, rotated: false },
+    { part: { ...part, name: "P4", thickness: 18, holes: [], grooves: [] }, x: 200, y: 600, w: part.w, h: part.h, rotated: false },
+  ],
+  offcuts: [],
+  util: 0.2,
+  usedArea: 20000,
+  strategy: "test",
+};
+const rapidOptResult = generateCncSheetProgram(
+  multiPartSheet,
+  { ...profile, rapidRate: 6000 },
+  { stockWidth: 1200, stockHeight: 800, stockThickness: 18, safeZ: 25, origin: "bottom-left", clamps: [] },
+  { ...options, sheetMargin: 10, optimizeRapids: true, emitMetricG21: true },
+);
+assert.deepEqual(rapidOptResult.issues, [], "optimized-rapid sheet program succeeds");
+const emittedProfiles = [...rapidOptResult.program.matchAll(/\(profile: (part-\d+-part-profile)\)/g)].map((m) => m[1]);
+assert.equal(emittedProfiles.length, 4, "all 4 sheet profiles are emitted");
+assert.equal(emittedProfiles.at(-1), "part-1-part-profile", "origin-nearest clamped last part stays last even after rapid optimization");
+
+// 5. Line-synced CncSimMove[] integrity
+const programLines = rapidOptResult.program.split(/\r?\n/);
+assert.ok((rapidOptResult.moves ?? []).length > 10, "sheet program emits line-synced simulation moves");
+for (const m of rapidOptResult.moves ?? []) {
+  assert.ok(m.lineNumber >= 1 && m.lineNumber <= programLines.length, `lineNumber ${m.lineNumber} is within 1..${programLines.length}`);
+  assert.ok(m.from.every(Number.isFinite) && m.to.every(Number.isFinite), "move endpoints are finite sheet-space numbers");
+  assert.ok(Number.isFinite(m.distanceMm) && m.distanceMm >= 0, "move distance is non-negative");
+}
+
+console.log("PASS G-code posts: GRBL, Mach3, LinuxCNC, ISO .tap, Syntec ATC, ArtCAM, metric G21, ramps, onion-skin, canned drills, rapid opt, and synced 3D moves");

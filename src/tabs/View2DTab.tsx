@@ -164,7 +164,7 @@ export function View2DTab({
 
   if (cabinets.length === 0 && panels.length === 0)
     return (
-      <div className="card p-4 anim-rise">
+      <div className="flex flex-1 min-h-0 flex-col items-center justify-center p-6 bg-ink-900 dark:bg-[#0b121e]">
         <Empty title="No cabinets" sub="Add cabinets (or raw panels) to see the front elevation drawing." icon={<Layers2 size={26} />} />
       </div>
     );
@@ -412,7 +412,7 @@ export function View2DTab({
 
 return (
     <div
-      className={`card relative p-5 anim-rise ${catalogDragOver ? "ring-2 ring-amber-400/70" : ""}`}
+      className={`relative flex flex-1 min-h-0 flex-col overflow-hidden bg-ink-900 dark:bg-[#0b121e] ${catalogDragOver ? "ring-2 ring-sky-400/70" : ""}`}
       onDragOver={(e) => {
         if (!onDropCatalogPreset || !e.dataTransfer.types.includes(CATALOG_DRAG_MIME)) return;
         e.preventDefault();
@@ -441,38 +441,30 @@ return (
       }}
     >
       {catalogDragOver && (
-        <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-xl border-2 border-dashed border-amber-500 dark:border-amber-400 bg-amber-500/10 dark:bg-amber-400/10">
-          <span className="rounded-lg border border-amber-500/40 dark:border-amber-400/40 bg-white/95 dark:bg-[#0a111c]/95 px-3.5 py-2 text-[12.5px] font-semibold text-amber-800 dark:text-amber-200 shadow-lg">
+        <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-[5px] border-2 border-dashed border-sky-500 dark:border-sky-400 bg-sky-500/10">
+          <span className="rounded-[4px] border border-sky-500/40 dark:border-sky-400/40 bg-white/95 dark:bg-[#0a111c]/95 px-3.5 py-2 text-[12px] font-semibold text-sky-800 dark:text-sky-200 shadow-lg">
             Drop preset to place in elevation
           </span>
         </div>
       )}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h2 className="card-h"><Layers2 size={17} className="text-amber-600 dark:text-amber-400" /> 2D View — {mode === "front" ? "Front Elevation" : "Depth (Side) View"} — All Cabinets</h2>
-          <p className="hint mt-1">
-            {mode === "front" ? (
-              <>
-                Front elevation with rows, columns, doors, drawers, shelves and toe kicks. <b>Drag</b> any cabinet or <b>raw panel</b> —
-                click one to select, click a second to pair, then <b>Stick</b> A on top of / below / left / right of B
-                to build the real kitchen or wardrobe. Panels draggable with snap 5mm.
-              </>
-            ) : (
-              <>
-                True-depth side profile: carcass, veneer back, toe-kick recess, overlay front and cover panels drawn to scale
-                (rear at LEFT · front at RIGHT). Read-only — positions are set in the Front / Plan views.
-              </>
-            )}
-          </p>
+      <div className="cad-pane-header flex-wrap gap-2">
+        <div className="flex items-center gap-2 min-w-0 normal-case tracking-normal">
+          <Layers2 size={14} className="text-sky-600 dark:text-sky-400 shrink-0" />
+          <h2 className="font-display text-[13px] font-bold text-ink-100 truncate">
+            2D Elevation — {mode === "front" ? "Front View" : "Depth (Side) Profile"}
+          </h2>
+          <span className="hidden xl:inline text-[11px] text-ink-400 font-normal">
+            {mode === "front" ? "Drag · snap 5mm · click A then B to align" : "True-depth read-only profile"}
+          </span>
         </div>
-        <div className="flex gap-2 flex-wrap">
-          <div className="flex overflow-hidden rounded-lg border border-slate-200 dark:border-white/10">
-            <Btn size="sm" variant={mode === "front" ? "ok" : "default"} onClick={() => setMode("front")} title="Front elevation (width × height)">Front</Btn>
-            <Btn size="sm" variant={mode === "side" ? "ok" : "default"} onClick={() => setMode("side")} title="Depth view (depth × height) — side profile">Depth</Btn>
+        <div className="flex gap-1.5 flex-wrap normal-case tracking-normal">
+          <div className="inline-flex overflow-hidden rounded-[4px] border border-slate-200 dark:border-white/10">
+            <Btn size="sm" variant={mode === "front" ? "primary" : "default"} className="!rounded-none !border-0" onClick={() => setMode("front")} title="Front elevation (width × height)">Front</Btn>
+            <Btn size="sm" variant={mode === "side" ? "primary" : "default"} className="!rounded-none !border-0" onClick={() => setMode("side")} title="Depth view (depth × height) — side profile">Depth</Btn>
           </div>
-          {anyLayout && <Btn size="sm" variant="danger" onClick={resetAuto}><RotateCcw size={14} /> Reset auto</Btn>}
+          {anyLayout && <Btn size="sm" variant="danger" onClick={resetAuto}><RotateCcw size={13} /> Reset auto</Btn>}
           {anyLayout && <Btn size="sm" onClick={floorAll}>Floor all</Btn>}
-          <Btn size="sm" onClick={() => downloadRaw(mode === "front" ? "front-elevation.svg" : "depth-view.svg", mode === "front" ? svg : sideSvg, "image/svg+xml")}><FileImage size={14} /> Export SVG</Btn>
+          <Btn size="sm" onClick={() => downloadRaw(mode === "front" ? "front-elevation.svg" : "depth-view.svg", mode === "front" ? svg : sideSvg, "image/svg+xml")}><FileImage size={13} /> SVG</Btn>
           <Btn
             size="sm"
             variant="ok"
@@ -483,7 +475,7 @@ return (
                 : openPrintWindow(`<!doctype html><html><head><meta charset="utf-8"><title>Depth view</title><style>body{margin:0;padding:16px;background:#fff}</style></head><body>${sideSvg}<script>window.onload=()=>window.print()</script></body></html>`)
             }
           >
-            <Ruler size={14} /> {mode === "front" ? "Elevation (print)" : "Depth (print)"}
+            <Ruler size={13} /> {mode === "front" ? "Print" : "Print Depth"}
           </Btn>
           {mode === "front" && (
             <Btn
@@ -491,40 +483,38 @@ return (
               title="Dimensioned front elevation as DXF (FLOOR / ELEVATION / DIMENSION / LABEL layers, real mm)"
               onClick={() => downloadRaw("front-elevation-dims.dxf", frontElevationDxf(cabinets, panels), "application/dxf")}
             >
-              <Ruler size={14} /> Elevation (DXF)
+              <Ruler size={13} /> DXF
             </Btn>
           )}
-          <Btn size="sm" onClick={() => setTick((t) => t + 1)}><RotateCw size={14} /> Refresh</Btn>
+          <Btn size="sm" onClick={() => setTick((t) => t + 1)}><RotateCw size={13} /> Refresh</Btn>
         </div>
       </div>
 
       {overlaps.length > 0 && (
-        <div className={`mt-3 rounded-lg border px-3 py-2 ${preview ? "border-amber-500/40 dark:border-amber-400/30 bg-amber-50 dark:bg-amber-400/[0.06]" : "border-red-500/40 dark:border-red-400/40 bg-red-50 dark:bg-red-500/[0.08]"}`}>
-          <div className={`text-[12px] font-bold flex items-center gap-2 ${preview ? "text-amber-900 dark:text-amber-200" : "text-red-800 dark:text-red-200"}`}>
-            <AlertTriangle size={14} className={preview ? "text-amber-600 dark:text-amber-300" : "text-red-600 dark:text-red-300"} />
+        <div className={`shrink-0 border-b px-3 py-1.5 ${preview ? "border-amber-500/40 dark:border-amber-400/30 bg-amber-50 dark:bg-amber-400/[0.06]" : "border-red-500/40 dark:border-red-400/40 bg-red-50 dark:bg-red-500/[0.08]"}`}>
+          <div className={`text-[11.5px] font-bold flex items-center gap-2 ${preview ? "text-amber-900 dark:text-amber-200" : "text-red-800 dark:text-red-200"}`}>
+            <AlertTriangle size={13} className={preview ? "text-amber-600 dark:text-amber-300" : "text-red-600 dark:text-red-300"} />
             {preview
               ? "Overlapping — keep moving to a free spot or drop here to fix later"
-              : `${overlaps.length} overlap${overlaps.length > 1 ? "s" : ""} — you must change position or dimension (or set a DIFFERENT Z in Plan View):`}
+              : `${overlaps.length} overlap${overlaps.length > 1 ? "s" : ""} — adjust position or set different Z in Plan View:`}
+            <span className="font-mono font-normal text-[11px] text-ink-200">
+              {overlaps.map((o) => `${o.wa}↔${o.wb} (${o.ow}×${o.oh})`).join(" · ")}
+            </span>
           </div>
-          {overlaps.map((o, i) => (
-            <div key={i} className="text-[11px] font-mono text-ink-200 mt-1">
-              ⚠ {o.wa} ↔ {o.wb} · overlap {o.ow} × {o.oh}mm
-            </div>
-          ))}
         </div>
       )}
 
       {(anyLayout || pposMemo.length > 0) && (
-        <div className="mt-3 flex flex-wrap gap-2 items-center rounded-lg border border-cyan-500/30 dark:border-cyan-400/20 bg-cyan-50/70 dark:bg-cyan-400/[0.05] px-3 py-2">
-          <span className="text-[11.5px] text-cyan-800 dark:text-cyan-200 font-semibold">Positions (mm):</span>
+        <div className="shrink-0 flex flex-wrap gap-1.5 items-center border-b border-slate-200 dark:border-white/[0.08] bg-slate-50/90 dark:bg-[#09111e] px-3 py-1.5">
+          <span className="text-[11px] text-cyan-800 dark:text-cyan-200 font-semibold">Positions:</span>
           {pos.map((p) => (
-            <span key={p.cab.id} className="font-mono text-[10.5px] px-2 py-0.5 rounded bg-white dark:bg-ink-900/60 border border-slate-200 dark:border-white/[0.06] inline-flex items-center gap-1">
-              <span className="text-amber-700 dark:text-amber-300">{p.cab.name}</span>
+            <span key={p.cab.id} className="font-mono text-[10.5px] px-1.5 py-0.5 rounded-[3px] bg-white dark:bg-[#0b121e] border border-slate-200 dark:border-white/[0.08] inline-flex items-center gap-1">
+              <span className="text-sky-700 dark:text-sky-300 font-semibold">{p.cab.name}</span>
               <PosInput label="X" value={p.x} onCommit={(n) => moveCab(p.cab.id, n, p.y)} />
               <PosInput label="Y" value={p.y} onCommit={(n) => moveCab(p.cab.id, p.x, n)} />
               <span
                 className="inline-flex items-center gap-0.5"
-                title="Z (depth) — read-only, taken from the Plan View. Two items at DIFFERENT Z sit on different depth planes and do NOT count as overlapping in this 2D view."
+                title="Z (depth) from Plan View"
               >
                 <span className="text-ink-400">Z</span>
                 <span className="text-cyan-700 dark:text-cyan-300">{p.cab.plan && Number.isFinite(p.cab.plan.z) ? p.cab.plan.z : 0}</span>
@@ -532,22 +522,16 @@ return (
             </span>
           ))}
           {pposMemo.map((pp) => (
-            <span key={pp.pn.id} className="font-mono text-[10.5px] px-2 py-0.5 rounded bg-white dark:bg-ink-900/60 border border-cyan-500/30 dark:border-cyan-400/25 inline-flex items-center gap-1">
+            <span key={pp.pn.id} className="font-mono text-[10.5px] px-1.5 py-0.5 rounded-[3px] bg-white dark:bg-[#0b121e] border border-cyan-500/30 dark:border-cyan-400/25 inline-flex items-center gap-1">
               <span className="text-cyan-700 dark:text-cyan-300">{pp.pn.name}</span>
               <PosInput label="X" value={pp.x} onCommit={(n) => movePanel(pp.pn.id, n, pp.y ?? 0)} />
               <PosInput label="Y" value={pp.y ?? 0} onCommit={(n) => movePanel(pp.pn.id, pp.x, n)} />
-              <span
-                className="inline-flex items-center gap-0.5"
-                title="Z (depth) — read-only, taken from the Plan View. Two items at DIFFERENT Z sit on different depth planes and do NOT count as overlapping in this 2D view."
-              >
+              <span className="inline-flex items-center gap-0.5">
                 <span className="text-ink-400">Z</span>
                 <span className="text-cyan-700 dark:text-cyan-300">{pp.pn.plan && Number.isFinite(pp.pn.plan.z) ? pp.pn.plan.z : 0}</span>
               </span>
             </span>
           ))}
-          <span className="text-[10.5px] text-ink-400">
-            drag = move · snap 5 mm · arrows nudge (Shift = 50) · <span className="text-cyan-700 dark:text-cyan-300">Z comes from Plan View</span> — different Z = no overlap · Esc clears
-          </span>
         </div>
       )}
 
@@ -556,9 +540,9 @@ return (
         const b = sel[1] ? posOf(sel[1]) : null;
         if (!a) return null;
         return (
-          <div className="mt-3 flex flex-wrap gap-2 items-center rounded-lg border border-amber-500/35 dark:border-amber-400/25 bg-amber-50/70 dark:bg-amber-400/[0.06] px-3 py-2">
-            <span className="text-[11.5px] font-bold text-amber-800 dark:text-amber-300">A: {a.cab.name}</span>
-            {b && <span className="text-[11.5px] font-bold text-cyan-700 dark:text-cyan-300">B: {b.cab.name}</span>}
+          <div className="shrink-0 flex flex-wrap gap-1.5 items-center border-b border-sky-500/30 bg-sky-50/70 dark:bg-sky-400/[0.06] px-3 py-1.5">
+            <span className="text-[11px] font-bold text-sky-800 dark:text-sky-300">A: {a.cab.name}</span>
+            {b && <span className="text-[11px] font-bold text-teal-700 dark:text-teal-300">B: {b.cab.name}</span>}
             {b && <Btn size="sm" onClick={() => setSel([sel[1], sel[0]])}>Swap A⇄B</Btn>}
             <Btn size="sm" onClick={stickFloor}>Floor</Btn>
             <Btn size="sm" onClick={() => alignLR("l")}>Align ⟨</Btn>
@@ -574,13 +558,13 @@ return (
                 </Btn>
               </>
             )}
-            {!b && <span className="text-[10.5px] text-ink-400">pick a second cabinet to stick A to it</span>}
+            {!b && <span className="text-[10.5px] text-ink-400">Pick a second cabinet to align/stick A to B</span>}
           </div>
         );
       })()}
 
       <div
-        className={`mt-4 overflow-auto rounded-xl border border-slate-200 dark:border-white/[0.07] bg-white dark:bg-[#0a0f18] p-3 ${mode === "front" ? "cursor-move select-none" : "select-none"}`}
+        className={`flex-1 min-h-0 overflow-auto bg-[#eef2f7] dark:bg-[#070b12] p-2 ${mode === "front" ? "cursor-move select-none" : "select-none"}`}
         onPointerDown={mode === "front" ? onPointerDown : undefined}
         onPointerMove={mode === "front" ? onPointerMove : undefined}
         onPointerUp={mode === "front" ? endDrag : undefined}

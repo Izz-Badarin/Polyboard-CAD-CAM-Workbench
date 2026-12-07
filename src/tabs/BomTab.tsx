@@ -304,116 +304,128 @@ export function BomTab({ cabinets, settings, panels = [], grain = {}, rotation =
 
   return (
     <div className="space-y-4 anim-rise">
-      <div className="card p-4">
-        <div className="flex items-center justify-between flex-wrap gap-3">
-          <div>
-            <h2 className="card-h"><FileText size={17} className="text-sky-600 dark:text-sky-400" /> Bill of Materials & Hardware</h2>
-            <p className="hint mt-1">Sheet counts from nesting output (M) · slides by real depth pairs/drawer · hinges from the new rule &lt;900→2 … ≥3000→6 incl. glass/full doors (U) · handles removed (L) · glass doors listed HERE only — purchased, never in the DXF. Full multi-page report includes 3D PNG (E1) + dimensioned elevation (D2) for customer approval (O). <span className="text-sky-700 dark:text-sky-300">Net</span> = real quantity · <span className="text-teal-700 dark:text-teal-300">Order</span> = net + {wastePct}% waste/loss (Settings → BOM) — what to actually buy.</p>
+      <div className="cad-pane rounded-[5px] border border-slate-200 dark:border-white/[0.08] overflow-hidden">
+        <div className="cad-pane-header flex-wrap gap-2">
+          <div className="flex items-center gap-2">
+            <FileText size={15} className="text-sky-600 dark:text-sky-400" />
+            <span className="font-display font-semibold text-ink-100">Bill of Materials &amp; Hardware</span>
+            <Chip tone="slate">{bom.length} lines</Chip>
           </div>
-          <div className="flex gap-2 flex-wrap">
-            <Btn size="sm" onClick={exportCsv}><FileSpreadsheet size={14} /> CSV</Btn>
-            <Btn size="sm" variant="ok" onClick={exportHtml}><Printer size={14} /> Simple HTML</Btn>
-            <Btn size="sm" variant="warn" onClick={() => fullReport(true)} title="Multi-page customer report — cover, 3D screenshot (E1), front elevation D2, cabinets, BOM, cut list by material, nesting, banding"><FileText size={14} /> Full Report (print)</Btn>
-            <Btn size="sm" onClick={() => fullReport(false)} title="Save multi-page BOM report as HTML file"><FileText size={14} /> Save Full Report</Btn>
+          <div className="flex gap-1.5 flex-wrap items-center">
+            <Btn size="sm" onClick={exportCsv}><FileSpreadsheet size={13} /> CSV</Btn>
+            <Btn size="sm" variant="ok" onClick={exportHtml}><Printer size={13} /> Simple HTML</Btn>
+            <Btn size="sm" variant="warn" onClick={() => fullReport(true)} title="Multi-page customer report — cover, 3D screenshot (E1), front elevation D2, cabinets, BOM, cut list by material, nesting, banding"><FileText size={13} /> Full Report (print)</Btn>
+            <Btn size="sm" onClick={() => fullReport(false)} title="Save multi-page BOM report as HTML file"><FileText size={13} /> Save Full Report</Btn>
             <Btn size="sm" variant="ok" onClick={() => openPrintWindow(shopDrawingHtml(cabinets, settings, project, grain, panels, rotation, sizeOverride, cutListOverrides))} title="Landscape Shop Drawing sheet with dimensioned elevation, Side L vs divider boring datum schedule, and cut list">
-              <Compass size={14} /> Shop Drawing (print)
+              <Compass size={13} /> Shop Drawing
             </Btn>
             <Btn size="sm" variant="ok" onClick={() => void explodedReport(true)} title="Exploded per-cabinet report - each cabinet gets its own pages: exploded view, open-door view, drilling map, panel size table and hardware">
-              {capturing ? <Loader2 size={14} className="animate-spin" /> : <Layers size={14} />} {capturing ? `Capturing ${capturing.done}/${capturing.total}…` : "Exploded Per-Cab (print)"}
+              {capturing ? <Loader2 size={13} className="animate-spin" /> : <Layers size={13} />} {capturing ? `Capturing ${capturing.done}/${capturing.total}…` : "Exploded (print)"}
             </Btn>
             <Btn size="sm" onClick={() => void explodedReport(false)} title="Save the exploded per-cabinet report as one offline HTML file">
-              {capturing ? <Loader2 size={14} className="animate-spin" /> : <PackageOpen size={14} />} {capturing ? `Capturing ${capturing.done}/${capturing.total}…` : "Save Exploded Report"}
+              {capturing ? <Loader2 size={13} className="animate-spin" /> : <PackageOpen size={13} />} {capturing ? `Capturing ${capturing.done}/${capturing.total}…` : "Save Exploded"}
             </Btn>
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 dark:border-white/10 px-2 py-1 text-[11.5px] text-ink-300" title="Capture ISO / front / left / EXPLODED photos of every cabinet automatically (no screenshots needed) and embed them in the Exploded Report — cabinet only, no panels">
-              <input type="checkbox" className="chk" checked={autoPhotos} onChange={(e) => setAutoPhotos(e.target.checked)} />
-              <Camera size={13} className="text-sky-700 dark:text-sky-300" /> Auto ISO / front / left / exploded photos
+            <label className="cad-toolbtn cursor-pointer border border-slate-200 dark:border-white/[0.08] text-[11px]" title="Capture ISO / front / left / EXPLODED photos of every cabinet automatically (no screenshots needed) and embed them in the Exploded Report — cabinet only, no panels">
+              <input type="checkbox" className="chk !h-3.5 !w-3.5" checked={autoPhotos} onChange={(e) => setAutoPhotos(e.target.checked)} />
+              <Camera size={12} className="text-sky-600 dark:text-sky-400" /> Auto 3D photos
             </label>
           </div>
         </div>
-        {lastScreenshot && (
-          <div className="mt-3 flex items-center gap-2">
-            <Chip tone="green"><Camera size={12} /> 3D screenshot ready — {Math.round(lastScreenshot.length/1024)} KB · will be included in Full Report</Chip>
-            <Btn size="sm" variant="danger" onClick={() => { try{ localStorage.removeItem("cnc-last-3d-png"); }catch{}; setLastScreenshot(null); }}>Clear screenshot</Btn>
-          </div>
-        )}
-        {!lastScreenshot && (
-          <div className="mt-3 rounded-lg border border-sky-500/30 dark:border-sky-400/20 bg-sky-50 dark:bg-sky-400/[0.05] px-3 py-2 text-[11.5px] text-sky-900 dark:text-sky-200/90">
-            <Camera size={12} className="inline mr-1 -mt-0.5" /> No 3D screenshot yet — go to <b>3D View</b> → click <b>PNG</b>. It saves automatically and will be embedded in the Full Report (O).
-          </div>
-        )}
-        <div className="mt-2 rounded-lg border border-teal-500/30 dark:border-teal-400/20 bg-teal-50 dark:bg-teal-400/[0.05] px-3 py-2 text-[11.5px] text-teal-900 dark:text-teal-200/90">
-          <PackageOpen size={12} className="inline mr-1 -mt-0.5" /> <b>Exploded Per-Cabinet Report</b> - every cabinet gets its own pages: big 3D photos (ISO / front / left / <b>exploded</b>), fixed 2D exploded schematic, <b>interactive assemble⇄explode diagram</b>, open-door view (real hinge counts), drilling map, panel size table and hardware.
-        </div>
-      </div>
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/[0.06]">
-        <table className="tbl w-full">
-          <caption className="sr-only">BOM quantities, editable unit prices, and estimated extended cost</caption>
-          <thead className="bg-slate-100/90 dark:bg-ink-900/80 text-ink-300"><tr><th scope="col">Category</th><th scope="col">Item</th><th scope="col" className="!text-right" title="Real (net) quantity">Net</th><th scope="col" className="!text-right" title={`Order = net + ${wastePct}% waste ONLY for edge banding, shelf pins and hinges; all other items are ordered at the exact net (Settings → BOM)`}>Order (+{wastePct}%)</th><th scope="col">Unit</th><th scope="col">Unit cost</th><th scope="col">Extended cost</th><th scope="col">Note</th></tr></thead>
-          <tbody>{bom.map((r,i) => {
-            const key = bomCostKey(r.category, r.item, r.unit);
-            const unitCost = project?.bomUnitCosts?.[key];
-            const ordered = bomOrderQty(r.qty, r.unit, r.item, wastePct);
-            return <tr key={i} className="border-t border-slate-200 dark:border-white/[0.04] hover:bg-slate-50 dark:hover:bg-ink-900/40"><td className="text-ink-400">{r.category}</td><td>{r.item}</td><td className="!text-right font-mono text-ink-300">{r.qty}</td><td className="!text-right font-mono font-semibold text-emerald-700 dark:text-emerald-300">{ordered}</td><td className="text-ink-400">{r.unit}</td><td><input type="number" min="0" step="0.01" inputMode="decimal" aria-label={`Unit cost for ${r.item}`} className="inp w-28 !px-2 !py-1 text-right font-mono" value={unitCost ?? ""} onChange={(event) => setUnitCost(key, event.target.value)} /></td><td className="!text-right font-mono text-ink-200">{unitCost == null ? "—" : formatBomMoney(ordered * unitCost, currency)}</td><td className="text-ink-500 text-[11px]">{r.note??""}</td></tr>;
-          })}</tbody>
-        </table>
-      </div>
-      <div className="card flex flex-wrap items-center justify-between gap-4 p-4">
-        <div>
-          <h3 className="text-[13px] font-semibold text-ink-100">Materials & hardware estimate</h3>
-          <p className="mt-1 text-[11px] text-ink-400">{pricedBomLines} of {bom.length} BOM lines priced · based on order quantities · excludes labor, tax, and overhead.</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <label className="text-[11px] text-ink-400" htmlFor="bom-currency">Currency</label>
-          <input id="bom-currency" className="inp w-20 uppercase" aria-label="Currency code" maxLength={3} value={currencyDraft} onChange={(event) => setCurrencyDraft(event.target.value.toUpperCase())} onBlur={commitCurrency} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
-          <strong className="text-lg font-bold text-emerald-700 dark:text-emerald-300">{formatBomMoney(bomCostTotal, currency)}</strong>
-        </div>
-      </div>
-
-      <div className="card space-y-3 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-[13px] font-semibold text-ink-100">Client Quote & Commercial Pricing</h3>
-            <p className="mt-0.5 text-[11px] text-ink-400">Builds a clean client-facing proposal from priced BOM materials + workshop margin + delivery & installation.</p>
-          </div>
+        <div className="border-b border-slate-200 dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#09101a] px-4 py-2.5 space-y-2">
+          <p className="hint">
+            Sheet counts match nesting output · slides by real depth pairs/drawer · hinges &lt;900→2 … ≥3000→6 incl. glass/full doors · glass doors listed here only (purchased, never DXF).{" "}
+            <span className="text-sky-700 dark:text-sky-300 font-medium">Net</span> = exact quantity · <span className="text-teal-700 dark:text-teal-300 font-medium">Order</span> = net + {wastePct}% waste/loss (Settings → BOM).
+          </p>
           <div className="flex flex-wrap items-center gap-2">
+            {lastScreenshot ? (
+              <>
+                <Chip tone="green"><Camera size={12} /> 3D screenshot ready ({Math.round(lastScreenshot.length/1024)} KB) · included in Full Report</Chip>
+                <Btn size="sm" variant="danger" onClick={() => { try{ localStorage.removeItem("cnc-last-3d-png"); }catch{}; setLastScreenshot(null); }}>Clear screenshot</Btn>
+              </>
+            ) : (
+              <div className="rounded-[4px] border border-sky-500/30 dark:border-sky-400/20 bg-sky-50 dark:bg-sky-400/[0.05] px-2.5 py-1.5 text-[11px] text-sky-900 dark:text-sky-200/90">
+                <Camera size={12} className="inline mr-1 -mt-0.5" /> No 3D screenshot yet — open <b>3D View</b> → click <b>PNG</b> to embed it in Full Report.
+              </div>
+            )}
+            <div className="rounded-[4px] border border-teal-500/30 dark:border-teal-400/20 bg-teal-50 dark:bg-teal-400/[0.05] px-2.5 py-1.5 text-[11px] text-teal-900 dark:text-teal-200/90">
+              <PackageOpen size={12} className="inline mr-1 -mt-0.5" /> <b>Exploded Report</b> includes ISO/front/left/exploded views, interactive diagram, open-door hinges, and drilling map per cabinet.
+            </div>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="tbl w-full">
+            <caption className="sr-only">BOM quantities, editable unit prices, and estimated extended cost</caption>
+            <thead><tr><th scope="col">Category</th><th scope="col">Item</th><th scope="col" className="!text-right" title="Real (net) quantity">Net</th><th scope="col" className="!text-right" title={`Order = net + ${wastePct}% waste ONLY for edge banding, shelf pins and hinges; all other items are ordered at the exact net (Settings → BOM)`}>Order (+{wastePct}%)</th><th scope="col">Unit</th><th scope="col">Unit cost</th><th scope="col" className="!text-right">Extended cost</th><th scope="col">Note</th></tr></thead>
+            <tbody className="bg-white dark:bg-[#0b121e]">{bom.map((r,i) => {
+              const key = bomCostKey(r.category, r.item, r.unit);
+              const unitCost = project?.bomUnitCosts?.[key];
+              const ordered = bomOrderQty(r.qty, r.unit, r.item, wastePct);
+              return <tr key={i}><td className="text-ink-400">{r.category}</td><td className="font-medium text-ink-100">{r.item}</td><td className="!text-right font-mono text-ink-300">{r.qty}</td><td className="!text-right font-mono font-semibold text-teal-700 dark:text-teal-300">{ordered}</td><td className="text-ink-400">{r.unit}</td><td><input type="number" min="0" step="0.01" inputMode="decimal" aria-label={`Unit cost for ${r.item}`} className="inp w-28 !px-2 !py-1 !rounded-[4px] text-right font-mono" value={unitCost ?? ""} onChange={(event) => setUnitCost(key, event.target.value)} /></td><td className="!text-right font-mono text-ink-200">{unitCost == null ? "—" : formatBomMoney(ordered * unitCost, currency)}</td><td className="text-ink-400 text-[11px]">{r.note??""}</td></tr>;
+            })}</tbody>
+          </table>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 dark:border-white/[0.08] bg-slate-50/90 dark:bg-[#0f1826] px-4 py-3">
+          <div>
+            <h3 className="text-[12.5px] font-semibold text-ink-100">Materials &amp; hardware estimate</h3>
+            <p className="mt-0.5 text-[11px] text-ink-400">{pricedBomLines} of {bom.length} BOM lines priced · based on order quantities · excludes labor, tax, and overhead.</p>
+          </div>
+          <div className="flex items-center gap-3">
+            <label className="text-[11px] font-medium text-ink-300" htmlFor="bom-currency">Currency</label>
+            <input id="bom-currency" className="inp w-20 !py-1 !rounded-[4px] uppercase" aria-label="Currency code" maxLength={3} value={currencyDraft} onChange={(event) => setCurrencyDraft(event.target.value.toUpperCase())} onBlur={commitCurrency} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+            <strong className="font-mono text-lg font-bold text-teal-700 dark:text-teal-300 tabular-nums">{formatBomMoney(bomCostTotal, currency)}</strong>
+          </div>
+        </div>
+      </div>
+
+      <div className="cad-pane rounded-[5px] border border-slate-200 dark:border-white/[0.08] overflow-hidden">
+        <div className="cad-pane-header flex-wrap gap-2">
+          <div>
+            <span className="font-display font-semibold text-ink-100">Client Quote &amp; Commercial Pricing</span>
+            <span className="ml-2 text-[11px] font-normal text-ink-400">Builds a client proposal from priced BOM + workshop margin + delivery &amp; installation.</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
             <Btn size="sm" variant="ok" onClick={() => exportClientQuote(true)}>
-              <Printer size={14} /> Print Client Quote PDF
+              <Printer size={13} /> Print Client Quote PDF
             </Btn>
             <Btn size="sm" onClick={() => exportClientQuote(false)}>
-              <FileText size={14} /> Save Quote HTML
+              <FileText size={13} /> Save Quote HTML
             </Btn>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <label className="text-[11px] text-ink-300">
-            Workshop markup (%)
-            <input type="number" min={0} step={1} className="inp mt-1 w-full font-mono" value={quoteMarkupPct} onChange={(e) => setQuoteMarkupPct(Math.max(0, Number(e.target.value) || 0))} />
+        <div className="p-4 space-y-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <label className="text-[11px] font-medium text-ink-300">
+              Workshop markup (%)
+              <input type="number" min={0} step={1} className="inp mt-1 w-full !rounded-[4px] font-mono" value={quoteMarkupPct} onChange={(e) => setQuoteMarkupPct(Math.max(0, Number(e.target.value) || 0))} />
+            </label>
+            <label className="text-[11px] font-medium text-ink-300">
+              Delivery fee ({currency})
+              <input type="number" min={0} step={1} className="inp mt-1 w-full !rounded-[4px] font-mono" value={quoteDelivery} onChange={(e) => setQuoteDelivery(Math.max(0, Number(e.target.value) || 0))} />
+            </label>
+            <label className="text-[11px] font-medium text-ink-300">
+              Installation fee ({currency})
+              <input type="number" min={0} step={1} className="inp mt-1 w-full !rounded-[4px] font-mono" value={quoteInstall} onChange={(e) => setQuoteInstall(Math.max(0, Number(e.target.value) || 0))} />
+            </label>
+            <label className="text-[11px] font-medium text-ink-300">
+              Validity (days)
+              <input type="number" min={1} step={1} className="inp mt-1 w-full !rounded-[4px] font-mono" value={quoteValidDays} onChange={(e) => setQuoteValidDays(Math.max(1, Math.round(Number(e.target.value) || 14)))} />
+            </label>
+          </div>
+          <label className="block text-[11px] font-medium text-ink-300">
+            Terms &amp; quote notes (optional)
+            <textarea rows={2} className="inp mt-1 w-full !rounded-[4px] text-[12px]" placeholder="e.g., 50% deposit on sign-off, 14 business day lead time, warranty 2 years…" value={quoteNotes} onChange={(e) => setQuoteNotes(e.target.value)} />
           </label>
-          <label className="text-[11px] text-ink-300">
-            Delivery fee ({currency})
-            <input type="number" min={0} step={1} className="inp mt-1 w-full font-mono" value={quoteDelivery} onChange={(e) => setQuoteDelivery(Math.max(0, Number(e.target.value) || 0))} />
-          </label>
-          <label className="text-[11px] text-ink-300">
-            Installation fee ({currency})
-            <input type="number" min={0} step={1} className="inp mt-1 w-full font-mono" value={quoteInstall} onChange={(e) => setQuoteInstall(Math.max(0, Number(e.target.value) || 0))} />
-          </label>
-          <label className="text-[11px] text-ink-300">
-            Validity (days)
-            <input type="number" min={1} step={1} className="inp mt-1 w-full font-mono" value={quoteValidDays} onChange={(e) => setQuoteValidDays(Math.max(1, Math.round(Number(e.target.value) || 14)))} />
-          </label>
-        </div>
-        <label className="block text-[11px] text-ink-300">
-          Terms & quote notes (optional)
-          <textarea rows={2} className="inp mt-1 w-full text-[12px]" placeholder="e.g., 50% deposit on sign-off, 14 business day lead time, warranty 2 years…" value={quoteNotes} onChange={(e) => setQuoteNotes(e.target.value)} />
-        </label>
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-500/30 dark:border-sky-400/20 bg-sky-50 dark:bg-sky-400/[0.05] px-3 py-2 text-[12px]">
-          <span className="text-ink-300">
-            Base <strong className="font-mono">{formatBomMoney(bomCostTotal, currency)}</strong> · Margin <strong className="font-mono">{formatBomMoney(quoteMarginAmount, currency)}</strong> ({quoteMarkupPct}%) · Delivery/Install <strong className="font-mono">{formatBomMoney(quoteDelivery + quoteInstall, currency)}</strong>
-          </span>
-          <strong className="font-mono text-base font-bold text-sky-700 dark:text-sky-300">
-            Client Total: {formatBomMoney(quoteGrandTotal, currency)}
-          </strong>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-sky-500/30 dark:border-sky-400/20 bg-sky-50 dark:bg-sky-400/[0.06] px-3 py-2 text-[12px]">
+            <span className="text-ink-300 tabular-nums">
+              Base <strong className="font-mono">{formatBomMoney(bomCostTotal, currency)}</strong> · Margin <strong className="font-mono">{formatBomMoney(quoteMarginAmount, currency)}</strong> ({quoteMarkupPct}%) · Delivery/Install <strong className="font-mono">{formatBomMoney(quoteDelivery + quoteInstall, currency)}</strong>
+            </span>
+            <strong className="font-mono text-base font-bold text-sky-700 dark:text-sky-300 tabular-nums">
+              Client Total: {formatBomMoney(quoteGrandTotal, currency)}
+            </strong>
+          </div>
         </div>
       </div>
     </div>

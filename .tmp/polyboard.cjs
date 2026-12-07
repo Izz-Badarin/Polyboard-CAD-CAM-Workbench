@@ -24,6 +24,8 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 
 // tests/polyboard.regression.test.ts
 var import_strict = __toESM(require("node:assert/strict"), 1);
+var import_node_fs = require("node:fs");
+var import_node_path = require("node:path");
 
 // src/lib/atcTools.ts
 var ATC_TDB_TOOL_LIBRARY_ID = "atc-tools-tdb-v1";
@@ -83,7 +85,28 @@ function createSyntecAtcProfile(id) {
 
 // src/lib/polyboard.ts
 var DEFAULT_METHOD_ID = "method-standard-flush";
+var WORKSHOP_METHOD_ID = "method-workshop-white";
 var NO_FITTING = { type: "none", edgeInsetMm: 37, countRule: "auto" };
+var WORKSHOP_165_SNAPSHOT = {
+  bodyThk: 16.5,
+  mdfThk: 19,
+  backThk: 5,
+  dividerDeduct: 33,
+  shelfHoleCenter: 39,
+  shelfHoleSpacing: 32,
+  shelfHolesPerSide: 3,
+  shelfFrontSetback: 5,
+  shelfIncrease: 0.5,
+  slotWidth: 18.5,
+  slotFromFront: 80,
+  kickInNesting: false,
+  clampHoles: false,
+  bandMarkers: false,
+  mdfSheet: "3050x1220",
+  plyName: "Polyboard WHITE",
+  plyColor: "#ffffff",
+  plySolid: true
+};
 function defaultManufacturingMethods() {
   return [
     {
@@ -97,7 +120,10 @@ function defaultManufacturingMethods() {
         backMode: "applied",
         backGrooveDepthMm: 8,
         backRearClearanceMm: 12,
-        plinthMode: "separate-box"
+        plinthMode: "separate-box",
+        dividerOppositeSideL: true,
+        dividerCenterY: true,
+        shortDividerThresholdMm: 330
       },
       edgeRules: "carcassFrontOnly",
       edgeThicknessMm: 1,
@@ -108,6 +134,33 @@ function defaultManufacturingMethods() {
         fixedShelfJoin: { ...NO_FITTING },
         backJoin: { ...NO_FITTING }
       }
+    },
+    {
+      id: WORKSHOP_METHOD_ID,
+      name: "Workshop 16.5mm White (JSON Spec)",
+      description: "Imported shop profile: 16.5mm Polyboard WHITE carcass, 19mm MDF, 5mm back, 33mm divider deduct, 39/32\xD73 shelf boring, mirrored Side L dividers.",
+      builtin: true,
+      structure: {
+        topPriority: "underpass",
+        bottomPriority: "underpass",
+        backMode: "applied",
+        backGrooveDepthMm: 8,
+        backRearClearanceMm: 12,
+        plinthMode: "separate-box",
+        dividerOppositeSideL: true,
+        dividerCenterY: true,
+        shortDividerThresholdMm: 330
+      },
+      edgeRules: "carcassFrontOnly",
+      edgeThicknessMm: 1,
+      fittings: {
+        topSide: { ...NO_FITTING },
+        bottomSide: { ...NO_FITTING },
+        divisionJoin: { ...NO_FITTING },
+        fixedShelfJoin: { ...NO_FITTING },
+        backJoin: { ...NO_FITTING }
+      },
+      workshopSettings: { ...WORKSHOP_165_SNAPSHOT }
     },
     {
       id: "method-euro-minifix",
@@ -212,7 +265,10 @@ function migrateManufacturingMethods(raw) {
         backMode: item.structure?.backMode === "grooved" || item.structure?.backMode === "rabbeted" || item.structure?.backMode === "inset" ? item.structure.backMode : "applied",
         backGrooveDepthMm: Number.isFinite(item.structure?.backGrooveDepthMm) ? Math.max(4, Math.min(14, Number(item.structure.backGrooveDepthMm))) : matchingBuiltin.structure.backGrooveDepthMm,
         backRearClearanceMm: Number.isFinite(item.structure?.backRearClearanceMm) ? Math.max(0, Math.min(40, Number(item.structure.backRearClearanceMm))) : matchingBuiltin.structure.backRearClearanceMm,
-        plinthMode: item.structure?.plinthMode === "integrated-sides" || item.structure?.plinthMode === "legs" ? item.structure.plinthMode : "separate-box"
+        plinthMode: item.structure?.plinthMode === "integrated-sides" || item.structure?.plinthMode === "legs" ? item.structure.plinthMode : "separate-box",
+        dividerOppositeSideL: item.structure?.dividerOppositeSideL ?? true,
+        dividerCenterY: item.structure?.dividerCenterY ?? true,
+        shortDividerThresholdMm: Number.isFinite(item.structure?.shortDividerThresholdMm) ? Math.max(80, Math.min(1e3, Number(item.structure.shortDividerThresholdMm))) : 330
       },
       edgeRules: item.edgeRules === "visibleSidesAndFront" || item.edgeRules === "allSides" ? item.edgeRules : "carcassFrontOnly",
       edgeThicknessMm: thk,
@@ -222,11 +278,172 @@ function migrateManufacturingMethods(raw) {
         divisionJoin: cleanRule(item.fittings?.divisionJoin, matchingBuiltin.fittings.divisionJoin),
         fixedShelfJoin: cleanRule(item.fittings?.fixedShelfJoin, matchingBuiltin.fittings.fixedShelfJoin),
         backJoin: cleanRule(item.fittings?.backJoin, matchingBuiltin.fittings.backJoin)
-      }
+      },
+      ...item.workshopSettings ? { workshopSettings: { ...item.workshopSettings } } : matchingBuiltin.workshopSettings ? { workshopSettings: { ...matchingBuiltin.workshopSettings } } : {}
     });
   }
   if (!out.some((m) => m.id === DEFAULT_METHOD_ID)) out.unshift(std);
+  const wsPreset = builtins.find((b) => b.id === WORKSHOP_METHOD_ID);
+  if (wsPreset && !out.some((m) => m.id === WORKSHOP_METHOD_ID)) out.splice(1, 0, wsPreset);
   return out;
+}
+function extractMethodFromCabinet(cab, S, customName, customId) {
+  const base = cab ? resolveCabinetMethod(cab, S) : S.manufacturingMethods?.[0] ?? defaultManufacturingMethods()[0];
+  const plyLib = S.plyMaterials ?? [];
+  const ply = (cab?.matId ? plyLib.find((p) => p.id === cab.matId) : null) ?? plyLib.find((p) => p.id === S.defaultPlyId) ?? plyLib[0];
+  const label = customName?.trim() || (cab ? `${cab.name} Method` : `Workshop ${S.bodyThk}mm Method`);
+  const id = customId?.trim() || `method-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  return {
+    id,
+    name: label,
+    description: `Captured from ${cab ? cab.name : "settings"} \xB7 ${S.bodyThk}mm body \xB7 ${S.dividerDeduct}mm div deduct \xB7 ${S.shelfHoleCenter}/${S.shelfHoleSpacing}\xD7${S.shelfHolesPerSide} boring`,
+    builtin: false,
+    structure: {
+      topPriority: base.structure.topPriority,
+      bottomPriority: base.structure.bottomPriority,
+      backMode: base.structure.backMode,
+      backGrooveDepthMm: base.structure.backGrooveDepthMm,
+      backRearClearanceMm: base.structure.backRearClearanceMm,
+      plinthMode: base.structure.plinthMode,
+      dividerOppositeSideL: base.structure.dividerOppositeSideL ?? true,
+      dividerCenterY: base.structure.dividerCenterY ?? true,
+      shortDividerThresholdMm: base.structure.shortDividerThresholdMm ?? 330
+    },
+    edgeRules: base.edgeRules,
+    edgeThicknessMm: base.edgeThicknessMm,
+    fittings: JSON.parse(JSON.stringify(base.fittings)),
+    workshopSettings: {
+      bodyThk: S.bodyThk,
+      mdfThk: S.mdfThk,
+      backThk: S.backThk,
+      dividerDeduct: S.dividerDeduct,
+      shelfHoleCenter: S.shelfHoleCenter,
+      shelfHoleSpacing: S.shelfHoleSpacing,
+      shelfHolesPerSide: S.shelfHolesPerSide,
+      shelfFrontSetback: S.shelfFrontSetback,
+      shelfIncrease: S.shelfIncrease,
+      slotWidth: S.slotWidth,
+      slotFromFront: S.slotFromFront,
+      kickInNesting: S.kickInNesting,
+      clampHoles: S.clampHoles,
+      bandMarkers: S.bandMarkers,
+      mdfSheet: S.mdfSheet,
+      plyName: ply?.name,
+      plyColor: ply?.color,
+      plySolid: ply?.solid
+    }
+  };
+}
+function extractMethodFromProjectJson(rawText, customName, cabinetIndex = 0) {
+  try {
+    const clean = rawText.replace(/^\uFEFF/, "").trim();
+    const parsed = JSON.parse(clean);
+    const isSingleCab = !parsed.cabinets && typeof parsed.width === "number" && Array.isArray(parsed.rows);
+    const cabs = isSingleCab ? [parsed] : Array.isArray(parsed.cabinets) ? parsed.cabinets : [];
+    const chosenCab = cabs[Math.max(0, Math.min(cabinetIndex, Math.max(0, cabs.length - 1)))] ?? cabs[0] ?? null;
+    const rs = parsed.settings ?? {};
+    const plyArr = Array.isArray(rs.plyMaterials) ? rs.plyMaterials : [];
+    const ply = (chosenCab?.matId ? plyArr.find((p) => p.id === chosenCab.matId) : null) ?? plyArr.find((p) => p.id === rs.defaultPlyId) ?? plyArr[0];
+    const bodyThk = Number.isFinite(rs.bodyThk) ? rs.bodyThk : 16.5;
+    const mdfThk = Number.isFinite(rs.mdfThk) ? rs.mdfThk : 19;
+    const backThk = Number.isFinite(rs.backThk) ? rs.backThk : 5;
+    const dividerDeduct = Number.isFinite(rs.dividerDeduct) ? rs.dividerDeduct : bodyThk * 2;
+    const shelfHoleCenter = Number.isFinite(rs.shelfHoleCenter) ? rs.shelfHoleCenter : 39;
+    const shelfHoleSpacing = Number.isFinite(rs.shelfHoleSpacing) ? rs.shelfHoleSpacing : 32;
+    const shelfHolesPerSide = Number.isFinite(rs.shelfHolesPerSide) ? rs.shelfHolesPerSide : 3;
+    const existingMethods = migrateManufacturingMethods(rs.manufacturingMethods);
+    const baseMethod = (chosenCab?.methodId ? existingMethods.find((m) => m.id === chosenCab.methodId) : null) ?? existingMethods.find((m) => m.id === rs.activeMethodId) ?? existingMethods[0];
+    const autoName = customName?.trim() || (ply?.name ? `${ply.name} ${bodyThk}mm (JSON)` : chosenCab ? `${chosenCab.name} Method` : `Imported ${bodyThk}mm Method`);
+    const method = {
+      ...JSON.parse(JSON.stringify(baseMethod)),
+      id: `method-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      name: autoName,
+      description: `Extracted from JSON${chosenCab ? ` (${chosenCab.name})` : ""} \xB7 ${bodyThk}mm body \xB7 ${dividerDeduct}mm div deduct \xB7 ${shelfHoleCenter}/${shelfHoleSpacing}\xD7${shelfHolesPerSide}`,
+      builtin: false,
+      structure: {
+        ...baseMethod.structure,
+        ...chosenCab?.structureOverride ?? {},
+        dividerOppositeSideL: true,
+        dividerCenterY: true,
+        shortDividerThresholdMm: 330
+      },
+      workshopSettings: {
+        bodyThk,
+        mdfThk,
+        backThk,
+        dividerDeduct,
+        shelfHoleCenter,
+        shelfHoleSpacing,
+        shelfHolesPerSide,
+        shelfFrontSetback: Number.isFinite(rs.shelfFrontSetback) ? rs.shelfFrontSetback : 5,
+        shelfIncrease: Number.isFinite(rs.shelfIncrease) ? rs.shelfIncrease : 0.5,
+        slotWidth: Number.isFinite(rs.slotWidth) ? rs.slotWidth : 18.5,
+        slotFromFront: Number.isFinite(rs.slotFromFront) ? rs.slotFromFront : 80,
+        kickInNesting: rs.kickInNesting ?? false,
+        clampHoles: rs.clampHoles ?? false,
+        bandMarkers: rs.bandMarkers ?? false,
+        mdfSheet: rs.mdfSheet ?? "3050x1220",
+        plyName: ply?.name ?? "Polyboard WHITE",
+        plyColor: ply?.color ?? "#ffffff",
+        plySolid: ply?.solid ?? true
+      }
+    };
+    return {
+      method,
+      cabinetNames: cabs.map((c, idx) => `#${idx + 1} ${c.name} (${c.width}\xD7${c.height})`),
+      summary: `${bodyThk}mm body \xB7 ${mdfThk}mm MDF \xB7 ${backThk}mm back \xB7 divDeduct ${dividerDeduct}mm \xB7 boring ${shelfHoleCenter}/${shelfHoleSpacing}\xD7${shelfHolesPerSide}${ply?.name ? ` \xB7 ${ply.name}` : ""}`
+    };
+  } catch (err) {
+    return {
+      method: null,
+      cabinetNames: [],
+      summary: "",
+      error: err instanceof Error ? err.message : "Could not parse JSON file"
+    };
+  }
+}
+function applyMethodWorkshopSettings(S, method) {
+  const ws = method.workshopSettings;
+  if (!ws) return S;
+  let nextPlyMaterials = [...S.plyMaterials ?? []];
+  let nextDefaultPlyId = S.defaultPlyId;
+  if (ws.plyName) {
+    const existing = nextPlyMaterials.find((p) => p.name.toLowerCase() === ws.plyName.toLowerCase());
+    if (existing) {
+      nextDefaultPlyId = existing.id;
+    } else {
+      const created = {
+        id: `ply-ws-${Date.now().toString(36)}`,
+        name: ws.plyName,
+        color: ws.plyColor || "#ffffff",
+        opacity: 1,
+        solid: ws.plySolid ?? true,
+        grainRot: 0
+      };
+      nextPlyMaterials = [created, ...nextPlyMaterials];
+      nextDefaultPlyId = created.id;
+    }
+  }
+  return {
+    ...S,
+    bodyThk: ws.bodyThk ?? S.bodyThk,
+    mdfThk: ws.mdfThk ?? S.mdfThk,
+    backThk: ws.backThk ?? S.backThk,
+    dividerDeduct: ws.dividerDeduct ?? S.dividerDeduct,
+    shelfHoleCenter: ws.shelfHoleCenter ?? S.shelfHoleCenter,
+    shelfHoleSpacing: ws.shelfHoleSpacing ?? S.shelfHoleSpacing,
+    shelfHolesPerSide: ws.shelfHolesPerSide ?? S.shelfHolesPerSide,
+    shelfFrontSetback: ws.shelfFrontSetback ?? S.shelfFrontSetback,
+    shelfIncrease: ws.shelfIncrease ?? S.shelfIncrease,
+    slotWidth: ws.slotWidth ?? S.slotWidth,
+    slotFromFront: ws.slotFromFront ?? S.slotFromFront,
+    kickInNesting: ws.kickInNesting ?? S.kickInNesting,
+    clampHoles: ws.clampHoles ?? S.clampHoles,
+    bandMarkers: ws.bandMarkers ?? S.bandMarkers,
+    mdfSheet: ws.mdfSheet ?? S.mdfSheet,
+    plyMaterials: nextPlyMaterials,
+    defaultPlyId: nextDefaultPlyId
+  };
 }
 function resolveCabinetMethod(cab, S) {
   const list = S.manufacturingMethods?.length ? S.manufacturingMethods : defaultManufacturingMethods();
@@ -881,6 +1098,27 @@ var DEFAULT_SETTINGS = {
   manufacturingMethods: defaultManufacturingMethods(),
   activeMethodId: DEFAULT_METHOD_ID
 };
+function wastePctOf(S) {
+  const v = Number(S?.bomWastePct);
+  return Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 10;
+}
+function applyWaste(net, unit, pct) {
+  const gross = Math.max(0, net) * (1 + Math.max(0, pct) / 100);
+  const u = (unit || "").toLowerCase();
+  if (u.startsWith("sheet") || u === "pcs" || u === "pairs" || u === "pair") {
+    const n = Math.ceil(gross - 1e-9);
+    return net > 0 ? Math.max(1, n) : 0;
+  }
+  if (u === "m" || u === "meter" || u === "meters") return Math.ceil(gross * 10 - 1e-9) / 10;
+  return Math.ceil(gross * 100 - 1e-9) / 100;
+}
+function bomWasteItem(item) {
+  const s = (item || "").toLowerCase();
+  return s.includes("edge banding") || s.includes("shelf pin") || s.includes("hinge");
+}
+function bomOrderQty(net, unit, item, pct) {
+  return bomWasteItem(item) ? applyWaste(net, unit, pct) : net;
+}
 var DEFAULT_SLIDE_CM = 50;
 var DRAWER_HOLE_PATTERNS = {
   25: [39, 71, 167, 231],
@@ -897,6 +1135,11 @@ function getDrawerHolePattern(slideDepthCm) {
   if (DRAWER_HOLE_PATTERNS[d]) return DRAWER_HOLE_PATTERNS[d];
   const lower = [...AVAILABLE_DRAWER_DEPTHS].reverse().find((x) => x <= d);
   return DRAWER_HOLE_PATTERNS[lower ?? AVAILABLE_DRAWER_DEPTHS[0]];
+}
+function findNearestDrawerDepth(depthMm) {
+  const cm = depthMm / 10;
+  for (let i = AVAILABLE_DRAWER_DEPTHS.length - 1; i >= 0; i--) if (AVAILABLE_DRAWER_DEPTHS[i] <= cm) return AVAILABLE_DRAWER_DEPTHS[i];
+  return AVAILABLE_DRAWER_DEPTHS[0];
 }
 var KITCHEN_SLIDE_CM = 50;
 var KITCHEN_SLIDE_PATTERN = [38, 61, 261.5, 294.5];
@@ -1031,6 +1274,13 @@ function normalizeDrawerProfiles(list) {
 function resolveDrawerProfile(id, S) {
   const list = normalizeDrawerProfiles(S?.drawerProfiles);
   return list.find((p) => p.id === id) ?? list.find((p) => p.id === S?.defaultDrawerProfileId) ?? list.find((p) => p.id === DOMICILE_PROFILE_ID) ?? list[0];
+}
+function slideDepthForCabinet(carcassDepthMm, isKitchen = false) {
+  if (isKitchen) {
+    if (carcassDepthMm > 500) return 50;
+    if (carcassDepthMm >= 460) return 45;
+  }
+  return findNearestDrawerDepth(Math.max(0, carcassDepthMm - 15));
 }
 var DOOR_GAP_BETWEEN_DOUBLE = 3;
 var HINGE_BRANDS = ["Blum Clip Top", "Blum Clip Top Blumotion", "Universal 35mm"];
@@ -1219,6 +1469,19 @@ function makeCabinet(type, w, h, d, name, settings = DEFAULT_SETTINGS) {
     rows: defaultRows(type, H, W, { ...settings, kickHeight: 0 }),
     ...DEFAULT_CUTS
   };
+}
+function nextCopyName(name, taken = []) {
+  const m = name.match(/^(.*?)(\d+)(\D*)$/);
+  const build = (n2) => {
+    if (!m) return `${name}-${n2}`;
+    const pad = m[2].length;
+    return `${m[1]}${String(n2).padStart(pad, "0")}${m[3]}`;
+  };
+  let n = m ? parseInt(m[2], 10) + 1 : 2;
+  const used = new Set(taken);
+  let out = build(n);
+  while (used.has(out)) out = build(++n);
+  return out;
 }
 
 // src/lib/model.ts
@@ -1700,8 +1963,10 @@ function buildBody(cab, S, mk, T) {
         note: "row divider \xB7 banding: front",
         noRotate: true
       });
+    const oppositeL = method.structure.dividerOppositeSideL !== false;
     lays.forEach((lay, ci) => {
       if (lay.last) return;
+      const dvBand = oppositeL ? { left: true } : { right: true };
       const dv = mk({
         panelKey: `upright:${row2.id}:${lay.col.id}`,
         name: `Vertical divider R${ri + 1}C${ci + 1}`,
@@ -1709,8 +1974,8 @@ function buildBody(cab, S, mk, T) {
         h: Math.max(20, row2.h - S.dividerDeduct),
         material: "plywood",
         thickness: T,
-        band: methodDefaultBand("divider", method, { right: true }),
-        note: `side depth \xD7 row \u2212 ${S.dividerDeduct}mm \xB7 banding: front`
+        band: methodDefaultBand("divider", method, dvBand),
+        note: `side depth \xD7 row \u2212 ${S.dividerDeduct}mm \xB7 banding: front${oppositeL ? " (opposite Side L)" : ""}`
       });
       lay.divider = dv;
     });
@@ -1728,7 +1993,11 @@ function buildBody(cab, S, mk, T) {
         fullH: BH,
         suppressDoor: fullDoorCols.has(ci),
         depthMm: D,
-        sideYOffset: joint.sideYOffset
+        sideYOffset: joint.sideYOffset,
+        centerDividerY: method.structure.dividerCenterY !== false,
+        shortDividerThresholdMm: method.structure.shortDividerThresholdMm ?? 330,
+        dividerRowH: row2.h,
+        dividerRowY: y0
       });
     });
     y0 += row2.h;
@@ -1833,16 +2102,19 @@ function buildStackedBody(cab, S, mk, T) {
           note: `box ${bi + 1} row divider \xB7 banding: front`,
           noRotate: true
         });
+      const stackMethod = resolveCabinetMethod(cab, S);
+      const stackOppositeL = stackMethod.structure.dividerOppositeSideL !== false;
       lays.forEach((lay, ci) => {
         if (lay.last) return;
+        const dvBand = stackOppositeL ? { left: true } : { right: true };
         const dv = mk({
           name: `Vertical divider R${i + 1}C${ci + 1}${bTag}`,
           w: D,
           h: Math.max(20, r3.h - S.dividerDeduct),
           material: "plywood",
           thickness: T,
-          band: { right: true },
-          note: `side depth \xD7 row \u2212 ${S.dividerDeduct}mm \xB7 banding: front`
+          band: methodDefaultBand("divider", stackMethod, dvBand),
+          note: `side depth \xD7 row \u2212 ${S.dividerDeduct}mm \xB7 banding: front${stackOppositeL ? " (opposite Side L)" : ""}`
         });
         lay.divider = dv;
       });
@@ -1859,7 +2131,11 @@ function buildStackedBody(cab, S, mk, T) {
           rowY: y0,
           fullH,
           suppressDoor: fullDoorCols.has(ci),
-          suppressAllDoors: cabDoor ? true : void 0
+          suppressAllDoors: cabDoor ? true : void 0,
+          centerDividerY: stackMethod.structure.dividerCenterY !== false,
+          shortDividerThresholdMm: stackMethod.structure.shortDividerThresholdMm ?? 330,
+          dividerRowH: r3.h,
+          dividerRowY: y0
         });
       });
       y0 += r3.h;
@@ -1872,8 +2148,12 @@ function buildColumn(cab, S, mk, lay, faceW, rowH, y0, tag, sides) {
   const col = lay.col;
   const D = sides.depthMm ?? effectiveCarcassDepth(cab, S);
   const ySideOff = sides.sideYOffset ?? 0;
+  const centerDivY = sides.centerDividerY !== false;
+  const shortDivThreshold = sides.shortDividerThresholdMm ?? 330;
   const hasDr = columnHasDrawers(col);
   const rowY = sides.rowY ?? 0;
+  const divBaseH = sides.dividerRowH ?? rowH;
+  const divBaseY = sides.dividerRowY ?? rowY;
   const nested = col.rows ?? [];
   if (nested.length > 0) {
     const total = nested.reduce((a, r3) => a + r3.h, 0) || 1;
@@ -1903,8 +2183,8 @@ function buildColumn(cab, S, mk, lay, faceW, rowH, y0, tag, sides) {
             h: Math.max(20, subH - S.dividerDeduct),
             material: "plywood",
             thickness: T,
-            band: { right: true },
-            note: "row \u2192 column divider \xB7 banding: front",
+            band: { left: true },
+            note: "row \u2192 column divider \xB7 banding: front (opposite Side L)",
             grain: true
           });
         const subFaceW = subLays.length === 1 ? lay.w : sl.w + T;
@@ -1917,26 +2197,36 @@ function buildColumn(cab, S, mk, lay, faceW, rowH, y0, tag, sides) {
           dividerR: sides.dividerR,
           rowY: sy,
           depthMm: D,
-          sideYOffset: ySideOff
+          sideYOffset: ySideOff,
+          centerDividerY: centerDivY,
+          shortDividerThresholdMm: shortDivThreshold,
+          dividerRowH: divBaseH,
+          dividerRowY: divBaseY
         });
       });
       sy += subH;
     });
     return;
   }
-  const drillLeft = (x, y, dia, kind) => {
+  const drillLeft = (x, y, dia, kind, forcedY) => {
     const part = sides.first ? sides.L : sides.dividerL;
     if (!part) return;
-    const rawY = sides.first ? y - ySideOff : y - rowY;
-    part.holes.push({ x, y: clamp(rawY, 8, part.h - 8), dia, depth: 12, kind });
-    if (kind === "slide") part.drawerSlideFrontEdge = "right";
+    const divYOff = !sides.first && centerDivY ? Math.max(0, (divBaseH - part.h) / 2) : 0;
+    const rawY = !sides.first && forcedY !== void 0 ? forcedY : sides.first ? y - ySideOff : y - divBaseY - divYOff;
+    const flipX = !sides.first && !!part.band.left && !part.band.right;
+    const holeX = flipX ? D - x : x;
+    part.holes.push({ x: holeX, y: clamp(rawY, 8, part.h - 8), dia, depth: 12, kind });
+    if (kind === "slide") part.drawerSlideFrontEdge = flipX ? "left" : "right";
   };
-  const drillRight = (x, y, dia, kind) => {
+  const drillRight = (x, y, dia, kind, forcedY) => {
     const part = sides.last ? sides.R : sides.dividerR;
     if (!part) return;
-    const rawY = sides.last ? y - ySideOff : y - rowY;
-    part.holes.push({ x: D - x, y: clamp(rawY, 8, part.h - 8), dia, depth: 12, kind });
-    if (kind === "slide") part.drawerSlideFrontEdge = "left";
+    const divYOff = !sides.last && centerDivY ? Math.max(0, (divBaseH - part.h) / 2) : 0;
+    const rawY = !sides.last && forcedY !== void 0 ? forcedY : sides.last ? y - ySideOff : y - divBaseY - divYOff;
+    const flipX = sides.last || !!part.band.left && !part.band.right;
+    const holeX = flipX ? D - x : x;
+    part.holes.push({ x: holeX, y: clamp(rawY, 8, part.h - 8), dia, depth: 12, kind });
+    if (kind === "slide") part.drawerSlideFrontEdge = flipX ? "left" : "right";
   };
   const bank = hasDr ? drawerBank(col, rowH, S) : { y: 0, h: 0 };
   const aboveBank = col.drawerAlign !== "top";
@@ -1960,13 +2250,18 @@ function buildColumn(cab, S, mk, lay, faceW, rowH, y0, tag, sides) {
       noRotate: true
     });
     const n = Math.max(1, Math.round(S.shelfHolesPerSide));
+    const leftDivShortCenter = !sides.first && !!sides.dividerL && sides.dividerL.h < shortDivThreshold && col.shelves === 1 && !hasDr && col.shelfMode !== "manual";
+    const rightDivShortCenter = !sides.last && !!sides.dividerR && sides.dividerR.h < shortDivThreshold && col.shelves === 1 && !hasDr && col.shelfMode !== "manual";
     for (let k = 0; k < col.shelves; k++) {
       const sy = shelfZoneY + positions[k];
       for (let j = 0; j < n; j++) {
-        const yy = clamp(sy + (j - (n - 1) / 2) * S.shelfHoleSpacing, S.bodyThk + 4, ySideOff + sides.L.h - S.bodyThk - 4);
+        const offsetJ = (j - (n - 1) / 2) * S.shelfHoleSpacing;
+        const yy = clamp(sy + offsetJ, S.bodyThk + 4, ySideOff + sides.L.h - S.bodyThk - 4);
+        const yyLeftDiv = leftDivShortCenter && sides.dividerL ? sides.dividerL.h / 2 + offsetJ : void 0;
+        const yyRightDiv = rightDivShortCenter && sides.dividerR ? sides.dividerR.h / 2 + offsetJ : void 0;
         [S.shelfHoleCenter, D - S.shelfHoleCenter].forEach((x) => {
-          drillLeft(x, yy, S.holeDiameter, "shelf");
-          drillRight(x, yy, S.holeDiameter, "shelf");
+          drillLeft(x, yy, S.holeDiameter, "shelf", yyLeftDiv);
+          drillRight(x, yy, S.holeDiameter, "shelf", yyRightDiv);
         });
       }
     }
@@ -2320,6 +2615,95 @@ function hingeCupYs(dh, nHinges) {
   for (let k = 0; k < nHinges; k++) ys.push(nHinges === 1 ? dh / 2 : cupIn + k * (dh - 2 * cupIn) / (nHinges - 1));
   return ys;
 }
+function glassDoorRefs(cabs, S) {
+  const out = [];
+  cabs.forEach((cab) => {
+    const kick = kickH(cab, S);
+    const stacked = stackOn(cab);
+    const heights = stacked ? stackedHeights(cab) : [cab.height];
+    const fullH = heights.reduce((a, h) => a + h, 0) - kick;
+    const fd = cab.fullDoor;
+    if (stacked && fd && fd.startsWith("glass") && fd !== "off") {
+      const suffix = fd.includes("-") ? fd.split("-")[1] : "";
+      const type = suffix === "double" ? "double" : suffix === "left" || suffix === "right" ? "single" : cab.width > 620 ? "double" : "single";
+      const swing = suffix === "right" ? "right" : "left";
+      const dims = doorDims(
+        cab.width,
+        fullH,
+        { type, style: "overlay", swing, material: "glass", mdfThk: S.mdfThk, hingeBrand: "Universal 35mm", hasHandle: false, handlePos: "center", full: true, hingeCount: cab.fullDoorHinges },
+        S
+      );
+      const nHinges = Math.min(6, Math.max(1, cab.fullDoorHinges ?? doorHingeCount(dims.h)));
+      const cupYs = hingeCupYs(dims.h, nHinges);
+      const wR = Math.max(5, Math.round(dims.w * 10) / 10);
+      for (let j = 0; j < dims.count; j++) {
+        const hingedLeft = dims.count === 1 ? swing === "left" : j === 0;
+        out.push({
+          cabId: cab.id,
+          cabName: `${cab.name}_${Math.round(cab.width)}x${Math.round(cab.height)}`,
+          name: `Glass full door${dims.count === 2 ? j === 0 ? " L" : " R" : ""} (reference)`,
+          w: wR,
+          h: Math.max(5, Math.round(dims.h * 10) / 10),
+          qty: 1,
+          material: "glass",
+          thickness: 0,
+          band: {},
+          holes: cupYs.map((y) => ({ x: hingedLeft ? S.hingeCupEdge : wR - S.hingeCupEdge, y, dia: S.hingeCupDiameter, depth: S.hingeCupDepth, kind: "hinge" })),
+          grooves: [],
+          shape: "rect",
+          outline: [],
+          grain: false,
+          note: `REFERENCE \u2014 full-cabinet glass door, NOT drilled here \xB7 ${nHinges} \xD7 \xD8${S.hingeCupDiameter} cups \xB7 drill the glass at these positions`,
+          reference: true
+        });
+      }
+      return;
+    }
+    heights.forEach((_bh, bi) => {
+      const rowsForBox = stacked ? cab.rows.filter((r3) => (r3.box ?? 0) === bi) : cab.rows;
+      rowsForBox.forEach((r3) => {
+        const lays = columnLayout(cab, r3, S);
+        lays.forEach((lay, ci) => {
+          const col = lay.col;
+          const door = col.door;
+          const hasDr = columnHasDrawers(col);
+          const allHidden = hasDr && col.drawers.every((d) => d.hidden);
+          if (door && door.material === "glass" && (col.rows ?? []).length === 0 && door.type !== "sliding" && !col.fixed && (!hasDr || allHidden)) {
+            const faceW = lays.length === 1 ? cab.width : columnFaceWidth(cab, lay, S);
+            const leafH = door.full ? fullH : r3.h;
+            const tag = lays.length > 1 ? ` \xB7 ${cab.name} C${ci + 1}` : "";
+            const { w: dw, h: dh, count } = doorDims(faceW, leafH, door, S);
+            const nHinges = effectiveHingeCount(door, dh);
+            const cupYs = hingeCupYs(dh, nHinges);
+            const wR = Math.max(5, Math.round(dw * 10) / 10);
+            for (let j = 0; j < count; j++) {
+              const hingedLeft = count === 1 ? door.swing === "left" : j === 0;
+              out.push({
+                cabId: cab.id,
+                cabName: `${cab.name}_${Math.round(cab.width)}x${Math.round(cab.height)}`,
+                name: `Glass door${tag}${count === 2 ? j === 0 ? " L" : " R" : ""} (reference)`,
+                w: wR,
+                h: Math.max(5, Math.round(dh * 10) / 10),
+                qty: 1,
+                material: "glass",
+                thickness: 0,
+                band: {},
+                holes: cupYs.map((y) => ({ x: hingedLeft ? S.hingeCupEdge : wR - S.hingeCupEdge, y, dia: S.hingeCupDiameter, depth: S.hingeCupDepth, kind: "hinge" })),
+                grooves: [],
+                shape: "rect",
+                outline: [],
+                grain: false,
+                note: `REFERENCE \u2014 glass door, NOT drilled here \xB7 ${nHinges} \xD7 \xD8${S.hingeCupDiameter} cups \xB7 drill the glass at these positions`,
+                reference: true
+              });
+            }
+          }
+        });
+      });
+    });
+  });
+  return out;
+}
 function genDoor(S, mk, door, faceW, rowH, tag, colId = "cab") {
   if (door.material === "glass") return;
   const { w: dw, h: dh, count } = doorDims(faceW, rowH, door, S);
@@ -2586,216 +2970,811 @@ function allProjectPartsMerged(cabs, S, project, ov = {}, panels = [], rot = {},
   const extra = mergePieces(applyGrain(applyManualRotation(roomParts, rot), S, ov));
   return [...base, ...extra];
 }
-
-// src/lib/toolpath.ts
-function stepoverPercent(tool) {
-  return Number.isFinite(tool.stepOverPercent) && tool.stepOverPercent > 0 ? Math.min(tool.stepOverPercent, 100) : 40;
-}
-function selectedTool(profile, toolNumber, kind) {
-  const tool = profile.tools?.find((candidate) => candidate.toolNumber === toolNumber && candidate.enabled && candidate.kind === kind) ?? profile.tools?.find((candidate) => candidate.enabled && candidate.kind === kind);
-  if (tool) return tool;
-  return {
-    toolNumber,
-    name: kind === "drill" ? "Drill" : "Router tool",
-    kind,
-    enabled: true,
-    diameter: profile.toolDiameter,
-    maxStepDown: profile.maxStepDown,
-    stepOverPercent: 40,
-    spindleSpeed: profile.spindleSpeed,
-    feedRate: profile.feedRate,
-    plungeRate: profile.plungeRate
-  };
-}
-function toolAssignments(input, drillToolDiameter) {
-  if (typeof input === "number") {
-    const profile = {
-      id: "legacy",
-      name: "Legacy tool",
-      controller: "grbl",
-      spindleSpeed: 0,
-      spindleSpeedConfigured: false,
-      toolDiameter: input,
-      maxStepDown: 3,
-      feedRate: 2400,
-      plungeRate: 600,
-      rapidRate: 6e3,
-      tools: [],
-      activeCutToolNumber: 1,
-      activeDrillToolNumber: 2
-    };
-    return {
-      profile,
-      cutTool: selectedTool(profile, 1, "router"),
-      drillTool: { ...selectedTool(profile, 2, "router"), diameter: drillToolDiameter ?? input }
-    };
-  }
-  const atcCutTool = input.operationToolingId === ATC_OPERATION_TOOLING_RULES_ID ? input.tools.find((tool) => tool.toolNumber === ATC_T4_CUT_TOOL_NUMBER) : void 0;
-  return {
-    profile: input,
-    cutTool: atcCutTool ?? selectedTool(input, input.activeCutToolNumber, "router"),
-    drillTool: input.activeDrillToolNumber === 0 ? selectedTool(input, input.activeCutToolNumber, "router") : selectedTool(input, input.activeDrillToolNumber, "drill")
-  };
-}
-function offsetPolygon(points, offset) {
-  if (points.length < 3 || !points.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y))) return null;
-  const area = points.reduce((sum, [x, y], i) => {
-    const [nx, ny] = points[(i + 1) % points.length];
-    return sum + x * ny - nx * y;
-  }, 0) / 2;
-  if (Math.abs(area) < 0.01) return null;
-  const orientation = area > 0 ? 1 : -1;
-  const edges = points.map((point, index) => {
-    const next = points[(index + 1) % points.length];
-    const dx = next[0] - point[0];
-    const dy = next[1] - point[1];
-    const length = Math.hypot(dx, dy);
-    if (length < 0.01) return null;
-    const nx = orientation * dy / length;
-    const ny = -orientation * dx / length;
-    return { point: [point[0] + nx * offset, point[1] + ny * offset], dx, dy };
-  });
-  if (edges.some((edge) => edge === null)) return null;
-  const output = [];
-  for (let i = 0; i < edges.length; i++) {
-    const previous = edges[(i + edges.length - 1) % edges.length];
-    const current = edges[i];
-    const determinant = previous.dx * current.dy - previous.dy * current.dx;
-    if (Math.abs(determinant) < 1e-8) return null;
-    const qx = current.point[0] - previous.point[0];
-    const qy = current.point[1] - previous.point[1];
-    const t = (qx * current.dy - qy * current.dx) / determinant;
-    output.push([previous.point[0] + t * previous.dx, previous.point[1] + t * previous.dy]);
-  }
-  return output;
-}
-function rectanglePath(x, y, width, height, offset) {
-  if (![x, y, width, height, offset].every(Number.isFinite) || width <= 0 || height <= 0) return null;
-  const w = width + offset * 2;
-  const h = height + offset * 2;
-  if (w <= 0 || h <= 0) return null;
-  return [[x - offset, y - offset], [x + width + offset, y - offset], [x + width + offset, y + height + offset], [x - offset, y + height + offset]];
-}
-function pathsForGroove(part, grooveIndex, toolRadius, stepOverPercent) {
-  const groove = part.grooves[grooveIndex];
-  const horizontal = Math.abs(groove.x2 - groove.x1) >= Math.abs(groove.y2 - groove.y1);
-  const toolDiameter = toolRadius * 2;
-  if (groove.width < toolDiameter) return [];
-  const laneSpacing = toolDiameter * Math.min(stepOverPercent, 100) / 100;
-  const passCount = Math.max(1, Math.ceil((groove.width - toolDiameter) / laneSpacing) + 1);
-  const lineOffsets = Array.from(
-    { length: passCount },
-    (_, index) => passCount === 1 ? 0 : -groove.width / 2 + toolRadius + index * (groove.width - toolDiameter) / (passCount - 1)
-  );
-  if (horizontal) {
-    const left = Math.min(groove.x1, groove.x2) + toolRadius;
-    const right = Math.max(groove.x1, groove.x2) - toolRadius;
-    const centerY = (groove.y1 + groove.y2) / 2;
-    return right > left ? lineOffsets.map((offset, index) => ({
-      id: `groove-${grooveIndex}-pass-${index + 1}`,
-      kind: "groove",
-      points: [[left, centerY + offset], [right, centerY + offset]],
-      closed: false
-    })) : [];
-  }
-  const bottom = Math.min(groove.y1, groove.y2) + toolRadius;
-  const top = Math.max(groove.y1, groove.y2) - toolRadius;
-  const centerX = (groove.x1 + groove.x2) / 2;
-  return top > bottom ? lineOffsets.map((offset, index) => ({
-    id: `groove-${grooveIndex}-pass-${index + 1}`,
-    kind: "groove",
-    points: [[centerX + offset, bottom], [centerX + offset, top]],
-    closed: false
-  })) : [];
-}
-function generateToolpaths(part, toolInput, drillToolDiameter) {
-  const { cutTool, drillTool } = toolAssignments(toolInput, drillToolDiameter);
-  const toolDiameter = cutTool.diameter;
-  if (!Number.isFinite(toolDiameter) || toolDiameter <= 0 || !Number.isFinite(drillTool.diameter) || drillTool.diameter <= 0) return [];
-  const atcTooling = typeof toolInput !== "number" && toolInput.operationToolingId === ATC_OPERATION_TOOLING_RULES_ID;
-  const t3ClearTool = atcTooling ? toolInput.tools.find((tool) => tool.toolNumber === ATC_T3_LINEAR_CLEAR_TOOL_NUMBER) : void 0;
-  const t4CutTool = atcTooling ? toolInput.tools.find((tool) => tool.toolNumber === ATC_T4_CUT_TOOL_NUMBER) : void 0;
-  const radius = toolDiameter / 2;
-  const boundary = part.shape === "poly" && part.outline.length >= 3 ? offsetPolygon(part.outline, radius) : rectanglePath(0, 0, part.w, part.h, radius);
-  const paths = [];
-  if (boundary) paths.push({ id: "part-profile", kind: "profile", points: boundary, closed: true, toolNumber: cutTool.toolNumber, toolDiameter });
-  for (const cutout of part.cutouts ?? []) {
-    if (cutout.shape === "circle") {
-      const pathRadius = (cutout.diameter ?? 0) / 2 - radius;
-      if (pathRadius > 0) paths.push({ id: `cutout-${cutout.id}`, kind: "cutout", center: [cutout.x, cutout.y], radius: pathRadius, closed: true, toolNumber: cutTool.toolNumber, toolDiameter });
+function bandingByMaterial(cabs, S, ov = {}, panels = [], rot = {}) {
+  const agg = /* @__PURE__ */ new Map();
+  allParts(cabs, S, ov, panels, rot).forEach((p) => {
+    const mm = ((p.band.top ? p.w : 0) + (p.band.bottom ? p.w : 0) + (p.band.left ? p.h : 0) + (p.band.right ? p.h : 0)) * p.qty;
+    if (mm <= 0) return;
+    let key;
+    let isPlywood = false;
+    let matId = null;
+    if (p.material === "plywood") {
+      const pm = plyMaterialById(S, p.matId ?? null);
+      key = pm.name;
+      isPlywood = true;
+      matId = pm.id;
+    } else if (p.material === "mdf") {
+      const banded = p.band.top || p.band.bottom || p.band.left || p.band.right;
+      if (!banded) return;
+      key = "MDF Oak";
     } else {
-      const points = rectanglePath(cutout.x, cutout.y, cutout.width ?? 0, cutout.height ?? 0, -radius);
-      if (points) paths.push({ id: `cutout-${cutout.id}`, kind: "cutout", points, closed: true, toolNumber: cutTool.toolNumber, toolDiameter });
-    }
-  }
-  part.holes.forEach((hole, index) => {
-    const assignedHoleTool = atcTooling ? t4CutTool ?? cutTool : drillTool.kind === "drill" && Math.abs(hole.dia - drillTool.diameter) <= 0.1 ? drillTool : drillTool.kind === "router" ? drillTool : cutTool;
-    const holeDepth = atcTooling && (hole.kind === "shelf" || hole.kind === "slide") ? ATC_SHELF_DRAWER_HOLE_DEPTH : hole.depth;
-    if (assignedHoleTool.kind === "drill" && Math.abs(hole.dia - assignedHoleTool.diameter) <= 0.1) {
-      paths.push({
-        id: `hole-${index}`,
-        kind: "hole",
-        center: [hole.x, hole.y],
-        radius: 0,
-        closed: false,
-        toolNumber: assignedHoleTool.toolNumber,
-        toolDiameter: assignedHoleTool.diameter,
-        depth: holeDepth
-      });
       return;
     }
-    const holeTool = assignedHoleTool;
-    const pathRadius = (hole.dia - holeTool.diameter) / 2;
-    if (pathRadius > 0) {
-      const laneSpacing = holeTool.diameter * stepoverPercent(holeTool) / 100;
-      let ring = 1;
-      for (let radius2 = pathRadius; radius2 > 0.1; radius2 -= laneSpacing) {
-        paths.push({
-          id: `hole-${index}-ring-${ring++}`,
-          kind: "hole",
-          center: [hole.x, hole.y],
-          radius: radius2,
-          closed: true,
-          toolNumber: holeTool.toolNumber,
-          toolDiameter: holeTool.diameter,
-          depth: holeDepth
-        });
+    const cur = agg.get(key) ?? { mm: 0, matId, isPlywood };
+    cur.mm += mm;
+    agg.set(key, cur);
+  });
+  return [...agg.entries()].map(([material, v]) => ({ material, mm: v.mm, meters: v.mm / 1e3, isPlywood: v.isPlywood, matId: v.matId })).sort((a, b) => b.mm - a.mm);
+}
+
+// src/lib/catalog.ts
+function evenDrawerHeights(totalH, count) {
+  const n = Math.max(1, Math.round(count));
+  const h = Math.max(80, Math.round(totalH));
+  const base = Math.floor(h / n);
+  return Array.from({ length: n }, (_, i) => i === n - 1 ? h - base * (n - 1) : base);
+}
+function proportionedKitchenDrawerHeights(totalH, count) {
+  const n = Math.max(1, Math.round(count));
+  const h = Math.max(120, Math.round(totalH));
+  if (n === 1) return [h];
+  if (n === 2) {
+    const a = Math.floor(h / 2);
+    return [h - a, a];
+  }
+  if (n === 3) {
+    const top = Math.max(110, Math.round(h * 0.22));
+    const rem = Math.max(160, h - top);
+    const bot = Math.floor(rem / 2);
+    const mid = rem - bot;
+    return [bot, mid, top];
+  }
+  if (n === 4) {
+    const top1 = Math.max(100, Math.round(h * 0.18));
+    const top2 = Math.max(100, Math.round(h * 0.18));
+    const rem = Math.max(160, h - top1 - top2);
+    const bot = Math.round(rem * 0.56);
+    const mid = rem - bot;
+    return [bot, mid, top2, top1];
+  }
+  return evenDrawerHeights(h, n);
+}
+function makePresetCabinet(type, opts, defaults, settings, buildRows) {
+  const width = Math.max(120, Math.round(opts.width ?? defaults.w));
+  const height = Math.max(120, Math.round(opts.height ?? defaults.h));
+  const depth = Math.max(100, Math.round(opts.depth ?? defaults.d));
+  const isKitchen = opts.isKitchen ?? defaults.isKitchen;
+  const allowKick = TYPE_META[type].kick;
+  const hasToeKick = allowKick ? opts.hasToeKick ?? defaults.hasToeKick : false;
+  const kick = hasToeKick ? settings.kickHeight : 0;
+  const boxH = Math.max(100, height - kick);
+  const netDepth = Math.max(40, depth - (defaults.hasFronts ? settings.mdfThk : 0) - settings.backThk);
+  const slideCm = slideDepthForCabinet(netDepth, isKitchen);
+  const finish = opts.doorFinish ?? settings.mdfFinish ?? "white";
+  return {
+    id: uid(),
+    name: (opts.name || defaults.name).trim() || defaults.name,
+    type,
+    width,
+    height,
+    depth,
+    qty: Math.max(1, Math.round(opts.qty ?? 1)),
+    isKitchen,
+    hasToeKick,
+    hasFronts: defaults.hasFronts,
+    hasBack: true,
+    rows: buildRows(boxH, width, slideCm, finish),
+    ...DEFAULT_CUTS
+  };
+}
+function drawerList(heights, slideCm, extra) {
+  return heights.map((fh) => mkDrawer(fh, { slideDepthCm: slideCm, frontMdf: true, ...extra }));
+}
+function rowOf(h, ...columns) {
+  return { id: uid(), h: Math.max(1, Math.round(h)), columns };
+}
+function doorSpec(type, material, finish, settings, swing = "left") {
+  return mkDoor(type, {
+    material,
+    finish,
+    mdfThk: settings.mdfThk,
+    swing
+  });
+}
+var CATALOG_PRESETS = [
+  /* ================= BASE & DRAWERS ================= */
+  {
+    id: "base-2-drawers",
+    category: "base",
+    name: "2-Drawer Pot Bank",
+    subtitle: "2 deep pot & pan drawers",
+    type: "base",
+    defaultDims: [800, 720, 560],
+    quickWidths: [600, 800, 900, 1e3],
+    defaultKitchen: true,
+    defaultToeKick: true,
+    preview: "drawers-2",
+    build: (opts, settings) => makePresetCabinet(
+      "base",
+      opts,
+      { w: 800, h: 720, d: 560, name: "2-Drawer Base", isKitchen: true, hasToeKick: true, hasFronts: true },
+      settings,
+      (bh, _w, slideCm) => [rowOf(bh, mkColumn({ drawers: drawerList(proportionedKitchenDrawerHeights(bh, 2), slideCm) }))]
+    )
+  },
+  {
+    id: "base-3-drawers",
+    category: "base",
+    name: "3-Drawer Kitchen Bank",
+    subtitle: "Top cutlery + 2 deep drawers",
+    type: "base",
+    defaultDims: [600, 720, 560],
+    quickWidths: [450, 600, 800, 900],
+    defaultKitchen: true,
+    defaultToeKick: true,
+    preview: "drawers-3",
+    build: (opts, settings) => makePresetCabinet(
+      "base",
+      opts,
+      { w: 600, h: 720, d: 560, name: "3-Drawer Base", isKitchen: true, hasToeKick: true, hasFronts: true },
+      settings,
+      (bh, _w, slideCm) => [rowOf(bh, mkColumn({ drawers: drawerList(proportionedKitchenDrawerHeights(bh, 3), slideCm) }))]
+    )
+  },
+  {
+    id: "base-4-drawers",
+    category: "base",
+    name: "4-Drawer Bank",
+    subtitle: "2 cutlery + 2 utility drawers",
+    type: "base",
+    defaultDims: [600, 720, 560],
+    quickWidths: [450, 600, 800],
+    defaultKitchen: true,
+    defaultToeKick: true,
+    preview: "drawers-4",
+    build: (opts, settings) => makePresetCabinet(
+      "base",
+      opts,
+      { w: 600, h: 720, d: 560, name: "4-Drawer Base", isKitchen: true, hasToeKick: true, hasFronts: true },
+      settings,
+      (bh, _w, slideCm) => [rowOf(bh, mkColumn({ drawers: drawerList(proportionedKitchenDrawerHeights(bh, 4), slideCm) }))]
+    )
+  },
+  {
+    id: "base-drawer-door",
+    category: "base",
+    name: "1 Drawer + Door Base",
+    subtitle: "Top drawer over shelved cupboard",
+    type: "doorBase",
+    defaultDims: [600, 720, 560],
+    quickWidths: [450, 600, 800, 900],
+    defaultKitchen: true,
+    defaultToeKick: true,
+    preview: "drawer-door",
+    build: (opts, settings) => makePresetCabinet(
+      "doorBase",
+      opts,
+      { w: 600, h: 720, d: 560, name: "Drawer + Door Base", isKitchen: true, hasToeKick: true, hasFronts: true },
+      settings,
+      (bh, width, slideCm, finish) => {
+        const topH = Math.min(200, Math.max(120, Math.round(bh * 0.25)));
+        const botH = Math.max(120, bh - topH);
+        const doorType = width >= 550 ? "double" : "single";
+        return [
+          rowOf(botH, mkColumn({ shelves: Math.max(1, recommendedShelves(botH, settings)), door: doorSpec(doorType, "mdf", finish, settings) })),
+          rowOf(topH, mkColumn({ drawers: drawerList([topH], slideCm) }))
+        ];
       }
-      paths.push({
-        id: `hole-${index}-center`,
-        kind: "hole",
-        center: [hole.x, hole.y],
-        radius: 0,
-        closed: false,
-        toolNumber: holeTool.toolNumber,
-        toolDiameter: holeTool.diameter,
-        depth: holeDepth
-      });
-    } else {
-      paths.push({
-        id: `hole-${index}`,
-        kind: "hole",
-        center: [hole.x, hole.y],
-        radius: 0,
-        closed: false,
-        toolNumber: holeTool.toolNumber,
-        toolDiameter: holeTool.diameter,
-        depth: holeDepth
-      });
-    }
-  });
-  part.grooves.forEach((groove, index) => {
-    const grooveTool = atcTooling ? groove.kind === "slot" ? t4CutTool ?? cutTool : groove.kind === "back-groove" && groove.width < (t3ClearTool?.diameter ?? 6) ? t4CutTool ?? cutTool : t3ClearTool ?? cutTool : cutTool;
-    const grooveRadius = grooveTool.diameter / 2;
-    paths.push(...pathsForGroove(part, index, grooveRadius, stepoverPercent(grooveTool)).map((path) => ({
-      ...path,
-      toolNumber: grooveTool.toolNumber,
-      toolDiameter: grooveTool.diameter,
-      ...atcTooling && groove.kind === "slot" ? { depth: ATC_DRAWER_SLOT_DEPTH } : {},
-      ...atcTooling && groove.kind !== "slot" ? { depth: Math.min(part.thickness, ATC_T3_LINEAR_CLEAR_DEPTH) } : {}
-    })));
-  });
-  return paths;
+    )
+  },
+  {
+    id: "base-double-door",
+    category: "base",
+    name: "Kitchen Door Base",
+    subtitle: "Doors with adjustable shelf",
+    type: "doorBase",
+    defaultDims: [800, 720, 560],
+    quickWidths: [400, 450, 600, 800, 900],
+    defaultKitchen: true,
+    defaultToeKick: true,
+    preview: "double-door",
+    build: (opts, settings) => makePresetCabinet(
+      "doorBase",
+      opts,
+      { w: 800, h: 720, d: 560, name: "Door Base", isKitchen: true, hasToeKick: true, hasFronts: true },
+      settings,
+      (bh, width, _slideCm, finish) => {
+        const doorType = width >= 550 ? "double" : "single";
+        return [
+          rowOf(bh, mkColumn({ shelves: Math.max(1, recommendedShelves(bh, settings)), door: doorSpec(doorType, "mdf", finish, settings) }))
+        ];
+      }
+    )
+  },
+  {
+    id: "base-sink",
+    category: "base",
+    name: "Sink Base Unit",
+    subtitle: "Clear plumbing space + double doors",
+    type: "sinkBase",
+    defaultDims: [900, 720, 560],
+    quickWidths: [800, 900, 1e3],
+    defaultKitchen: true,
+    defaultToeKick: true,
+    preview: "sink",
+    build: (opts, settings) => makePresetCabinet(
+      "sinkBase",
+      opts,
+      { w: 900, h: 720, d: 560, name: "Sink Base", isKitchen: true, hasToeKick: true, hasFronts: true },
+      settings,
+      (bh, _w, _slideCm, finish) => [rowOf(bh, mkColumn({ shelves: 0, door: doorSpec("double", "mdf", finish, settings) }))]
+    )
+  },
+  {
+    id: "base-cooktop",
+    category: "base",
+    name: "Cooktop Drawer Base",
+    subtitle: "Shallow utensil + 2 deep pan drawers",
+    type: "cooktopBase",
+    defaultDims: [800, 720, 560],
+    quickWidths: [600, 800, 900],
+    defaultKitchen: true,
+    defaultToeKick: true,
+    preview: "drawers-3",
+    build: (opts, settings) => makePresetCabinet(
+      "cooktopBase",
+      opts,
+      { w: 800, h: 720, d: 560, name: "Cooktop Base", isKitchen: true, hasToeKick: true, hasFronts: true },
+      settings,
+      (bh, _w, slideCm) => [rowOf(bh, mkColumn({ drawers: drawerList(proportionedKitchenDrawerHeights(bh, 3), slideCm) }))]
+    )
+  },
+  {
+    id: "base-corner",
+    category: "base",
+    name: "Corner Base 900",
+    subtitle: "5-sided corner unit with shelves",
+    type: "cornerBase",
+    defaultDims: [900, 720, 900],
+    quickWidths: [850, 900, 950],
+    defaultKitchen: true,
+    defaultToeKick: true,
+    preview: "corner",
+    build: (opts, settings) => makePresetCabinet(
+      "cornerBase",
+      opts,
+      { w: 900, h: 720, d: 900, name: "Corner Base", isKitchen: true, hasToeKick: true, hasFronts: true },
+      settings,
+      (bh, _w, _slideCm, finish) => [
+        rowOf(bh, mkColumn({ shelves: Math.max(1, recommendedShelves(bh, settings)), door: doorSpec("single", "mdf", finish, settings) }))
+      ]
+    )
+  },
+  /* ================= WALL & GLASS ================= */
+  {
+    id: "wall-single",
+    category: "wall",
+    name: "Wall Single Door",
+    subtitle: "Upper cupboard \xB7 2 shelves",
+    type: "wall",
+    defaultDims: [450, 720, 350],
+    quickWidths: [400, 450, 500, 600],
+    defaultKitchen: true,
+    defaultToeKick: false,
+    preview: "wall-single",
+    build: (opts, settings) => makePresetCabinet(
+      "wall",
+      opts,
+      { w: 450, h: 720, d: 350, name: "Wall Single", isKitchen: true, hasToeKick: false, hasFronts: true },
+      settings,
+      (bh, _w, _slideCm, finish) => [
+        rowOf(bh, mkColumn({ shelves: Math.max(2, recommendedShelves(bh, settings)), door: doorSpec("single", "mdf", finish, settings) }))
+      ]
+    )
+  },
+  {
+    id: "wall-double",
+    category: "wall",
+    name: "Wall Double Door",
+    subtitle: "Upper double cupboard \xB7 2 shelves",
+    type: "wall",
+    defaultDims: [800, 720, 350],
+    quickWidths: [600, 800, 900, 1e3],
+    defaultKitchen: true,
+    defaultToeKick: false,
+    preview: "wall-double",
+    build: (opts, settings) => makePresetCabinet(
+      "wall",
+      opts,
+      { w: 800, h: 720, d: 350, name: "Wall Double", isKitchen: true, hasToeKick: false, hasFronts: true },
+      settings,
+      (bh, _w, _slideCm, finish) => [
+        rowOf(bh, mkColumn({ shelves: Math.max(2, recommendedShelves(bh, settings)), door: doorSpec("double", "mdf", finish, settings) }))
+      ]
+    )
+  },
+  {
+    id: "wall-glass",
+    category: "wall",
+    name: "Glass Display Wall",
+    subtitle: "Aluminum-framed glass double doors",
+    type: "wall",
+    defaultDims: [800, 720, 350],
+    quickWidths: [600, 800, 900],
+    defaultKitchen: true,
+    defaultToeKick: false,
+    preview: "wall-glass",
+    build: (opts, settings) => makePresetCabinet(
+      "wall",
+      opts,
+      { w: 800, h: 720, d: 350, name: "Glass Wall", isKitchen: true, hasToeKick: false, hasFronts: true },
+      settings,
+      (bh, width, _slideCm, finish) => {
+        const dt = width >= 550 ? "double" : "single";
+        return [rowOf(bh, mkColumn({ shelves: Math.max(2, recommendedShelves(bh, settings)), door: doorSpec(dt, "glass", finish, settings) }))];
+      }
+    )
+  },
+  {
+    id: "wall-open",
+    category: "wall",
+    name: "Open Wall Shelves",
+    subtitle: "Open display shelves \xB7 no doors",
+    type: "openWall",
+    defaultDims: [600, 720, 350],
+    quickWidths: [400, 600, 800, 900],
+    defaultKitchen: true,
+    defaultToeKick: false,
+    preview: "wall-open",
+    build: (opts, settings) => makePresetCabinet(
+      "openWall",
+      opts,
+      { w: 600, h: 720, d: 350, name: "Open Wall", isKitchen: true, hasToeKick: false, hasFronts: false },
+      settings,
+      (bh) => [rowOf(bh, mkColumn({ shelves: Math.max(2, recommendedShelves(bh, settings)) }))]
+    )
+  },
+  {
+    id: "wall-top-lift",
+    category: "wall",
+    name: "Top / Over-Fridge Box",
+    subtitle: "Compact upper bridging unit",
+    type: "wall",
+    defaultDims: [800, 400, 350],
+    quickWidths: [600, 800, 900, 1e3],
+    defaultKitchen: true,
+    defaultToeKick: false,
+    preview: "wall-top",
+    build: (opts, settings) => makePresetCabinet(
+      "wall",
+      opts,
+      { w: 800, h: 400, d: 350, name: "Top Wall Box", isKitchen: true, hasToeKick: false, hasFronts: true },
+      settings,
+      (bh, width, _slideCm, finish) => [
+        rowOf(bh, mkColumn({ shelves: 0, door: doorSpec(width >= 550 ? "double" : "single", "mdf", finish, settings) }))
+      ]
+    )
+  },
+  {
+    id: "wall-corner",
+    category: "wall",
+    name: "Corner Wall 700",
+    subtitle: "5-sided upper corner cupboard",
+    type: "cornerWall",
+    defaultDims: [700, 720, 700],
+    quickWidths: [650, 700, 750],
+    defaultKitchen: true,
+    defaultToeKick: false,
+    preview: "corner",
+    build: (opts, settings) => makePresetCabinet(
+      "cornerWall",
+      opts,
+      { w: 700, h: 720, d: 700, name: "Corner Wall", isKitchen: true, hasToeKick: false, hasFronts: true },
+      settings,
+      (bh, _w, _slideCm, finish) => [
+        rowOf(bh, mkColumn({ shelves: Math.max(2, recommendedShelves(bh, settings)), door: doorSpec("single", "mdf", finish, settings) }))
+      ]
+    )
+  },
+  /* ================= TALL & APPLIANCES ================= */
+  {
+    id: "tall-pantry-drawers",
+    category: "tall",
+    name: "Tall Pantry + Inner Drawers",
+    subtitle: "Lower inner drawers + shelved pantry",
+    type: "tall",
+    defaultDims: [600, 2100, 560],
+    quickWidths: [450, 600, 800],
+    defaultKitchen: false,
+    defaultToeKick: true,
+    preview: "tall-pantry",
+    build: (opts, settings) => makePresetCabinet(
+      "tall",
+      opts,
+      { w: 600, h: 2100, d: 560, name: "Tall Pantry", isKitchen: false, hasToeKick: true, hasFronts: true },
+      settings,
+      (bh, width, slideCm, finish) => {
+        const lowerH = Math.min(720, Math.round(bh * 0.36));
+        const upperH = Math.max(200, bh - lowerH);
+        const doorType = width >= 550 ? "double" : "single";
+        return [
+          rowOf(
+            lowerH,
+            mkColumn({
+              door: doorSpec(doorType, "mdf", finish, settings),
+              drawers: drawerList(evenDrawerHeights(lowerH - 80, 3), slideCm, { hidden: true, frontMdf: true })
+            })
+          ),
+          rowOf(
+            upperH,
+            mkColumn({
+              shelves: Math.max(3, recommendedShelves(upperH, settings)),
+              door: doorSpec(doorType, "mdf", finish, settings)
+            })
+          )
+        ];
+      }
+    )
+  },
+  {
+    id: "tall-oven-microwave",
+    category: "tall",
+    name: "Oven & Microwave Tower",
+    subtitle: "2 drawers + oven + microwave + top",
+    type: "tall",
+    defaultDims: [600, 2100, 560],
+    quickWidths: [600, 650],
+    defaultKitchen: true,
+    defaultToeKick: true,
+    preview: "tall-oven",
+    build: (opts, settings) => makePresetCabinet(
+      "tall",
+      opts,
+      { w: 600, h: 2100, d: 560, name: "Oven Tower", isKitchen: true, hasToeKick: true, hasFronts: true },
+      settings,
+      (bh, width, slideCm, finish) => {
+        const scale = Math.min(1, bh / 2e3);
+        const drawersH = Math.round(600 * scale);
+        const ovenH = Math.round(600 * scale);
+        const microH = Math.round(380 * scale);
+        const topH = Math.max(180, bh - drawersH - ovenH - microH);
+        const doorType = width >= 550 ? "double" : "single";
+        return [
+          rowOf(drawersH, mkColumn({ drawers: drawerList(evenDrawerHeights(drawersH, 2), slideCm) })),
+          rowOf(ovenH, mkColumn()),
+          rowOf(microH, mkColumn()),
+          rowOf(topH, mkColumn({ shelves: Math.max(1, recommendedShelves(topH, settings)), door: doorSpec(doorType, "mdf", finish, settings) }))
+        ];
+      }
+    )
+  },
+  {
+    id: "tall-utility",
+    category: "tall",
+    name: "Tall Broom / Utility",
+    subtitle: "Double-bay broom & shelf closet",
+    type: "tall",
+    defaultDims: [800, 2100, 560],
+    quickWidths: [600, 800, 900],
+    defaultKitchen: true,
+    defaultToeKick: true,
+    preview: "tall-utility",
+    build: (opts, settings) => makePresetCabinet(
+      "tall",
+      opts,
+      { w: 800, h: 2100, d: 560, name: "Tall Utility", isKitchen: true, hasToeKick: true, hasFronts: true },
+      settings,
+      (bh, _w, _slideCm, finish) => {
+        const topH = Math.round(bh * 0.24);
+        const mainH = Math.max(300, bh - topH);
+        return [
+          rowOf(
+            mainH,
+            mkColumn({ width: 0, shelves: 0, door: doorSpec("single", "mdf", finish, settings, "left") }),
+            mkColumn({ width: 0, shelves: Math.max(3, recommendedShelves(mainH, settings)), door: doorSpec("single", "mdf", finish, settings, "right") })
+          ),
+          rowOf(topH, mkColumn({ shelves: 0, door: doorSpec("double", "mdf", finish, settings) }))
+        ];
+      }
+    )
+  },
+  {
+    id: "tall-fridge",
+    category: "tall",
+    name: "Fridge Housing + Top",
+    subtitle: "Appliance opening + top storage door",
+    type: "fridgeHousing",
+    defaultDims: [900, 2100, 650],
+    quickWidths: [800, 900, 1e3],
+    defaultKitchen: true,
+    defaultToeKick: true,
+    preview: "tall-fridge",
+    build: (opts, settings) => makePresetCabinet(
+      "fridgeHousing",
+      opts,
+      { w: 900, h: 2100, d: 650, name: "Fridge Housing", isKitchen: true, hasToeKick: true, hasFronts: true },
+      settings,
+      (bh, _w, _slideCm, finish) => {
+        const appH = Math.min(1760, Math.round(bh * 0.82));
+        const topH = Math.max(160, bh - appH);
+        return [
+          rowOf(appH, mkColumn()),
+          rowOf(topH, mkColumn({ shelves: 0, door: doorSpec("double", "mdf", finish, settings) }))
+        ];
+      }
+    )
+  },
+  /* ================= WARDROBE ================= */
+  {
+    id: "wardrobe-rail",
+    category: "wardrobe",
+    name: "Wardrobe Rail + Shelf",
+    subtitle: "Suits hanging rail + auto top shelf",
+    type: "tall",
+    defaultDims: [800, 2100, 600],
+    quickWidths: [600, 800, 900, 1e3],
+    defaultKitchen: false,
+    defaultToeKick: true,
+    preview: "wardrobe-rail",
+    build: (opts, settings) => makePresetCabinet(
+      "tall",
+      opts,
+      { w: 800, h: 2100, d: 600, name: "Wardrobe Rail", isKitchen: false, hasToeKick: true, hasFronts: true },
+      settings,
+      (bh, width, _slideCm, finish) => [
+        rowOf(
+          bh,
+          mkColumn({
+            rail: "suits",
+            railShelf: true,
+            railShelfMode: "auto",
+            door: doorSpec(width >= 550 ? "double" : "single", "mdf", finish, settings)
+          })
+        )
+      ]
+    )
+  },
+  {
+    id: "wardrobe-double-rail",
+    category: "wardrobe",
+    name: "Double-Hang Wardrobe",
+    subtitle: "2 stacked short-hang rails",
+    type: "tall",
+    defaultDims: [900, 2100, 600],
+    quickWidths: [800, 900, 1e3],
+    defaultKitchen: false,
+    defaultToeKick: true,
+    preview: "wardrobe-double-rail",
+    build: (opts, settings) => makePresetCabinet(
+      "tall",
+      opts,
+      { w: 900, h: 2100, d: 600, name: "Double Rail Wardrobe", isKitchen: false, hasToeKick: true, hasFronts: true },
+      settings,
+      (bh, width, _slideCm, finish) => [
+        rowOf(
+          bh,
+          mkColumn({
+            rail: "double",
+            railShelf: true,
+            railShelfMode: "auto",
+            door: doorSpec(width >= 550 ? "double" : "single", "mdf", finish, settings)
+          })
+        )
+      ]
+    )
+  },
+  {
+    id: "wardrobe-inner-drawers",
+    category: "wardrobe",
+    name: "Wardrobe + Inner Drawers",
+    subtitle: "3 inner drawers + splitter + shelves",
+    type: "tall",
+    defaultDims: [800, 2100, 600],
+    quickWidths: [600, 800, 900],
+    defaultKitchen: false,
+    defaultToeKick: true,
+    preview: "wardrobe-inner-drawers",
+    build: (opts, settings) => makePresetCabinet(
+      "tall",
+      opts,
+      { w: 800, h: 2100, d: 600, name: "Wardrobe + Drawers", isKitchen: false, hasToeKick: true, hasFronts: true },
+      settings,
+      (bh, width, slideCm, finish) => {
+        const bankH = Math.min(540, Math.round(bh * 0.28));
+        return [
+          rowOf(
+            bh,
+            mkColumn({
+              shelves: 3,
+              splitter: true,
+              splitterShelves: 3,
+              door: doorSpec(width >= 550 ? "double" : "single", "mdf", finish, settings),
+              drawers: drawerList(evenDrawerHeights(bankH, 3), slideCm, { hidden: true, frontMdf: true })
+            })
+          )
+        ];
+      }
+    )
+  },
+  {
+    id: "wardrobe-split-bay",
+    category: "wardrobe",
+    name: "2-Bay Wardrobe System",
+    subtitle: "Left hanging bay + right shelves & drawers",
+    type: "tall",
+    defaultDims: [1e3, 2100, 600],
+    quickWidths: [900, 1e3, 1200],
+    defaultKitchen: false,
+    defaultToeKick: true,
+    preview: "wardrobe-split",
+    build: (opts, settings) => makePresetCabinet(
+      "tall",
+      opts,
+      { w: 1e3, h: 2100, d: 600, name: "2-Bay Wardrobe", isKitchen: false, hasToeKick: true, hasFronts: true },
+      settings,
+      (bh, _w, slideCm, finish) => {
+        const botH = Math.round(bh * 0.34);
+        const topH = Math.max(300, bh - botH);
+        return [
+          rowOf(
+            botH,
+            mkColumn({ rail: "suits", door: doorSpec("single", "mdf", finish, settings, "left") }),
+            mkColumn({
+              drawers: drawerList(evenDrawerHeights(botH, 3), slideCm, { hidden: false, frontMdf: true })
+            })
+          ),
+          rowOf(
+            topH,
+            mkColumn({
+              rail: "suits",
+              railShelf: true,
+              railShelfMode: "auto",
+              door: doorSpec("single", "mdf", finish, settings, "left")
+            }),
+            mkColumn({
+              shelves: Math.max(2, recommendedShelves(topH, settings)),
+              door: doorSpec("single", "mdf", finish, settings, "right")
+            })
+          )
+        ];
+      }
+    )
+  },
+  {
+    id: "wardrobe-split-shelf-alcove",
+    category: "wardrobe",
+    name: "Split Shelf + 200mm Alcove",
+    subtitle: "4-shelf bay + full-height 200mm side compartment",
+    type: "custom",
+    defaultDims: [750, 1800, 580],
+    quickWidths: [750, 800, 900],
+    defaultKitchen: false,
+    defaultToeKick: false,
+    preview: "wardrobe-split",
+    build: (opts, settings) => makePresetCabinet(
+      "custom",
+      opts,
+      { w: 750, h: 1800, d: 580, name: "Split Shelf Tower", isKitchen: false, hasToeKick: false, hasFronts: false },
+      settings,
+      (bh) => [
+        rowOf(
+          bh,
+          mkColumn({ width: 0, shelves: 4 }),
+          mkColumn({ width: 200, shelves: 0 })
+        )
+      ]
+    )
+  },
+  {
+    id: "wardrobe-hidden-drawers-tower",
+    category: "wardrobe",
+    name: "Dressing Inner-Drawer Tower",
+    subtitle: "Upper MDF doors + 3 inner drawers + open shoe bay",
+    type: "custom",
+    defaultDims: [690, 1810, 440],
+    quickWidths: [600, 690, 800],
+    defaultKitchen: false,
+    defaultToeKick: false,
+    preview: "wardrobe-inner-drawers",
+    build: (opts, settings) => makePresetCabinet(
+      "custom",
+      opts,
+      { w: 690, h: 1810, d: 440, name: "Dressing Tower", isKitchen: false, hasToeKick: false, hasFronts: true },
+      settings,
+      (bh, width, slideCm, finish) => {
+        const botH = Math.round(bh * 0.43);
+        const topH = Math.max(300, bh - botH);
+        const drawerBankH = Math.min(480, Math.round(topH * 0.48));
+        const doorType = width >= 550 ? "double" : "single";
+        return [
+          rowOf(botH, mkColumn({ shelves: 1 })),
+          rowOf(
+            topH,
+            mkColumn({
+              shelves: 1,
+              splitter: true,
+              door: doorSpec(doorType, "mdf", finish, settings),
+              drawers: drawerList(evenDrawerHeights(drawerBankH, 3), slideCm, { hidden: true, frontMdf: true })
+            })
+          )
+        ];
+      }
+    )
+  },
+  {
+    id: "tall-bookcase-display",
+    category: "tall",
+    name: "Tall Display Bookcase",
+    subtitle: "Full-height 5-shelf open display tower",
+    type: "custom",
+    defaultDims: [680, 2180, 300],
+    quickWidths: [600, 680, 800],
+    defaultKitchen: false,
+    defaultToeKick: false,
+    preview: "bookcase-tower",
+    build: (opts, settings) => makePresetCabinet(
+      "custom",
+      opts,
+      { w: 680, h: 2180, d: 300, name: "Bookcase Tower", isKitchen: false, hasToeKick: false, hasFronts: false },
+      settings,
+      (bh) => [rowOf(bh, mkColumn({ shelves: 5 }))]
+    )
+  },
+  /* ================= TV & LIVING ================= */
+  {
+    id: "media-floating-console",
+    category: "media",
+    name: "Floating TV / Media Console",
+    subtitle: "Wall-hung 3-bay drawer media unit",
+    type: "custom",
+    defaultDims: [1600, 360, 440],
+    quickWidths: [1400, 1600, 1800, 2e3],
+    defaultKitchen: false,
+    defaultToeKick: false,
+    preview: "media-console",
+    build: (opts, settings) => makePresetCabinet(
+      "custom",
+      opts,
+      { w: 1600, h: 360, d: 440, name: "TV Console", isKitchen: false, hasToeKick: false, hasFronts: true },
+      settings,
+      (bh, _w, slideCm) => [
+        rowOf(
+          bh,
+          mkColumn({ drawers: drawerList([bh], slideCm, { hidden: false, frontMdf: true }) }),
+          mkColumn({ drawers: drawerList([bh], slideCm, { hidden: false, frontMdf: true }) }),
+          mkColumn({ drawers: drawerList([bh], slideCm, { hidden: false, frontMdf: true }) })
+        )
+      ]
+    )
+  }
+];
+function findCatalogPreset(id) {
+  return CATALOG_PRESETS.find((p) => p.id === id);
+}
+function snapCabinetNextInRun(cab, existingCabinets, snapFlush = true) {
+  const isWallType = cab.type === "wall" || cab.type === "openWall" || cab.type === "cornerWall";
+  const gap = snapFlush ? 0 : 4;
+  let floorRight = 0;
+  let wallRight = 0;
+  let cursor = 0;
+  for (const c of existingCabinets) {
+    const cx = c.plan?.x ?? c.layout?.x ?? cursor;
+    const isWall = c.type === "wall" || c.type === "openWall" || c.type === "cornerWall";
+    const right = cx + c.width;
+    if (isWall) wallRight = Math.max(wallRight, right);
+    else floorRight = Math.max(floorRight, right);
+    cursor = Math.max(cursor + c.width + 4, right + 4);
+  }
+  const hasAnyWall = existingCabinets.some((c) => c.type === "wall" || c.type === "openWall" || c.type === "cornerWall");
+  const hasAnyFloor = existingCabinets.some((c) => !(c.type === "wall" || c.type === "openWall" || c.type === "cornerWall"));
+  const layoutX = Math.round(
+    isWallType ? hasAnyWall ? wallRight + gap : 0 : hasAnyFloor ? floorRight + gap : 0
+  );
+  const layoutY = isWallType ? 1400 : 0;
+  const planX = Math.round(
+    isWallType ? hasAnyWall ? wallRight + gap : 0 : hasAnyFloor ? floorRight + gap : 0
+  );
+  return { layoutX, layoutY, planX, planZ: 0 };
+}
+function buildFromCatalogPreset(presetId, opts, existingCabinets, settings = DEFAULT_SETTINGS) {
+  const preset = findCatalogPreset(presetId);
+  if (!preset) return null;
+  const cab = preset.build(opts, settings);
+  const usedNames = existingCabinets.map((c) => c.name);
+  if (usedNames.includes(cab.name)) {
+    cab.name = nextCopyName(cab.name, usedNames);
+  }
+  return cab;
 }
 
 // src/lib/nesting.ts
@@ -3553,6 +4532,719 @@ function nestParts(parts, S) {
   return out;
 }
 
+// src/lib/layout2d.ts
+var okLayout = (l) => !!l && Number.isFinite(l.x) && Number.isFinite(l.y);
+function layoutCabs(cabs) {
+  const anyLayout = cabs.some((c) => okLayout(c.layout));
+  if (!anyLayout) {
+    let x = 0;
+    return cabs.map((cab) => {
+      const p = { cab, x, y: 0 };
+      x += cab.width + 4;
+      return p;
+    });
+  }
+  const out = [];
+  cabs.filter((c) => okLayout(c.layout)).forEach((c) => out.push({ cab: c, x: c.layout.x, y: c.layout.y }));
+  const minX = out.length ? Math.min(...out.map((p) => p.x)) : 0;
+  let cursor = out.length ? Math.max(...out.map((p) => p.x + p.cab.width)) + 4 : 0;
+  cabs.filter((c) => !okLayout(c.layout)).forEach((cab) => {
+    out.push({ cab, x: Math.max(cursor, minX), y: 0 });
+    cursor += cab.width + 4;
+  });
+  return out;
+}
+function panelPositions(cabs, panels) {
+  const pos = layoutCabs(cabs);
+  const right = pos.length ? Math.max(...pos.map((p) => p.x + p.cab.width)) : 0;
+  let cursor = right + 40;
+  return panels.map((pn) => {
+    if (okLayout(pn.layout)) return { pn, x: pn.layout.x, y: pn.layout.y };
+    const out = { pn, x: cursor, y: 0 };
+    cursor += Math.max(60, Number.isFinite(pn.w) ? pn.w : 60) + 30;
+    return out;
+  });
+}
+
+// src/lib/bomCosting.ts
+function bomCostKey(category, item, unit) {
+  const normalize = (value) => value.normalize("NFKC").replace(/[×]/g, "x").replace(/[—–]/g, "-").replace(/[·]/g, "-").replace(/\s+/g, " ").trim().toLowerCase();
+  return JSON.stringify([normalize(category), normalize(item), normalize(unit)]);
+}
+function normalizeBomCurrency(value) {
+  return typeof value === "string" && /^[a-z]{3}$/i.test(value.trim()) ? value.trim().toUpperCase() : "USD";
+}
+function formatBomMoney(amount, currency) {
+  const code = normalizeBomCurrency(currency);
+  const formatted = new Intl.NumberFormat(void 0, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  }).format(amount);
+  return `${code} ${formatted}`;
+}
+
+// src/lib/export.ts
+var allParts2 = (c, S, ov = {}, panels = [], rot = {}, skip = {}, size = {}, cutList = {}) => allPartsMerged(c, S, ov, panels, rot, skip, size, cutList);
+var matLabel = (S, p) => partMatName(S, p);
+function elevationItems(cabs, panels) {
+  const pos = layoutCabs(cabs);
+  const ppos = panelPositions(cabs, panels);
+  return [
+    ...pos.map((p) => ({
+      x: p.x,
+      w: p.cab.width,
+      h: p.cab.height,
+      lift: p.y,
+      label: p.cab.name + (p.cab.qty > 1 ? ` x${p.cab.qty}` : ""),
+      sub: `${p.cab.width}x${p.cab.height}x${p.cab.depth}`,
+      dashed: false
+    })),
+    ...ppos.map((p) => ({
+      x: p.x,
+      w: p.pn.w,
+      h: (p.y ?? 0) + p.pn.h,
+      lift: p.y ?? 0,
+      label: p.pn.name,
+      sub: `panel ${Math.round(p.pn.w)}x${Math.round(p.pn.h)}`,
+      dashed: true
+    }))
+  ].sort((a, b) => a.x - b.x);
+}
+var eF = (n) => Math.round(n * 100) / 100;
+var eEsc = (s) => s.replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c]);
+function chainDimSvg(pts, X, y) {
+  let s = "";
+  pts.forEach((p) => {
+    s += `<line x1="${eF(X(p))}" y1="${eF(y - 14)}" x2="${eF(X(p))}" y2="${eF(y + 10)}" stroke="#111" stroke-width="0.9"/>`;
+  });
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const xa = X(pts[i]), xb = X(pts[i + 1]);
+    s += `<line x1="${eF(xa)}" y1="${eF(y)}" x2="${eF(xb)}" y2="${eF(y)}" stroke="#111" stroke-width="0.9"/>`;
+    s += `<path d="M ${eF(xa)} ${eF(y)} l 6 -3 M ${eF(xa)} ${eF(y)} l 6 3" stroke="#111" stroke-width="0.9" fill="none"/>`;
+    s += `<path d="M ${eF(xb)} ${eF(y)} l -6 -3 M ${eF(xb)} ${eF(y)} l -6 3" stroke="#111" stroke-width="0.9" fill="none"/>`;
+    const lbl = `${Math.round(pts[i + 1] - pts[i])}`;
+    if (xb - xa > 30) s += `<text x="${eF((xa + xb) / 2)}" y="${eF(y - 5)}" font-size="11" text-anchor="middle" fill="#111">${lbl}</text>`;
+    else s += `<text x="${eF(xb + 4)}" y="${eF(y - 5)}" font-size="10" text-anchor="start" fill="#111">${lbl}</text>`;
+  }
+  return s;
+}
+function frontElevationSvg(cabs, panels = []) {
+  const items = elevationItems(cabs, panels);
+  if (items.length === 0) return "";
+  const minX = Math.min(...items.map((i) => i.x));
+  const maxX = Math.max(...items.map((i) => i.x + i.w));
+  const maxH = Math.max(...items.map((i) => i.h));
+  const spanW = Math.max(maxX - minX, 1);
+  const single = cabs.length === 1 && panels.length === 0 && items.length === 1;
+  const W = single ? Math.min(1560, Math.max(460, Math.round(spanW + 360))) : 1560;
+  const H = single ? Math.min(2300, Math.max(680, Math.round(maxH + 340))) : 880;
+  const padL = 80, padR = 110, padT = 130, padB = 200;
+  const sc = Math.min((W - padL - padR) / Math.max(maxX - minX, 1), (H - padT - padB) / Math.max(maxH, 1));
+  const base = H - padB;
+  const ox = padL + (W - padL - padR - (maxX - minX) * sc) / 2;
+  const X = (mm) => ox + (mm - minX) * sc;
+  const Y = (mm) => base - mm * sc;
+  let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Arial, Helvetica, sans-serif">`;
+  out += `<rect width="${W}" height="${H}" fill="#ffffff"/>`;
+  out += `<text x="${W / 2}" y="36" font-size="20" font-weight="700" text-anchor="middle" fill="#111">Front Elevation \u2014 Dimensioned</text>`;
+  out += `<text x="${W / 2}" y="56" font-size="12" text-anchor="middle" fill="#555">${(/* @__PURE__ */ new Date()).toLocaleString()} \xB7 all dimensions in mm</text>`;
+  const fx1 = X(minX - 80), fx2 = X(maxX + 80);
+  out += `<line x1="${eF(fx1)}" y1="${eF(base)}" x2="${eF(fx2)}" y2="${eF(base)}" stroke="#111" stroke-width="3"/>`;
+  for (let tx = fx1 + 8; tx < fx2 - 6; tx += 22) out += `<line x1="${eF(tx)}" y1="${eF(base)}" x2="${eF(tx - 12)}" y2="${eF(base + 12)}" stroke="#111" stroke-width="1"/>`;
+  items.forEach((it) => {
+    const x1 = X(it.x), x2 = X(it.x + it.w), yTop = Y(it.lift + it.h);
+    const dash = it.dashed ? ` stroke-dasharray="8 5"` : "";
+    out += `<rect x="${eF(x1)}" y="${eF(yTop)}" width="${eF(x2 - x1)}" height="${eF(base - yTop)}" fill="none" stroke="#111" stroke-width="1.8"${dash}/>`;
+    out += `<text x="${eF((x1 + x2) / 2)}" y="${eF(yTop - 34)}" font-size="14" font-weight="700" text-anchor="middle" fill="#111">${eEsc(it.label)}</text>`;
+    out += `<text x="${eF((x1 + x2) / 2)}" y="${eF(yTop - 16)}" font-size="11" text-anchor="middle" fill="#444">${eEsc(it.sub)}</text>`;
+  });
+  const edges = [...new Set(items.flatMap((i) => [i.x, i.x + i.w]).map((e) => Math.round(e)))].sort((a, b) => a - b);
+  out += chainDimSvg(edges, X, base + 38);
+  out += chainDimSvg([minX, maxX], X, base + 92);
+  items.forEach((it) => {
+    const hx = X(it.x) - 22;
+    const yA = Y(it.lift), yB = Y(it.lift + it.h);
+    out += `<line x1="${eF(hx + 8)}" y1="${eF(yA)}" x2="${eF(hx)}" y2="${eF(yA)}" stroke="#111" stroke-width="0.9"/>`;
+    out += `<line x1="${eF(hx + 8)}" y1="${eF(yB)}" x2="${eF(hx)}" y2="${eF(yB)}" stroke="#111" stroke-width="0.9"/>`;
+    out += `<line x1="${eF(hx)}" y1="${eF(yA)}" x2="${eF(hx)}" y2="${eF(yB)}" stroke="#111" stroke-width="0.9"/>`;
+    out += `<path d="M ${eF(hx)} ${eF(yA)} l -3 -5 M ${eF(hx)} ${eF(yA)} l 3 -5" stroke="#111" stroke-width="0.9" fill="none"/>`;
+    out += `<path d="M ${eF(hx)} ${eF(yB)} l -3 5 M ${eF(hx)} ${eF(yB)} l 3 5" stroke="#111" stroke-width="0.9" fill="none"/>`;
+    out += `<text x="${eF(hx - 6)}" y="${eF((yA + yB) / 2 + 4)}" font-size="11" text-anchor="end" fill="#111">${Math.round(it.lift + it.h)}</text>`;
+  });
+  out += `</svg>`;
+  return out;
+}
+function renderPartMatrixSvg(seed, size = 38) {
+  const n = 9;
+  let h1 = 2166136261 >>> 0;
+  let h2 = 16777619 >>> 0;
+  for (let i = 0; i < seed.length; i++) {
+    const ch = seed.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 16777619) >>> 0;
+    h2 = Math.imul(h2 + ch * (i + 3), 2246822519) >>> 0;
+  }
+  const cell = size / n;
+  let rects = "";
+  for (let r3 = 0; r3 < n; r3++) {
+    for (let c = 0; c < n; c++) {
+      const isFinder = c === 0 || r3 === n - 1;
+      const isTiming = r3 === 0 && c % 2 === 0 || c === n - 1 && r3 % 2 === 0;
+      const bitIndex = (r3 * n + c) % 31;
+      const mix = (h1 >>> bitIndex % 16 ^ h2 >>> (bitIndex + 7) % 16 ^ r3 * 7 + c * 13) & 1;
+      if (isFinder || isTiming || r3 > 0 && c > 0 && r3 < n - 1 && c < n - 1 && mix === 1) {
+        rects += `<rect x="${eF(c * cell)}" y="${eF(r3 * cell)}" width="${eF(cell + 0.15)}" height="${eF(cell + 0.15)}" fill="#111827"/>`;
+      }
+    }
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges">${rects}</svg>`;
+}
+function labelsHtml(cabs, S, ov = {}, panels = [], rot = {}, size = {}, cutList = {}) {
+  const cards = [];
+  allParts2(cabs, S, ov, panels, rot, {}, size, cutList).forEach((p, idx) => {
+    const partNo = p.partNumber ?? idx + 1;
+    const isDivOpp = /vertical divider|sub col divider/i.test(p.name) && !!p.band.left && !p.band.right;
+    const frontTag = isDivOpp ? "FRONT: LEFT (opp Side L)" : /side panel L/i.test(p.name) ? "FRONT: RIGHT" : /side panel R/i.test(p.name) ? "FRONT: LEFT" : p.band.top ? "FRONT: TOP" : "";
+    const qrSvg = renderPartMatrixSvg(`${partNo}|${p.cabName}|${p.name}|${p.w}x${p.h}x${p.thickness}|${bandStr(p.band)}`, 36);
+    for (let i = 0; i < p.qty; i++) {
+      const edges = [
+        p.band.top ? `<span class="e">TOP</span>` : "",
+        p.band.bottom ? `<span class="e">BOT</span>` : "",
+        p.band.left ? `<span class="e">LFT</span>` : "",
+        p.band.right ? `<span class="e">RGT</span>` : ""
+      ].join("");
+      const maxd = Math.max(p.w, p.h);
+      const sc = 50 / maxd;
+      const pw = p.w * sc;
+      const ph = p.h * sc;
+      cards.push(`<div class="card">
+        <div class="toprow">
+          <div>
+            <div class="hd">#${partNo} \xB7 ${escH(p.cabName)}</div>
+            <div class="nm">${escH(p.name)}${p.qty > 1 ? ` (${i + 1}/${p.qty})` : ""}</div>
+          </div>
+          <div class="qr">${qrSvg}</div>
+        </div>
+        <div class="dm">${p.w} \xD7 ${p.h} \xD7 ${p.thickness}mm <span>${escH(matLabel(S, p))}</span></div>
+        <div class="meta">
+          <span class="pill ${p.grain ? "g" : ""}">${p.grain ? "GRAIN LOCKED" : "FREE ROT"}</span>
+          ${p.holes.length > 0 ? `<span class="pill h">${p.holes.length} HOLES</span>` : ""}
+          ${frontTag ? `<span class="pill f">${escH(frontTag)}</span>` : ""}
+        </div>
+        <div class="botrow">
+          <div class="band">${edges || '<span class="e off">NO BANDING</span>'}</div>
+          <svg width="64" height="54" viewBox="0 0 ${eF(pw + 12)} ${eF(ph + 12)}">
+            <rect x="6" y="6" width="${eF(pw)}" height="${eF(ph)}" fill="#f8fafc" stroke="#1e293b" stroke-width="1.2"/>
+            ${p.band.top ? `<line x1="6" y1="6" x2="${eF(pw + 6)}" y2="6" stroke="#dc2626" stroke-width="2.4"/>` : ""}
+            ${p.band.left ? `<line x1="6" y1="6" x2="6" y2="${eF(ph + 6)}" stroke="${isDivOpp ? "#0284c7" : "#dc2626"}" stroke-width="2.6"/>` : ""}
+            ${p.band.right ? `<line x1="${eF(pw + 6)}" y1="6" x2="${eF(pw + 6)}" y2="${eF(ph + 6)}" stroke="#0284c7" stroke-width="2.6"/>` : ""}
+            ${p.band.bottom ? `<line x1="6" y1="${eF(ph + 6)}" x2="${eF(pw + 6)}" y2="${eF(ph + 6)}" stroke="#dc2626" stroke-width="2.4"/>` : ""}
+          </svg>
+        </div>
+      </div>`);
+    }
+  });
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Production Part Labels</title>
+  <style>@page{margin:6mm} body{font-family:Arial,Helvetica,sans-serif;color:#0f172a;margin:0}
+  .card{display:inline-flex;flex-direction:column;justify-content:space-between;width:66mm;height:46mm;border:1.4px solid #0f172a;border-radius:2.5mm;margin:1.8mm;padding:2.5mm 3mm;vertical-align:top;overflow:hidden;box-sizing:border-box;page-break-inside:avoid}
+  .toprow{display:flex;justify-content:space-between;align-items:flex-start;gap:2mm}
+  .qr{flex:none;border:1px solid #cbd5e1;padding:1px;background:#fff;line-height:0}
+  .hd{font-size:7.5pt;color:#475569;text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+  .nm{font-size:10pt;font-weight:700;margin:.5mm 0;line-height:1.15}
+  .dm{font-size:9.5pt;font-family:monospace;font-weight:700}.dm span{color:#475569;font-size:7.5pt;font-weight:400}
+  .meta{display:flex;flex-wrap:wrap;gap:1mm;margin:.8mm 0}
+  .pill{font-size:6pt;font-weight:700;padding:.3mm 1.4mm;border-radius:1.2mm;background:#e2e8f0;color:#1e293b}
+  .pill.g{background:#fef3c7;color:#92400e}
+  .pill.h{background:#e0f2fe;color:#075985}
+  .pill.f{background:#dbeafe;color:#1d4ed8}
+  .botrow{display:flex;align-items:flex-end;justify-content:space-between;gap:2mm}
+  .band{display:flex;flex-wrap:wrap;gap:.8mm}.e{display:inline-block;background:#0f172a;color:#fff;font-size:6pt;padding:.35mm 1.5mm;border-radius:1.2mm}
+  .e.off{background:#94a3b8}</style></head><body>
+  ${cards.join("")}<script>window.onload=()=>window.print()</script></body></html>`;
+}
+function shopDrawingHtml(cabs, S, project, ov = {}, panels = [], rot = {}, size = {}, cutList = {}) {
+  const projName = project?.name?.trim() || "Untitled Project";
+  const dateStr = (/* @__PURE__ */ new Date()).toLocaleString();
+  const frontSvg = frontElevationSvg(cabs, panels);
+  const parts = allParts2(cabs, S, ov, panels, rot, {}, size, cutList);
+  const totalQty = parts.reduce((a, p) => a + p.qty, 0);
+  const dividerRows = parts.filter((p) => /vertical divider|side panel L/i.test(p.name)).map((p) => {
+    const shelfYs = [...new Set(p.holes.filter((h) => h.kind === "shelf").map((h) => Math.round(h.y * 10) / 10))].sort((a, b) => a - b);
+    const frontDatum = p.band.left && !p.band.right ? "LEFT (opposite Side L)" : p.band.right ? "RIGHT" : "TOP";
+    return `<tr>
+        <td>${escH(p.cabName)}</td>
+        <td><b>${escH(p.name)}</b></td>
+        <td class="num">${p.w} \xD7 ${p.h} \xD7 ${p.thickness}</td>
+        <td>${escH(frontDatum)}</td>
+        <td class="num">${p.holes.length}</td>
+        <td class="mono small">${shelfYs.length ? shelfYs.join(", ") : "\u2014"}</td>
+      </tr>`;
+  }).join("");
+  const cutRows = parts.map(
+    (p, i) => `<tr>
+        <td class="num">${p.partNumber ?? i + 1}</td>
+        <td>${escH(p.cabName)}</td>
+        <td>${escH(p.name)}</td>
+        <td>${escH(matLabel(S, p))}</td>
+        <td class="num">${p.thickness}</td>
+        <td class="num">${p.w}</td>
+        <td class="num">${p.h}</td>
+        <td class="num">${p.qty}</td>
+        <td>${escH(bandStr(p.band))}</td>
+        <td class="num">${p.holes.length * p.qty}</td>
+      </tr>`
+  ).join("");
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Shop Drawing \u2014 ${escH(projName)}</title>
+  <style>@page{margin:10mm;size:A4 landscape}
+  *{box-sizing:border-box}
+  body{margin:0;padding:10mm;font-family:Arial,Helvetica,sans-serif;color:#0f172a;font-size:10.5px}
+  .hdr{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #0f172a;padding-bottom:6px;margin-bottom:10px}
+  h1{margin:0;font-size:18px} h2{font-size:13px;margin:14px 0 6px;border-bottom:1px solid #cbd5e1;padding-bottom:3px}
+  .meta{font-family:monospace;font-size:10px;color:#334155;text-align:right}
+  .elev{border:1px solid #cbd5e1;border-radius:6px;padding:6px;background:#fff;margin-bottom:10px}
+  .elev svg{width:100%;height:auto;max-height:290px}
+  table{width:100%;border-collapse:collapse;margin-top:6px}
+  th,td{border:1px solid #94a3b8;padding:4px 6px;text-align:left;font-size:9.5px}
+  th{background:#f1f5f9;font-weight:700}
+  .num{text-align:right;font-family:monospace} .mono{font-family:monospace} .small{font-size:8.5px}
+  .page-break{page-break-before:always}
+  </style></head><body>
+  <div class="hdr">
+    <div>
+      <h1>Shop Drawing & CNC Production Sheet \u2014 ${escH(projName)}</h1>
+      <div>${cabs.length} cabinets \xB7 ${totalQty} total cut pieces \xB7 Units: mm \xB7 Datum boring & banding sheet</div>
+    </div>
+    <div class="meta">
+      Body ${S.bodyThk}mm \xB7 MDF ${S.mdfThk}mm \xB7 Back ${S.backThk}mm \xB7 Div Deduct ${S.dividerDeduct}mm<br/>
+      Shelf pins: \xD8${S.holeDiameter}mm \xB7 ${S.shelfHoleCenter}/${S.shelfHoleSpacing}\xD7${S.shelfHolesPerSide} \xB7 Generated ${escH(dateStr)}
+    </div>
+  </div>
+  <div class="elev">${frontSvg || "<p>No elevation geometry available.</p>"}</div>
+  <h2>Side Panel L vs Vertical Divider Boring & Front-Edge Datum Schedule</h2>
+  <table>
+    <thead><tr><th>Cabinet</th><th>Panel</th><th>Size (mm)</th><th>Front Edge</th><th>Holes</th><th>Shelf Hole Y Elevations (mm from bottom)</th></tr></thead>
+    <tbody>${dividerRows || '<tr><td colspan="6">No vertical dividers or Side L shelf borings in project.</td></tr>'}</tbody>
+  </table>
+  <div class="page-break"></div>
+  <h2>Complete Workshop Cut List (${parts.length} line items \xB7 ${totalQty} pcs)</h2>
+  <table>
+    <thead><tr><th>#</th><th>Cabinet</th><th>Part</th><th>Material</th><th>Thk</th><th>L (mm)</th><th>W (mm)</th><th>Qty</th><th>Banding</th><th>Holes</th></tr></thead>
+    <tbody>${cutRows}</tbody>
+  </table>
+  <script>window.onload=()=>window.print()</script></body></html>`;
+}
+function clientQuoteHtml(cabs, S, opts = {}) {
+  const project = opts.project ?? null;
+  const panels = opts.panels ?? [];
+  const grain = opts.grain ?? {};
+  const rot = opts.rot ?? {};
+  const skip = opts.skip ?? {};
+  const size = opts.size ?? {};
+  const cutList = opts.cutList ?? {};
+  const projName = project?.name?.trim() || "Cabinetry Proposal";
+  const bomCurrency = normalizeBomCurrency(project?.bomCurrency);
+  const customer = opts.customers?.find((c) => c.id === project?.customerId) ?? null;
+  const wastePct = wastePctOf(S);
+  const partsForArea = allParts2(cabs, S, grain, panels, rot, skip, size, cutList);
+  const nesting = nestParts(partsForArea, S);
+  const sheetCount = {};
+  nesting.forEach((g) => {
+    const k = `${g.material}@${g.matId ?? "def"}`;
+    sheetCount[k] = (sheetCount[k] ?? 0) + g.sheets.length;
+  });
+  const materials = {};
+  const backArea = {};
+  partsForArea.forEach((p) => {
+    const m = p.material === "plywood" ? p.matId ?? "plywood" : p.material === "back" ? `back:${p.matId ?? "def"}` : p.material;
+    materials[m] = (materials[m] ?? 0) + p.w / 1e3 * (p.h / 1e3) * p.qty;
+    if (p.material === "back") backArea[m] = (backArea[m] ?? 0) + p.w / 1e3 * (p.h / 1e3) * p.qty;
+  });
+  const banding = bandingByMaterial(cabs, S, grain, panels, rot);
+  const lines = [];
+  (S.plyMaterials ?? []).forEach((pm) => {
+    const area = materials[pm.id] ?? 0;
+    if (area > 0) {
+      const q = sheetCount[`plywood@${pm.id}`] ?? 0;
+      lines.push({ category: "Materials", item: `${pm.name} (2440\xD71220)`, qty: q, unit: "sheets", orderQty: q });
+    }
+  });
+  if (materials["mdf"]) {
+    const q = sheetCount["mdf@def"] ?? Math.ceil(materials["mdf"] / (S.mdfSheet === "3050x1220" ? 3.05 * 1.22 : 2.44 * 1.22));
+    lines.push({ category: "Materials", item: `MDF (${S.mdfSheet})`, qty: q, unit: "sheets", orderQty: q });
+  }
+  Object.entries(backArea).forEach(([key, area]) => {
+    const mid = key.slice("back:".length);
+    const pm = plyMaterialById(S, mid === "def" ? null : mid);
+    const q = sheetCount[`back@${mid}`] ?? Math.ceil(area / (2.44 * 1.22));
+    lines.push({ category: "Materials", item: `Veneer back \u2014 ${pm.name} (2440\xD71220)`, qty: q, unit: "sheets", orderQty: q });
+  });
+  banding.forEach((b) => {
+    const q = Math.round(b.meters * 10) / 10;
+    const item = `Edge banding \u2014 ${b.material}`;
+    lines.push({ category: "Materials", item, qty: q, unit: "m", orderQty: bomOrderQty(q, "m", item, wastePct) });
+  });
+  let qHinges = 0;
+  let qRailMm = 0;
+  const qSlides = {};
+  cabs.forEach((cab) => {
+    const qty = cab.qty ?? 1;
+    const kick = kickH(cab, S);
+    const fullSpan = (stackOn(cab) ? stackedHeights(cab).reduce((a, h) => a + h, 0) : cab.height) - kick;
+    const fullDoorActive = stackOn(cab) && !!cab.fullDoor && cab.fullDoor !== "off";
+    cab.rows.forEach((row2) => {
+      const lays = columnLayout(cab, row2, S);
+      row2.columns.forEach((col, ci) => {
+        if (col.door && !col.fixed && !fullDoorActive) {
+          const allHidden = col.drawers.length > 0 && col.drawers.every((dr) => dr.hidden);
+          if (!columnHasDrawers(col) || allHidden) {
+            const lay = lays.find((l) => l.col.id === col.id) ?? lays[ci];
+            const faceW = lays.length === 1 ? cab.width : columnFaceWidth(cab, lay, S);
+            const dd = doorDims(faceW, col.door.full ? fullSpan : row2.h, col.door, S);
+            qHinges += qty * dd.count * effectiveHingeCount(col.door, dd.h);
+          }
+        }
+        col.drawers.forEach((dr) => {
+          const cm = Math.round(dr.slideDepthCm);
+          qSlides[cm] = (qSlides[cm] ?? 0) + qty;
+        });
+        if (col.rail && col.rail !== "off") {
+          const rails = col.rail === "double" ? 2 : 1;
+          qRailMm += rails * qty * (lays[ci]?.w ?? cab.width - 2 * S.bodyThk);
+        }
+      });
+    });
+    if (fullDoorActive) {
+      const raw = cab.fullDoor;
+      const fdSuffix = raw.includes("-") ? raw.split("-")[1] : "";
+      const fdType = fdSuffix === "double" ? "double" : fdSuffix === "left" || fdSuffix === "right" ? "single" : cab.width > 620 ? "double" : "single";
+      const fdSpec = { type: fdType, style: "overlay", swing: fdSuffix === "right" ? "right" : "left", material: raw.startsWith("glass") ? "glass" : "mdf", mdfThk: S.mdfThk, hingeBrand: "Universal 35mm", hasHandle: false, handlePos: "center", full: true, hingeCount: cab.fullDoorHinges };
+      const dd = doorDims(cab.width, fullSpan, fdSpec, S);
+      qHinges += qty * dd.count * effectiveHingeCount(fdSpec, dd.h);
+    }
+  });
+  const cabQtyMap = new Map(cabs.map((c) => [c.id, c.qty ?? 1]));
+  const qGlassAgg = {};
+  glassDoorRefs(cabs, S).forEach((g) => {
+    const key = g.name.replace(" (reference)", "");
+    const cur = qGlassAgg[key] ??= { qty: 0, w: g.w, h: g.h };
+    cur.qty += cabQtyMap.get(g.cabId) ?? 1;
+  });
+  Object.entries(qGlassAgg).forEach(([name, { qty, w, h }]) => {
+    lines.push({ category: "Hardware", item: `${name} \xB7 ${w}\xD7${h}`, qty, unit: "pcs", orderQty: qty });
+  });
+  if (qHinges > 0) {
+    const item = "Hinges \u2014 Universal 35mm";
+    lines.push({ category: "Hardware", item, qty: qHinges, unit: "pcs", orderQty: bomOrderQty(qHinges, "pcs", item, wastePct) });
+  }
+  Object.keys(qSlides).map(Number).sort((a, b) => a - b).forEach((cm) => {
+    if (qSlides[cm] > 0) lines.push({ category: "Hardware", item: `Drawer slides ${cm}0mm`, qty: qSlides[cm], unit: "pairs", orderQty: qSlides[cm] });
+  });
+  if (qRailMm > 0) {
+    const qty = Math.round(qRailMm / 1e3 * 10) / 10;
+    lines.push({ category: "Hardware", item: "Hanging rails", qty, unit: "m", orderQty: qty });
+  }
+  const shelvesCount = partsForArea.filter((p) => p.name.startsWith("Shelf")).reduce((a, p) => a + p.qty, 0);
+  if (shelvesCount > 0) {
+    const item = "Shelf pins (32mm)";
+    lines.push({ category: "Hardware", item, qty: shelvesCount * 4, unit: "pcs", orderQty: bomOrderQty(shelvesCount * 4, "pcs", item, wastePct) });
+  }
+  fittingHardwareBom(cabs, S).forEach((fh) => {
+    lines.push({ category: "Hardware", item: fh.item, qty: fh.qty, unit: fh.unit, orderQty: fh.qty });
+  });
+  let directCost = 0;
+  for (const row2 of lines) {
+    const unitCost = project?.bomUnitCosts?.[bomCostKey(row2.category, row2.item, row2.unit)];
+    if (Number.isFinite(unitCost)) directCost += row2.orderQty * unitCost;
+  }
+  const markupPct = Math.max(0, Number.isFinite(opts.markupPct) ? opts.markupPct : 30);
+  const deliveryFee = Math.max(0, Number.isFinite(opts.deliveryFee) ? opts.deliveryFee : 0);
+  const installFee = Math.max(0, Number.isFinite(opts.installFee) ? opts.installFee : 0);
+  const validDays = Math.max(1, Math.round(opts.validDays ?? 14));
+  const marginAmount = directCost * (markupPct / 100);
+  const cabinetrySubtotal = directCost + marginAmount;
+  const grandTotal = cabinetrySubtotal + deliveryFee + installFee;
+  const frontSvg = frontElevationSvg(cabs, panels);
+  const cabRows = cabs.map(
+    (c, i) => `<tr>
+        <td class="num">${i + 1}</td>
+        <td><b>${escH(c.name)}</b></td>
+        <td>${escH(c.type)}</td>
+        <td class="num">${c.width} \xD7 ${c.height} \xD7 ${c.depth} mm</td>
+        <td class="num">${c.qty}</td>
+        <td>${c.hasFronts !== false ? `${S.mdfThk}mm MDF` : "Open"} \xB7 ${c.hasBack !== false ? `${S.backThk}mm Back` : "No Back"}</td>
+      </tr>`
+  ).join("");
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Client Quote \u2014 ${escH(projName)}</title>
+  <style>@page{margin:12mm;size:A4}
+  *{box-sizing:border-box}
+  body{margin:0;padding:12mm;font-family:Arial,Helvetica,sans-serif;color:#0f172a;font-size:11px;line-height:1.45}
+  .banner{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #0284c7;padding-bottom:10px;margin-bottom:14px}
+  h1{margin:0;font-size:22px;color:#0f172a} h2{font-size:14px;margin:16px 0 6px;color:#0369a1;border-bottom:1px solid #cbd5e1;padding-bottom:3px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+  .box{border:1px solid #cbd5e1;border-radius:6px;padding:10px;background:#f8fafc}
+  table{width:100%;border-collapse:collapse;margin-top:6px}
+  th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left;font-size:10px}
+  th{background:#f1f5f9;font-weight:700}
+  .num{text-align:right;font-family:monospace}
+  .totals{margin-left:auto;width:320px;margin-top:12px}
+  .totals td{font-size:11px}
+  .grand td{background:#0f172a;color:#fff;font-size:13px;font-weight:700}
+  .elev svg{width:100%;height:auto;max-height:240px;border:1px solid #e2e8f0;border-radius:6px}
+  .sig{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:22px}
+  .sig .box{height:64px}
+  </style></head><body>
+  <div class="banner">
+    <div>
+      <h1>Client Cabinetry Quote</h1>
+      <div>${escH(projName)} \xB7 Issue Date: ${escH((/* @__PURE__ */ new Date()).toLocaleDateString())} \xB7 Valid ${validDays} days</div>
+    </div>
+    <div style="text-align:right">
+      <div style="font-size:10px;color:#475569;text-transform:uppercase;font-weight:700">Estimated Proposal Total</div>
+      <div style="font-size:22px;font-weight:800;color:#0369a1;font-family:monospace">${escH(formatBomMoney(grandTotal, bomCurrency))}</div>
+    </div>
+  </div>
+  <div class="grid2">
+    <div class="box"><b>Prepared For</b><br/>${customer ? `${escH(customer.name)}<br/>${escH(customer.phone || "")} ${customer.email ? "\xB7 " + escH(customer.email) : ""}<br/>${escH(customer.address || "")}` : "Walk-in / Client"}</div>
+    <div class="box"><b>Specification Summary</b><br/>Carcass: ${S.bodyThk}mm \xB7 Fronts: ${S.mdfThk}mm MDF \xB7 Back: ${S.backThk}mm<br/>${cabs.length} cabinet units (${cabs.reduce((a, c) => a + Math.max(1, c.qty), 0)} total pcs)</div>
+  </div>
+  <h2>Elevation Preview</h2>
+  <div class="elev">${frontSvg || "<p>No elevation available.</p>"}</div>
+  <h2>Scope of Cabinetry</h2>
+  <table>
+    <thead><tr><th>#</th><th>Unit</th><th>Category</th><th>Dimensions (W \xD7 H \xD7 D)</th><th>Qty</th><th>Construction</th></tr></thead>
+    <tbody>${cabRows}</tbody>
+  </table>
+  <h2>Investment Summary</h2>
+  <table class="totals">
+    <tbody>
+      <tr><td>Materials & Hardware Base</td><td class="num">${escH(formatBomMoney(directCost, bomCurrency))}</td></tr>
+      <tr><td>Fabrication & Margin (${markupPct}%)</td><td class="num">${escH(formatBomMoney(marginAmount, bomCurrency))}</td></tr>
+      <tr><td>Delivery</td><td class="num">${escH(formatBomMoney(deliveryFee, bomCurrency))}</td></tr>
+      <tr><td>Installation</td><td class="num">${escH(formatBomMoney(installFee, bomCurrency))}</td></tr>
+      <tr class="grand"><td>Total Quote</td><td class="num">${escH(formatBomMoney(grandTotal, bomCurrency))}</td></tr>
+    </tbody>
+  </table>
+  ${opts.quoteNotes ? `<div class="box" style="margin-top:12px"><b>Terms & Notes:</b><br/>${escH(opts.quoteNotes).replace(/\n/g, "<br/>")}</div>` : ""}
+  <div class="sig">
+    <div class="box"><b>Client Acceptance & Date</b></div>
+    <div class="box"><b>Workshop Approval</b></div>
+  </div>
+  <script>window.onload=()=>window.print()</script></body></html>`;
+}
+function escH(s) {
+  return s.replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c]);
+}
+
+// src/lib/toolpath.ts
+function stepoverPercent(tool) {
+  return Number.isFinite(tool.stepOverPercent) && tool.stepOverPercent > 0 ? Math.min(tool.stepOverPercent, 100) : 40;
+}
+function selectedTool(profile, toolNumber, kind) {
+  const tool = profile.tools?.find((candidate) => candidate.toolNumber === toolNumber && candidate.enabled && candidate.kind === kind) ?? profile.tools?.find((candidate) => candidate.enabled && candidate.kind === kind);
+  if (tool) return tool;
+  return {
+    toolNumber,
+    name: kind === "drill" ? "Drill" : "Router tool",
+    kind,
+    enabled: true,
+    diameter: profile.toolDiameter,
+    maxStepDown: profile.maxStepDown,
+    stepOverPercent: 40,
+    spindleSpeed: profile.spindleSpeed,
+    feedRate: profile.feedRate,
+    plungeRate: profile.plungeRate
+  };
+}
+function toolAssignments(input, drillToolDiameter) {
+  if (typeof input === "number") {
+    const profile = {
+      id: "legacy",
+      name: "Legacy tool",
+      controller: "grbl",
+      spindleSpeed: 0,
+      spindleSpeedConfigured: false,
+      toolDiameter: input,
+      maxStepDown: 3,
+      feedRate: 2400,
+      plungeRate: 600,
+      rapidRate: 6e3,
+      tools: [],
+      activeCutToolNumber: 1,
+      activeDrillToolNumber: 2
+    };
+    return {
+      profile,
+      cutTool: selectedTool(profile, 1, "router"),
+      drillTool: { ...selectedTool(profile, 2, "router"), diameter: drillToolDiameter ?? input }
+    };
+  }
+  const atcCutTool = input.operationToolingId === ATC_OPERATION_TOOLING_RULES_ID ? input.tools.find((tool) => tool.toolNumber === ATC_T4_CUT_TOOL_NUMBER) : void 0;
+  return {
+    profile: input,
+    cutTool: atcCutTool ?? selectedTool(input, input.activeCutToolNumber, "router"),
+    drillTool: input.activeDrillToolNumber === 0 ? selectedTool(input, input.activeCutToolNumber, "router") : selectedTool(input, input.activeDrillToolNumber, "drill")
+  };
+}
+function offsetPolygon(points, offset) {
+  if (points.length < 3 || !points.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y))) return null;
+  const area = points.reduce((sum, [x, y], i) => {
+    const [nx, ny] = points[(i + 1) % points.length];
+    return sum + x * ny - nx * y;
+  }, 0) / 2;
+  if (Math.abs(area) < 0.01) return null;
+  const orientation = area > 0 ? 1 : -1;
+  const edges = points.map((point, index) => {
+    const next = points[(index + 1) % points.length];
+    const dx = next[0] - point[0];
+    const dy = next[1] - point[1];
+    const length = Math.hypot(dx, dy);
+    if (length < 0.01) return null;
+    const nx = orientation * dy / length;
+    const ny = -orientation * dx / length;
+    return { point: [point[0] + nx * offset, point[1] + ny * offset], dx, dy };
+  });
+  if (edges.some((edge) => edge === null)) return null;
+  const output = [];
+  for (let i = 0; i < edges.length; i++) {
+    const previous = edges[(i + edges.length - 1) % edges.length];
+    const current = edges[i];
+    const determinant = previous.dx * current.dy - previous.dy * current.dx;
+    if (Math.abs(determinant) < 1e-8) return null;
+    const qx = current.point[0] - previous.point[0];
+    const qy = current.point[1] - previous.point[1];
+    const t = (qx * current.dy - qy * current.dx) / determinant;
+    output.push([previous.point[0] + t * previous.dx, previous.point[1] + t * previous.dy]);
+  }
+  return output;
+}
+function rectanglePath(x, y, width, height, offset) {
+  if (![x, y, width, height, offset].every(Number.isFinite) || width <= 0 || height <= 0) return null;
+  const w = width + offset * 2;
+  const h = height + offset * 2;
+  if (w <= 0 || h <= 0) return null;
+  return [[x - offset, y - offset], [x + width + offset, y - offset], [x + width + offset, y + height + offset], [x - offset, y + height + offset]];
+}
+function pathsForGroove(part, grooveIndex, toolRadius, stepOverPercent) {
+  const groove = part.grooves[grooveIndex];
+  const horizontal = Math.abs(groove.x2 - groove.x1) >= Math.abs(groove.y2 - groove.y1);
+  const toolDiameter = toolRadius * 2;
+  if (groove.width < toolDiameter) return [];
+  const laneSpacing = toolDiameter * Math.min(stepOverPercent, 100) / 100;
+  const passCount = Math.max(1, Math.ceil((groove.width - toolDiameter) / laneSpacing) + 1);
+  const lineOffsets = Array.from(
+    { length: passCount },
+    (_, index) => passCount === 1 ? 0 : -groove.width / 2 + toolRadius + index * (groove.width - toolDiameter) / (passCount - 1)
+  );
+  if (horizontal) {
+    const left = Math.min(groove.x1, groove.x2) + toolRadius;
+    const right = Math.max(groove.x1, groove.x2) - toolRadius;
+    const centerY = (groove.y1 + groove.y2) / 2;
+    return right > left ? lineOffsets.map((offset, index) => ({
+      id: `groove-${grooveIndex}-pass-${index + 1}`,
+      kind: "groove",
+      points: [[left, centerY + offset], [right, centerY + offset]],
+      closed: false
+    })) : [];
+  }
+  const bottom = Math.min(groove.y1, groove.y2) + toolRadius;
+  const top = Math.max(groove.y1, groove.y2) - toolRadius;
+  const centerX = (groove.x1 + groove.x2) / 2;
+  return top > bottom ? lineOffsets.map((offset, index) => ({
+    id: `groove-${grooveIndex}-pass-${index + 1}`,
+    kind: "groove",
+    points: [[centerX + offset, bottom], [centerX + offset, top]],
+    closed: false
+  })) : [];
+}
+function generateToolpaths(part, toolInput, drillToolDiameter) {
+  const { cutTool, drillTool } = toolAssignments(toolInput, drillToolDiameter);
+  const toolDiameter = cutTool.diameter;
+  if (!Number.isFinite(toolDiameter) || toolDiameter <= 0 || !Number.isFinite(drillTool.diameter) || drillTool.diameter <= 0) return [];
+  const atcTooling = typeof toolInput !== "number" && toolInput.operationToolingId === ATC_OPERATION_TOOLING_RULES_ID;
+  const t3ClearTool = atcTooling ? toolInput.tools.find((tool) => tool.toolNumber === ATC_T3_LINEAR_CLEAR_TOOL_NUMBER) : void 0;
+  const t4CutTool = atcTooling ? toolInput.tools.find((tool) => tool.toolNumber === ATC_T4_CUT_TOOL_NUMBER) : void 0;
+  const radius = toolDiameter / 2;
+  const boundary = part.shape === "poly" && part.outline.length >= 3 ? offsetPolygon(part.outline, radius) : rectanglePath(0, 0, part.w, part.h, radius);
+  const paths = [];
+  if (boundary) paths.push({ id: "part-profile", kind: "profile", points: boundary, closed: true, toolNumber: cutTool.toolNumber, toolDiameter });
+  for (const cutout of part.cutouts ?? []) {
+    if (cutout.shape === "circle") {
+      const pathRadius = (cutout.diameter ?? 0) / 2 - radius;
+      if (pathRadius > 0) paths.push({ id: `cutout-${cutout.id}`, kind: "cutout", center: [cutout.x, cutout.y], radius: pathRadius, closed: true, toolNumber: cutTool.toolNumber, toolDiameter });
+    } else {
+      const points = rectanglePath(cutout.x, cutout.y, cutout.width ?? 0, cutout.height ?? 0, -radius);
+      if (points) paths.push({ id: `cutout-${cutout.id}`, kind: "cutout", points, closed: true, toolNumber: cutTool.toolNumber, toolDiameter });
+    }
+  }
+  part.holes.forEach((hole, index) => {
+    const assignedHoleTool = atcTooling ? t4CutTool ?? cutTool : drillTool.kind === "drill" && Math.abs(hole.dia - drillTool.diameter) <= 0.1 ? drillTool : drillTool.kind === "router" ? drillTool : cutTool;
+    const holeDepth = atcTooling && (hole.kind === "shelf" || hole.kind === "slide") ? ATC_SHELF_DRAWER_HOLE_DEPTH : hole.depth;
+    if (assignedHoleTool.kind === "drill" && Math.abs(hole.dia - assignedHoleTool.diameter) <= 0.1) {
+      paths.push({
+        id: `hole-${index}`,
+        kind: "hole",
+        center: [hole.x, hole.y],
+        radius: 0,
+        closed: false,
+        toolNumber: assignedHoleTool.toolNumber,
+        toolDiameter: assignedHoleTool.diameter,
+        depth: holeDepth
+      });
+      return;
+    }
+    const holeTool = assignedHoleTool;
+    const pathRadius = (hole.dia - holeTool.diameter) / 2;
+    if (pathRadius > 0) {
+      const laneSpacing = holeTool.diameter * stepoverPercent(holeTool) / 100;
+      let ring = 1;
+      for (let radius2 = pathRadius; radius2 > 0.1; radius2 -= laneSpacing) {
+        paths.push({
+          id: `hole-${index}-ring-${ring++}`,
+          kind: "hole",
+          center: [hole.x, hole.y],
+          radius: radius2,
+          closed: true,
+          toolNumber: holeTool.toolNumber,
+          toolDiameter: holeTool.diameter,
+          depth: holeDepth
+        });
+      }
+      paths.push({
+        id: `hole-${index}-center`,
+        kind: "hole",
+        center: [hole.x, hole.y],
+        radius: 0,
+        closed: false,
+        toolNumber: holeTool.toolNumber,
+        toolDiameter: holeTool.diameter,
+        depth: holeDepth
+      });
+    } else {
+      paths.push({
+        id: `hole-${index}`,
+        kind: "hole",
+        center: [hole.x, hole.y],
+        radius: 0,
+        closed: false,
+        toolNumber: holeTool.toolNumber,
+        toolDiameter: holeTool.diameter,
+        depth: holeDepth
+      });
+    }
+  });
+  part.grooves.forEach((groove, index) => {
+    const grooveTool = atcTooling ? groove.kind === "slot" ? t4CutTool ?? cutTool : groove.kind === "back-groove" && groove.width < (t3ClearTool?.diameter ?? 6) ? t4CutTool ?? cutTool : t3ClearTool ?? cutTool : cutTool;
+    const grooveRadius = grooveTool.diameter / 2;
+    paths.push(...pathsForGroove(part, index, grooveRadius, stepoverPercent(grooveTool)).map((path) => ({
+      ...path,
+      toolNumber: grooveTool.toolNumber,
+      toolDiameter: grooveTool.diameter,
+      ...atcTooling && groove.kind === "slot" ? { depth: ATC_DRAWER_SLOT_DEPTH } : {},
+      ...atcTooling && groove.kind !== "slot" ? { depth: Math.min(part.thickness, ATC_T3_LINEAR_CLEAR_DEPTH) } : {}
+    })));
+  });
+  return paths;
+}
+
 // src/lib/dxf.ts
 var LAYERS = [
   ["SHEET", 8],
@@ -4002,3 +5694,124 @@ var baseSettings = {
   import_strict.default.ok(dxf.includes("ENTITIES") && dxf.includes("ENDSEC"), "DXF export succeeds with fitting bores and back-grooves");
 }
 console.log("PASS polyboard: methods, overpass/underpass joints, grooved backs, panel overrides, fittings BOM, and room mode");
+{
+  const wsMethod = baseSettings.manufacturingMethods.find((m) => m.id === WORKSHOP_METHOD_ID);
+  import_strict.default.ok(wsMethod, "built-in Workshop 16.5mm White method exists");
+  import_strict.default.equal(WORKSHOP_165_SNAPSHOT.bodyThk, 16.5);
+  import_strict.default.equal(WORKSHOP_165_SNAPSHOT.dividerDeduct, 33);
+  import_strict.default.equal(WORKSHOP_165_SNAPSHOT.shelfHoleCenter, 39);
+  import_strict.default.equal(WORKSHOP_165_SNAPSHOT.shelfHoleSpacing, 32);
+  import_strict.default.equal(WORKSHOP_165_SNAPSHOT.shelfHolesPerSide, 3);
+  const jsonPath = (0, import_node_path.resolve)(process.cwd(), "public/assets/aistudio/1______a79645c5.json");
+  const rawJson = (0, import_node_fs.readFileSync)(jsonPath, "utf8");
+  const imported = extractMethodFromProjectJson(rawJson, "Imported 16.5 White", 8);
+  import_strict.default.ok(imported.method && !imported.error, "extractMethodFromProjectJson parses uploaded project JSON cleanly");
+  import_strict.default.equal(imported.method.workshopSettings?.bodyThk, 16.5);
+  import_strict.default.equal(imported.method.workshopSettings?.mdfThk, 19);
+  import_strict.default.equal(imported.method.workshopSettings?.backThk, 5);
+  import_strict.default.equal(imported.method.workshopSettings?.dividerDeduct, 33);
+  import_strict.default.equal(imported.method.workshopSettings?.plyName, "Polyboard WHITE");
+  const wsSettings = applyMethodWorkshopSettings(baseSettings, imported.method);
+  import_strict.default.equal(wsSettings.bodyThk, 16.5);
+  import_strict.default.equal(wsSettings.dividerDeduct, 33);
+  import_strict.default.equal(wsSettings.shelfHoleCenter, 39);
+  import_strict.default.equal(wsSettings.shelfHolesPerSide, 3);
+}
+{
+  const jsonPath = (0, import_node_path.resolve)(process.cwd(), "public/assets/aistudio/1______a79645c5.json");
+  const projectJson = JSON.parse((0, import_node_fs.readFileSync)(jsonPath, "utf8").replace(/^\uFEFF/, ""));
+  const cab9 = projectJson.cabinets[8];
+  import_strict.default.ok(cab9 && cab9.width === 750 && cab9.height === 1800, "Cabinet #9 loaded from uploaded JSON");
+  const migratedSettings = {
+    ...baseSettings,
+    ...projectJson.settings,
+    manufacturingMethods: migrateManufacturingMethods(projectJson.settings.manufacturingMethods),
+    activeMethodId: WORKSHOP_METHOD_ID
+  };
+  const parts = generateCabinetParts(cab9, migratedSettings);
+  const sideL = parts.find((p) => p.name === "Side panel L");
+  const div = parts.find((p) => p.name === "Vertical divider R1C1");
+  import_strict.default.ok(sideL && div, "Cabinet #9 generates both Side panel L and Vertical divider R1C1");
+  import_strict.default.equal(sideL.band.right, true, "Side panel L front edge is on RIGHT");
+  import_strict.default.equal(div.band.left, true, "Vertical divider R1C1 front edge is on LEFT (opposite Side panel L)");
+  import_strict.default.equal(!!div.band.right, false, "Vertical divider R1C1 rear edge is NOT front-banded");
+  const sideShelfYs = [...new Set(sideL.holes.filter((h) => h.kind === "shelf").map((h) => h.y))].sort((a, b) => a - b);
+  const divShelfYs = [...new Set(div.holes.filter((h) => h.kind === "shelf").map((h) => h.y))].sort((a, b) => a - b);
+  import_strict.default.equal(sideShelfYs.length, 4);
+  import_strict.default.equal(divShelfYs.length, 4);
+  for (let i = 0; i < 4; i++) {
+    import_strict.default.ok(Math.abs(sideShelfYs[i] - 16.5 - divShelfYs[i]) < 0.25, `shelf ${i + 1} divider Y matches Side L in cabinet coords`);
+  }
+  import_strict.default.ok(Math.abs(divShelfYs[0] - (div.h - divShelfYs[3])) < 0.25, "Vertical divider shelf grid has symmetric top & bottom margins");
+  const sideLFromFront = sideL.w - Math.max(...sideL.holes.filter((h) => h.kind === "shelf").map((h) => h.x));
+  const divFromFront = Math.min(...div.holes.filter((h) => h.kind === "shelf").map((h) => h.x));
+  import_strict.default.ok(Math.abs(sideLFromFront - divFromFront) < 0.25, "Vertical divider shelf pin distance from front edge equals Side panel L");
+  const shortSettings = applyMethodWorkshopSettings(baseSettings, baseSettings.manufacturingMethods.find((m) => m.id === WORKSHOP_METHOD_ID));
+  const shortCab = makeCabinet("custom", 750, 340, 500, "Short Div Cab");
+  shortCab.hasFronts = false;
+  shortCab.hasBack = true;
+  shortCab.rows = [
+    {
+      id: "r1",
+      h: 340,
+      columns: [
+        mkColumn({ shelves: 1, w: 400 }),
+        mkColumn({ shelves: 0, w: 200 })
+      ]
+    }
+  ];
+  const shortParts = generateCabinetParts(shortCab, shortSettings);
+  const shortDiv = shortParts.find((p) => p.name === "Vertical divider R1C1");
+  import_strict.default.ok(shortDiv && shortDiv.h < 330, `short divider height ${shortDiv?.h} < 330mm`);
+  const shortDivYs = shortDiv.holes.filter((h) => h.kind === "shelf").map((h) => h.y);
+  const avgShortY = shortDivYs.reduce((a, b) => a + b, 0) / shortDivYs.length;
+  import_strict.default.ok(Math.abs(avgShortY - shortDiv.h / 2) < 0.25, `short divider (<330mm) single shelf centers on h/2 (${shortDiv.h / 2}), got ${avgShortY}`);
+  const extracted = extractMethodFromCabinet(cab9, migratedSettings, "Cab 9 Method");
+  import_strict.default.equal(extracted.name, "Cab 9 Method");
+  import_strict.default.equal(extracted.workshopSettings?.bodyThk, 16.5);
+}
+{
+  const alcove = buildFromCatalogPreset("wardrobe-split-shelf-alcove", {}, [], baseSettings);
+  const hiddenTower = buildFromCatalogPreset("wardrobe-hidden-drawers-tower", {}, [alcove], baseSettings);
+  const bookcase = buildFromCatalogPreset("tall-bookcase-display", {}, [alcove, hiddenTower], baseSettings);
+  const media = buildFromCatalogPreset("media-floating-console", {}, [alcove, hiddenTower, bookcase], baseSettings);
+  import_strict.default.ok(alcove && hiddenTower && bookcase && media, "all 4 Khazana presets build valid cabinets");
+  import_strict.default.equal(alcove.rows[0]?.columns.length, 2, "Wardrobe Split Shelf + 200mm Alcove creates 2 columns");
+  import_strict.default.equal(alcove.rows[0]?.columns[1]?.w, 200, "Second alcove column is 200mm wide");
+  const cab1 = { ...alcove, layout: { x: 0, y: 0 }, plan: { x: 0, z: 0 } };
+  const snapFlush = snapCabinetNextInRun(hiddenTower, [cab1], true);
+  import_strict.default.equal(snapFlush.layoutX, cab1.width, "flush snap places next cabinet at exact right edge without gap");
+  import_strict.default.equal(snapFlush.planX, cab1.width);
+  const snapGap = snapCabinetNextInRun(hiddenTower, [cab1], false);
+  import_strict.default.equal(snapGap.layoutX, cab1.width + 4, "non-flush snap keeps legacy 4mm gap");
+}
+{
+  const wsSettings = applyMethodWorkshopSettings(baseSettings, baseSettings.manufacturingMethods.find((m) => m.id === WORKSHOP_METHOD_ID));
+  const cab = buildFromCatalogPreset("wardrobe-split-shelf-alcove", {}, [], wsSettings);
+  const lbl = labelsHtml([cab], wsSettings);
+  import_strict.default.ok(lbl.includes('shape-rendering="crispEdges"'), "labelsHtml embeds deterministic offline SVG matrix barcode");
+  import_strict.default.ok(lbl.includes("FRONT: LEFT (opp Side L)"), "labelsHtml flags Vertical divider opposite-Side-L front datum");
+  const shop = shopDrawingHtml([cab], wsSettings, { name: "Villa Test", client: "Client A", ref: "V-1", notes: "" });
+  import_strict.default.ok(shop.includes("Shop Drawing"), "shopDrawingHtml emits shop drawing sheet");
+  import_strict.default.ok(shop.includes("Vertical divider R1C1"), "shopDrawingHtml boring table includes Vertical divider R1C1");
+  const quote = clientQuoteHtml([cab], wsSettings, {
+    project: {
+      name: "Quote Test",
+      client: "Client B",
+      ref: "Q-9",
+      notes: "",
+      bomCurrency: "USD",
+      bomUnitCosts: {
+        "Materials::Polyboard WHITE (2440\xD71220)::sheets": 100
+      }
+    },
+    markupPct: 25,
+    deliveryFee: 50,
+    installFee: 150,
+    quoteNotes: "Valid for 14 days"
+  });
+  import_strict.default.ok(quote.includes("Client Cabinetry Quote"), "clientQuoteHtml emits commercial client proposal");
+  import_strict.default.ok(quote.includes("Valid for 14 days"), "clientQuoteHtml embeds quote notes");
+  import_strict.default.ok(quote.includes("Fabrication & Margin (25%)"), "clientQuoteHtml displays configured markup percentage");
+}
+console.log("PASS polyboard: workshop 16.5mm method, cab #9 divider alignment/centering, Khazana presets, shop drawing & client quote");

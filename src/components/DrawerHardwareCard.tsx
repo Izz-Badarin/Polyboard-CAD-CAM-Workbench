@@ -193,26 +193,15 @@ export function DrawerHardwareCard({
   };
 
   return (
-    <div className="card p-5">
-      {notice && (
-        <div className={`mb-3 flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-[11.5px] ${notice.ok ? "border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-400/25 dark:bg-sky-400/10 dark:text-sky-200" : "border-red-300 bg-red-50 text-red-800 dark:border-red-400/25 dark:bg-red-400/10 dark:text-red-200"}`}>
-          <span>{notice.text}</span>
-          <button type="button" className="text-[11px] font-semibold underline" onClick={() => setNotice(null)}>Dismiss</button>
-        </div>
-      )}
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div>
-          <h2 className="card-h"><Wrench size={17} className="text-sky-600 dark:text-sky-400" /> Drawer hardware — slide profiles</h2>
-          <p className="hint mt-1">
-            One entry per slide <b>brand + model</b>. Each profile carries its own hole pattern for every slide length, so different
-            hardware drills differently at the same depth. Assign a profile in <b>Edit Cabinet</b>; edits here update assigned drawers
-            immediately. Drawers without a profile use the per-length Settings drilling table. <b>DOMICILE</b> is an unverified local baseline.
-          </p>
-        </div>
-        <div className="flex gap-2 flex-wrap">
-          <Btn size="sm" onClick={() => addProfile()}><Plus size={13} /> New profile</Btn>
-          <Btn size="sm" onClick={exportJson}><Download size={13} /> Export</Btn>
-          <label className="btn cursor-pointer" title="Import profiles from a JSON file — imported items start UNVERIFIED">
+    <div className="cad-pane rounded-[5px] border border-slate-200 dark:border-white/[0.08] overflow-hidden">
+      <div className="cad-pane-header flex-wrap">
+        <span className="flex items-center gap-2 font-display text-[13px] font-semibold text-ink-100">
+          <Wrench size={15} className="text-sky-600 dark:text-sky-400" /> Drawer hardware — slide profiles
+        </span>
+        <div className="flex gap-1.5 flex-wrap">
+          <Btn size="sm" onClick={() => addProfile()}><Plus size={12} /> New profile</Btn>
+          <Btn size="sm" onClick={exportJson}><Download size={12} /> Export</Btn>
+          <label className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-[5px] font-medium px-2.5 py-1 text-[11.5px] bg-ink-900 dark:bg-ink-700 text-ink-100 hover:bg-ink-800 dark:hover:bg-ink-600 border border-slate-300/90 dark:border-white/[0.1] cursor-pointer" title="Import profiles from a JSON file — imported items start UNVERIFIED">
             <Upload size={12} /> Import
             <input
               type="file"
@@ -227,6 +216,19 @@ export function DrawerHardwareCard({
           </label>
         </div>
       </div>
+
+      <div className="p-4">
+      {notice && (
+        <div className={`mb-3 flex items-center justify-between gap-2 rounded-[4px] border px-3 py-2 text-[11.5px] ${notice.ok ? "border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-400/25 dark:bg-sky-400/10 dark:text-sky-200" : "border-red-300 bg-red-50 text-red-800 dark:border-red-400/25 dark:bg-red-400/10 dark:text-red-200"}`}>
+          <span>{notice.text}</span>
+          <button type="button" className="text-[11px] font-semibold underline" onClick={() => setNotice(null)}>Dismiss</button>
+        </div>
+      )}
+      <p className="hint">
+        One entry per slide <b>brand + model</b>. Each profile carries its own hole pattern for every slide length, so different
+        hardware drills differently at the same depth. Assign a profile in <b>Edit Cabinet</b>; edits here update assigned drawers
+        immediately. Drawers without a profile use the per-length Settings drilling table. <b>DOMICILE</b> is an unverified local baseline.
+      </p>
 
       <div className="mt-4">
         <Field label="Library preferred profile (does not change existing drawers)">
@@ -251,7 +253,7 @@ export function DrawerHardwareCard({
           const profileErrors = profileIssues.filter((issue) => issue.level === "error");
           const profileWarnings = profileIssues.filter((issue) => issue.level === "warning");
           return (
-            <div key={p.id} className="rounded-xl border border-slate-200 dark:border-white/[0.07] overflow-hidden">
+            <div key={p.id} className="rounded-[4px] border border-slate-200 dark:border-white/[0.08] overflow-hidden">
               <button
                 type="button"
                 onClick={() => setOpenId(open ? "" : p.id)}
@@ -299,7 +301,7 @@ export function DrawerHardwareCard({
                   </div>
 
                   <div>
-                    <div className="text-[11px] uppercase tracking-[0.16em] font-semibold text-amber-700 dark:text-amber-300/90 mb-1">
+                    <div className="text-[10.5px] uppercase tracking-[0.12em] font-semibold text-sky-700 dark:text-sky-300 mb-1">
                       Slide lengths included
                     </div>
                     <div className="flex flex-wrap gap-1.5">
@@ -314,8 +316,8 @@ export function DrawerHardwareCard({
                                 lengthsCm: on ? p.lengthsCm.filter((x) => x !== cm) : [...p.lengthsCm, cm].sort((a, b) => a - b),
                               })
                             }
-                            className={`rounded-lg border px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
-                              on ? "border-amber-500/60 bg-amber-500/15 text-amber-800 dark:text-amber-200" : "border-slate-200 dark:border-white/[0.07] text-ink-400 hover:text-ink-100"
+                            className={`cad-toolbtn border px-2.5 py-1 text-[11.5px] font-mono tabular-nums ${
+                              on ? "active" : "border-slate-200 dark:border-white/[0.07] bg-white dark:bg-[#0b121e]"
                             }`}
                           >
                             {cm * 10}mm
@@ -326,7 +328,7 @@ export function DrawerHardwareCard({
                   </div>
 
                   <div>
-                    <div className="text-[11px] uppercase tracking-[0.16em] font-semibold text-amber-700 dark:text-amber-300/90 mb-1">
+                    <div className="text-[10.5px] uppercase tracking-[0.12em] font-semibold text-sky-700 dark:text-sky-300 mb-1">
                       Per-length drilling and drawer-box dimensions (mm)
                     </div>
                     <div className="hidden sm:grid sm:grid-cols-[62px_minmax(0,1fr)_100px_100px] gap-2 mb-1 text-[10px] text-ink-500">
@@ -363,8 +365,8 @@ export function DrawerHardwareCard({
                             value={p.parametersByLength?.[String(cm)]?.drawerBoxDepthFix ?? p.boxDepthFixByLength?.[String(cm)] ?? ""}
                             onChange={(e) => setLengthDeduction(p, cm, "boxDepthFixByLength", e.target.value)}
                           />
-                          <details className="col-span-full rounded-md border border-slate-200 dark:border-white/[0.05] bg-white/70 dark:bg-black/10 px-2.5 py-1.5">
-                            <summary className="cursor-pointer text-[10.5px] font-medium text-ink-300 hover:text-amber-700 dark:hover:text-amber-200">
+                          <details className="col-span-full rounded-[4px] border border-slate-200 dark:border-white/[0.05] bg-white/70 dark:bg-black/10 px-2.5 py-1.5">
+                            <summary className="cursor-pointer text-[10.5px] font-medium text-ink-300 hover:text-sky-700 dark:hover:text-sky-300">
                               More drawer parameters · {cm * 10} mm slide
                             </summary>
                             <div className="mt-2 grid gap-x-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -405,7 +407,7 @@ export function DrawerHardwareCard({
                     )}
                   </div>
 
-                  <div className="rounded-lg border border-slate-200 dark:border-white/[0.07] p-2.5 space-y-2">
+                  <div className="rounded-[4px] border border-slate-200 dark:border-white/[0.07] p-2.5 space-y-2">
                     <label className="flex items-start gap-2 cursor-pointer">
                       <input
                         type="checkbox"
@@ -471,7 +473,7 @@ export function DrawerHardwareCard({
         })}
       </div>
 
-      <div className="mt-4 rounded-xl border border-slate-200 dark:border-white/[0.07] p-3">
+      <div className="mt-4 rounded-[4px] border border-slate-200 dark:border-white/[0.07] p-3">
         <Field label="Compare profiles for one slide length (mm)">
           <div className="flex flex-wrap items-center gap-3">
             <Num className="!w-[110px] shrink-0" value={Number(peek) || 0} onChange={(v) => setPeek(String(Math.max(0, Math.round(v))))} />
@@ -494,6 +496,7 @@ export function DrawerHardwareCard({
             </div>
           </div>
         </Field>
+      </div>
       </div>
     </div>
   );
