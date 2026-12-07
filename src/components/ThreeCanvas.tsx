@@ -1,0 +1,208 @@
+import { useEffect, useRef, useState } from "react";
+import type { Cabinet, PanelItem, Settings } from "../types";
+import { CabinetViewer } from "../three/scene";
+import { useDebounced } from "../lib/useDebounced";
+import { useUiTheme } from "../lib/theme";
+import * as THREE from "three";
+
+export interface ThreeZoneSelection {
+  cab: Cabinet | null;
+  boxIdx?: number;
+  rowId?: string;
+  rowIdx?: number;
+  colId?: string;
+  colIdx?: number;
+  partTag?: string;
+}
+
+export function ThreeCanvas({
+  cabinets,
+  settings,
+  spacing = 0,
+  showDims = true,
+  doorsOpen = false,
+  drawersOpen = false,
+  exploded = false,
+  explodeAmount,
+  followLayout = false,
+  panels = [],
+  quality = "default",
+  selectedCabinetId = null,
+  selectionLocked = false,
+  onReady,
+  onCabinetClick,
+  onSelectZone,
+  className,
+}: {
+  cabinets: Cabinet[];
+  settings: Settings;
+  spacing?: number;
+  showDims?: boolean;
+  doorsOpen?: boolean;
+  drawersOpen?: boolean;
+  /** slide every part out of its seat (true) / back in (false) */
+  exploded?: boolean;
+  /** continuous explode amount (0..1), overrides boolean exploded when provided */
+  explodeAmount?: number;
+  followLayout?: boolean;
+  panels?: PanelItem[];
+  quality?: "default" | "light";
+  selectedCabinetId?: string | null;
+  selectionLocked?: boolean;
+  onReady?: (v: CabinetViewer) => void;
+  onCabinetClick?: (cab: Cabinet | null) => void;
+  onSelectZone?: (zone: ThreeZoneSelection | null) => void;
+  className?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const viewerRef = useRef<CabinetViewer | null>(null);
+  const [contextLost, setContextLost] = useState(false);
+  const readyRef = useRef(onReady);
+  readyRef.current = onReady;
+  const clickRef = useRef(onCabinetClick);
+  clickRef.current = onCabinetClick;
+  const zoneRef = useRef(onSelectZone);
+  zoneRef.current = onSelectZone;
+  const lockedRef = useRef(selectionLocked);
+  lockedRef.current = selectionLocked;
+
+  const resolvedExplode = explodeAmount !== undefined ? explodeAmount : exploded ? 1 : 0;
+  const explodedRef = useRef(resolvedExplode);
+  explodedRef.current = resolvedExplode;
+
+  const theme = useUiTheme();
+
+  useEffect(() => {
+    if (!ref.current) return;
+    const v = new CabinetViewer(ref.current, quality, setContextLost);
+    v.setTheme(theme);
+    viewerRef.current = v;
+    readyRef.current?.(v);
+    return () => {
+      v.dispose();
+      viewerRef.current = null;
+    };
+  }, [quality]);
+
+  useEffect(() => {
+    viewerRef.current?.setTheme(theme);
+  }, [theme]);
+
+  // raycasting: detect which cabinet / zone was clicked (ignoring orbit drags)
+  const raycaster = useRef(new THREE.Raycaster());
+  const mouse = useRef(new THREE.Vector2());
+  const pointerDownPos = useRef<{ x: number; y: number } | null>(null);
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    pointerDownPos.current = { x: e.clientX, y: e.clientY };
+  };
+
+  const onClick = (e: React.MouseEvent) => {
+    if (lockedRef.current) return;
+    if (pointerDownPos.current) {
+      const dist = Math.hypot(e.clientX - pointerDownPos.current.x, e.clientY - pointerDownPos.current.y);
+      if (dist > 6) return;
+    }
+    const viewer = viewerRef.current;
+    if (!viewer || (!clickRef.current && !zoneRef.current) || !ref.current) return;
+    const rect = ref.current.getBoundingClientRect();
+    mouse.current.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    mouse.current.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.current.setFromCamera(mouse.current, viewer.camera as THREE.Camera);
+    const hits = raycaster.current.intersectObjects(viewer.scene.children, true);
+    let foundCab: Cabinet | null = null;
+    let foundZone: Omit<ThreeZoneSelection, "cab"> = {};
+    for (const h of hits) {
+      let obj: THREE.Object3D | null = h.object;
+      const partTag = (h.object.userData?.tag as string | undefined) ?? undefined;
+      let zoneMeta: any = null;
+      while (obj) {
+        if (!zoneMeta && obj.userData?.zone) zoneMeta = obj.userData.zone;
+        if (obj.userData?.cabId && obj.userData?.cab) {
+          foundCab = obj.userData.cab as Cabinet;
+          foundZone = {
+            boxIdx: zoneMeta?.boxIdx,
+            rowId: zoneMeta?.rowId,
+            rowIdx: zoneMeta?.rowIdx,
+            colId: zoneMeta?.colId,
+            colIdx: zoneMeta?.colIdx,
+            partTag,
+          };
+          break;
+        }
+        obj = obj.parent;
+      }
+      if (foundCab) break;
+    }
+    clickRef.current?.(foundCab);
+    zoneRef.current?.(foundCab ? { cab: foundCab, ...foundZone } : null);
+  };
+
+  // rebuilding the scene is expensive — wait briefly for typing/dragging to settle
+  const dCabinets = useDebounced(cabinets, 60);
+  const dSettings = useDebounced(settings, 60);
+  const dSpacing = useDebounced(spacing, 60);
+  const dFollow = useDebounced(followLayout, 60);
+  const dPanels = useDebounced(panels, 60);
+
+  useEffect(() => {
+    const v = viewerRef.current;
+    if (!v) return;
+    v.setData(dCabinets, dSettings, { spacing: dSpacing, showDims, followLayout: dFollow, panels: dPanels, onContextLost: setContextLost });
+    v.setSelectedCabinet(selectedCabinetId);
+    v.setExploded(explodedRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dCabinets, dSettings, dSpacing, dFollow, dPanels]);
+
+  useEffect(() => {
+    viewerRef.current?.setSelectedCabinet(selectedCabinetId);
+  }, [selectedCabinetId]);
+
+  useEffect(() => {
+    viewerRef.current?.setShowDims(showDims);
+  }, [showDims]);
+
+  useEffect(() => {
+    viewerRef.current?.setDoorsOpen(doorsOpen);
+  }, [doorsOpen]);
+
+  useEffect(() => {
+    viewerRef.current?.setDrawersOpen(drawersOpen);
+  }, [drawersOpen]);
+
+  useEffect(() => {
+    viewerRef.current?.setExploded(resolvedExplode);
+  }, [resolvedExplode]);
+
+  const sceneLabel = cabinets.length
+    ? `3D preview showing ${cabinets.length} cabinet${cabinets.length === 1 ? "" : "s"}${panels.length ? ` and ${panels.length} raw panel${panels.length === 1 ? "" : "s"}` : ""}. Use the camera controls to change the view.${onCabinetClick || onSelectZone ? " Click a cabinet to select it." : ""}`
+    : panels.length
+      ? `3D preview showing ${panels.length} raw panel${panels.length === 1 ? "" : "s"}.`
+      : "Empty 3D cabinet preview.";
+
+  const interactive = !!(onCabinetClick || onSelectZone) && !selectionLocked;
+
+  return (
+    <div className={`relative ${className ?? ""}`}>
+      <div
+        ref={ref}
+        role="img"
+        aria-label={sceneLabel}
+        className="h-full w-full"
+        style={{ cursor: interactive ? "pointer" : "grab" }}
+        onPointerDown={interactive ? onPointerDown : undefined}
+        onClick={interactive ? onClick : undefined}
+      />
+      {contextLost && (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-white/95 dark:bg-[#080d16]/95 p-6 text-center">
+          <p className="font-display text-sm font-semibold text-ink-100">3D Viewport Suspended</p>
+          <p className="mt-1 max-w-xs text-xs text-ink-400">WebGL context was interrupted by the browser. Reload or switch stages to restore rendering.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function getViewer(ref: React.RefObject<CabinetViewer | null>) {
+  return ref.current;
+}
