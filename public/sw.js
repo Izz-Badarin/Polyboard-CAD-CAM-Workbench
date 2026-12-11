@@ -15,7 +15,7 @@
    Robust offline for plane mode: cache-first, navigation fallback, background sync safe.
    Works when served via http(s) — file:// can't use SW, but single-file build works there without SW.
 */
-const CACHE = "cnc-cabinet-designer-v20";
+const CACHE = "cnc-cabinet-designer-v21";
 const PRECACHE = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -48,6 +48,19 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   // Only handle same-origin
   if (url.origin !== location.origin) return;
+
+  // Never cache Vite dev modules, pre-bundled deps, API routes, or WebSockets
+  if (
+    url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/ws") ||
+    url.pathname.startsWith("/src/") ||
+    url.pathname.startsWith("/node_modules/") ||
+    url.pathname.startsWith("/@") ||
+    url.searchParams.has("v") ||
+    url.searchParams.has("t")
+  ) {
+    return;
+  }
 
   // Navigation: try network first, fallback to cache index.html (SPA)
   if (req.mode === "navigate") {

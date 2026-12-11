@@ -33117,42 +33117,55 @@ function layout3DCabs(cabs, followLayout, spacing = 0) {
 }
 
 // src/lib/atcTools.ts
-var ATC_TDB_TOOL_LIBRARY_ID = "atc-tools-tdb-v1";
-var ATC_OPERATION_TOOLING_RULES_ID = "atc-t3-clear-t4-cut-t5-clamp-drill-v3";
-var ATC_T3_LINEAR_CLEAR_TOOL_NUMBER = 3;
+var ATC_TDB_TOOL_LIBRARY_ID = "atc-tools-tdb-v2";
+var ATC_OPERATION_TOOLING_RULES_ID = "atc-t5-clear-t4-cut-configurable-clamp-v5";
+var ATC_T5_LINEAR_CLEAR_TOOL_NUMBER = 5;
 var ATC_T4_CUT_TOOL_NUMBER = 4;
-var ATC_T5_CLAMP_DRILL_TOOL_NUMBER = 5;
+var ATC_T5_TOOL_NUMBER = 5;
 var ATC_DEFAULT_STEPOVER_PERCENT = 40;
 var ATC_MM_PER_SECOND_TO_MM_PER_MINUTE = 60;
 var ATC_TOOL_LIBRARY = [
-  { toolNumber: 1, name: "End Mill 3mm", diameter: 3, sourceValue: 13, sourceStepOverMm: 1.2, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 60, sourcePlungeRateMmPerSec: 40, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
-  { toolNumber: 2, name: "End Mill 12.7 mm", diameter: 12.7, sourceValue: 5, sourceStepOverMm: 3.175, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 200, sourcePlungeRateMmPerSec: 70, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
-  { toolNumber: 3, name: "End Mill 6 mm", diameter: 6, sourceValue: 12, sourceStepOverMm: 2.4, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 60, sourcePlungeRateMmPerSec: 40, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
-  { toolNumber: 4, name: "End Mill 4mm", diameter: 4, sourceValue: 13, sourceStepOverMm: 1.6, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 60, sourcePlungeRateMmPerSec: 40, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
-  { toolNumber: 5, name: "End Mill 5. mm", diameter: 5, sourceValue: 13, sourceStepOverMm: 2, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 60, sourcePlungeRateMmPerSec: 40, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
-  { toolNumber: 6, name: "End Mill 6 mm", diameter: 6, sourceValue: 12, sourceStepOverMm: 2.4, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 60, sourcePlungeRateMmPerSec: 40, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
-  { toolNumber: 7, name: "1/2X6X21 R1.6", diameter: 6, sourceValue: 5, sourceStepOverMm: 2.4, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 150, sourcePlungeRateMmPerSec: 70, sourceDescription: "BIT TO MAKE CURVED" },
-  { toolNumber: 8, name: "Roundover 9.525mm", diameter: 9.525, sourceValue: 5, sourceStepOverMm: 0.667, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 80, sourcePlungeRateMmPerSec: 40, sourceDescription: "An example Roundover tool. Edit the parameters to suit the tool you are using." },
-  { toolNumber: 9, name: "Ball Nose 6 mm", diameter: 6, sourceValue: 6, sourceStepOverMm: 0.72, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 60, sourcePlungeRateMmPerSec: 40, sourceDescription: "Ball nosed tools are generally used for 3D Finish Machining, some V-carve applications and occasionally for roughing." },
-  { toolNumber: 10, name: "End Mill 19.05 mm", diameter: 19.05, sourceValue: 6, sourceStepOverMm: 6.668, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 100, sourcePlungeRateMmPerSec: 50, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
-  { toolNumber: 11, name: "V-Bit 32 mm 90 degree", diameter: 32, sourceValue: 7, sourceStepOverMm: 8, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 70, sourcePlungeRateMmPerSec: 40, sourceDescription: "V-Bit tools are generally used for engraving V-style letters and for clearing backgrounds." },
-  { toolNumber: 12, name: "HAND 38", diameter: 38, sourceValue: 25, sourceStepOverMm: 13.3, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 100, sourcePlungeRateMmPerSec: 50 }
+  { toolNumber: 3, name: "T3 End Mill 12.7 mm", diameter: 12.7, toolShape: "end-mill", sourceStepOverMm: 3.175, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 100, sourcePlungeRateMmPerSec: 75, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
+  { toolNumber: 4, name: "T4 End Mill 4mm", diameter: 4, toolShape: "end-mill", sourceStepOverMm: 1.6, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 100, sourcePlungeRateMmPerSec: 75, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
+  { toolNumber: 5, name: "T5 End Mill 5 mm", diameter: 5, toolShape: "end-mill", sourceStepOverMm: 2, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 100, sourcePlungeRateMmPerSec: 75, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
+  { toolNumber: 6, name: "T6 Ball Nose 6 mm", diameter: 6, toolShape: "ball-nose", sourceStepOverMm: 0.72, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 100, sourcePlungeRateMmPerSec: 75, sourceDescription: "Ball nosed tools are generally used for 3D finish machining." },
+  { toolNumber: 9, name: "T9 Roundover 9.525mm", diameter: 9.525, toolShape: "roundover", sourceStepOverMm: 0.667, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 150, sourcePlungeRateMmPerSec: 70, sourceDescription: "An example Roundover tool. Edit the parameters to suit the tool you are using." },
+  { toolNumber: 10, name: "T10 End Mill 19.05 mm", diameter: 19.05, toolShape: "end-mill", sourceStepOverMm: 6.668, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 200, sourcePlungeRateMmPerSec: 100, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
+  { toolNumber: 11, name: "T11 V-Bit 32 mm 90 degree", diameter: 32, toolShape: "v-bit", sourceStepOverMm: 7.5, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 100, sourcePlungeRateMmPerSec: 50, sourceDescription: "V-Bit tools are generally used for engraving V-style letters." },
+  { toolNumber: 12, name: "T12 HAND 38", diameter: 38, toolShape: "hand", sourceStepOverMm: 13.3, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 100, sourcePlungeRateMmPerSec: 50 }
 ];
 function createSyntecAtcProfile(id) {
-  const tools = ATC_TOOL_LIBRARY.map((tool) => ({
-    ...tool,
-    kind: tool.toolNumber === ATC_T5_CLAMP_DRILL_TOOL_NUMBER ? "drill" : "router",
-    enabled: tool.toolNumber === ATC_T3_LINEAR_CLEAR_TOOL_NUMBER || tool.toolNumber === ATC_T4_CUT_TOOL_NUMBER || tool.toolNumber === ATC_T5_CLAMP_DRILL_TOOL_NUMBER,
-    maxStepDown: tool.sourceValue ?? 0,
-    stepOverPercent: tool.sourceStepOverMm != null ? tool.sourceStepOverMm / tool.diameter * 100 : ATC_DEFAULT_STEPOVER_PERCENT,
-    spindleSpeed: tool.sourceSpindleSpeedRpm ?? 0,
-    feedRate: (tool.sourceFeedRateMmPerSec ?? 0) * ATC_MM_PER_SECOND_TO_MM_PER_MINUTE,
-    plungeRate: (tool.sourcePlungeRateMmPerSec ?? 0) * ATC_MM_PER_SECOND_TO_MM_PER_MINUTE
-  }));
+  const tools = Array.from({ length: 12 }, (_, index) => {
+    const toolNumber = index + 1;
+    const source = ATC_TOOL_LIBRARY.find((tool) => tool.toolNumber === toolNumber);
+    if (!source) return {
+      toolNumber,
+      name: "",
+      kind: "router",
+      toolShape: "unknown",
+      enabled: false,
+      diameter: 0,
+      maxStepDown: 0,
+      stepOverPercent: ATC_DEFAULT_STEPOVER_PERCENT,
+      spindleSpeed: 0,
+      feedRate: 0,
+      plungeRate: 0
+    };
+    return {
+      ...source,
+      kind: "router",
+      enabled: toolNumber === ATC_T4_CUT_TOOL_NUMBER || toolNumber === ATC_T5_TOOL_NUMBER,
+      maxStepDown: 0,
+      stepOverPercent: source.sourceStepOverMm != null ? source.sourceStepOverMm / source.diameter * 100 : ATC_DEFAULT_STEPOVER_PERCENT,
+      spindleSpeed: source.sourceSpindleSpeedRpm ?? 0,
+      feedRate: (source.sourceFeedRateMmPerSec ?? 0) * ATC_MM_PER_SECOND_TO_MM_PER_MINUTE,
+      plungeRate: (source.sourcePlungeRateMmPerSec ?? 0) * ATC_MM_PER_SECOND_TO_MM_PER_MINUTE
+    };
+  });
   const firstTool = tools.find((tool) => tool.toolNumber === ATC_T4_CUT_TOOL_NUMBER);
   return {
     id,
-    name: "Syntec ATC \xB7 ATC TOOLS.tdb",
+    name: "Syntec ATC \xB7 ATC CNC.tdb",
     controller: "syntec-atc",
     toolLibraryId: ATC_TDB_TOOL_LIBRARY_ID,
     operationToolingId: ATC_OPERATION_TOOLING_RULES_ID,
@@ -33165,9 +33178,12 @@ function createSyntecAtcProfile(id) {
     rapidRate: 0,
     tools,
     activeCutToolNumber: ATC_T4_CUT_TOOL_NUMBER,
-    activeDrillToolNumber: ATC_T5_CLAMP_DRILL_TOOL_NUMBER
+    activeDrillToolNumber: 0
   };
 }
+
+// src/lib/artcamTdb.ts
+var ARTCAM_TDB_TOOL_LIBRARY_ID = "artcam-2018-tdb-v1";
 
 // src/lib/polyboard.ts
 var DEFAULT_METHOD_ID = "method-standard-flush";
@@ -33722,8 +33738,36 @@ function migrateSettings(raw) {
   const savedMachineProfiles = Array.isArray(raw?.machineProfiles) ? raw.machineProfiles : defaultMachineProfiles();
   const defaultAtcProfile = createSyntecAtcProfile("atc-migration-default");
   base.machineProfiles = savedMachineProfiles.filter((profile) => profile && typeof profile.id === "string").map((profile) => {
-    const legacySyntecAtcPreset = profile.controller === "syntec-atc" && profile.name === "Syntec ATC \xB7 ATC TOOLS.tdb" && !profile.tools?.some((tool) => typeof tool.sourceDescription === "string" || Number.isFinite(tool.sourceValue));
-    const importedAtcToolLibrary = profile.toolLibraryId === ATC_TDB_TOOL_LIBRARY_ID || profile.name === "Syntec ATC \xB7 ATC TOOLS.tdb";
+    if (profile.toolLibraryId === ARTCAM_TDB_TOOL_LIBRARY_ID) {
+      const defaults = defaultMachineTools();
+      const tools2 = Array.from({ length: 12 }, (_, index) => {
+        const toolNumber = index + 1;
+        const savedTool = Array.isArray(profile.tools) ? profile.tools.find((tool) => tool.toolNumber === toolNumber) : void 0;
+        return { ...defaults[index], ...savedTool ?? {}, toolNumber };
+      });
+      const activeCutTool = tools2.find(
+        (tool) => tool.toolNumber === profile.activeCutToolNumber && tool.enabled && tool.kind === "router"
+      ) ?? tools2.find((tool) => tool.enabled && tool.kind === "router");
+      const hasCabinetToolMap = tools2.some(
+        (tool) => tool.toolNumber === ATC_T4_CUT_TOOL_NUMBER && tool.enabled && tool.toolShape === "end-mill"
+      ) && tools2.some(
+        (tool) => tool.toolNumber === ATC_T5_LINEAR_CLEAR_TOOL_NUMBER && tool.enabled && tool.toolShape === "end-mill"
+      );
+      return {
+        ...profile,
+        id: profile.id || uid(),
+        controller: "syntec-atc",
+        operationToolingId: hasCabinetToolMap ? ATC_OPERATION_TOOLING_RULES_ID : "",
+        tools: tools2,
+        activeCutToolNumber: hasCabinetToolMap ? ATC_T4_CUT_TOOL_NUMBER : activeCutTool?.toolNumber ?? 1,
+        activeDrillToolNumber: tools2.some(
+          (tool) => tool.toolNumber === profile.activeDrillToolNumber && tool.enabled && tool.kind === "drill"
+        ) ? profile.activeDrillToolNumber : 0,
+        sourceTdbWarnings: Array.isArray(profile.sourceTdbWarnings) ? profile.sourceTdbWarnings : []
+      };
+    }
+    const legacySyntecAtcPreset = profile.controller === "syntec-atc" && (profile.toolLibraryId === "atc-tools-tdb-v1" || profile.name === "Syntec ATC \xB7 ATC TOOLS.tdb");
+    const importedAtcToolLibrary = profile.toolLibraryId === ATC_TDB_TOOL_LIBRARY_ID || profile.toolLibraryId === "atc-tools-tdb-v1" || profile.name === "Syntec ATC \xB7 ATC TOOLS.tdb" || profile.name === "Syntec ATC \xB7 ATC CNC.tdb";
     const migrateToTdbTools = !importedAtcToolLibrary;
     const initializeReferenceToolData = !profile.tools?.length || profile.tools.some((tool) => !Number.isFinite(tool.stepOverPercent) || !Number.isFinite(tool.spindleSpeed));
     const initializeAtcTooling = profile.operationToolingId !== ATC_OPERATION_TOOLING_RULES_ID;
@@ -33738,22 +33782,21 @@ function migrateSettings(raw) {
         ...!migrateToTdbTools ? savedTool ?? {} : {},
         toolNumber,
         name: sourceTool?.name ?? fallback.name,
-        kind: toolNumber === ATC_T5_CLAMP_DRILL_TOOL_NUMBER ? "drill" : "router",
-        enabled: migrateToTdbTools ? fallback.enabled : initializeAtcTooling && [
-          ATC_T3_LINEAR_CLEAR_TOOL_NUMBER,
+        toolShape: sourceTool?.toolShape ?? fallback.toolShape,
+        kind: !migrateToTdbTools && !(initializeAtcTooling && toolNumber === ATC_T5_TOOL_NUMBER && savedTool?.kind === "drill" && Math.abs((savedTool.diameter ?? 0) - 5) <= 0.1) ? savedTool?.kind === "drill" ? "drill" : fallback.kind : fallback.kind,
+        enabled: legacySyntecAtcPreset ? fallback.enabled : migrateToTdbTools ? fallback.enabled : initializeAtcTooling && [
           ATC_T4_CUT_TOOL_NUMBER,
-          ATC_T5_CLAMP_DRILL_TOOL_NUMBER
+          ATC_T5_LINEAR_CLEAR_TOOL_NUMBER
         ].includes(toolNumber) ? true : typeof savedTool?.enabled === "boolean" ? savedTool.enabled : fallback.enabled,
         diameter: sourceTool?.diameter ?? fallback.diameter,
         sourceDescription: sourceTool?.sourceDescription,
-        sourceValue: sourceTool?.sourceValue,
         sourceStepOverMm: sourceTool?.sourceStepOverMm,
         sourceSpindleSpeedRpm: sourceTool?.sourceSpindleSpeedRpm,
         sourceFeedRateMmPerSec: sourceTool?.sourceFeedRateMmPerSec,
         sourcePlungeRateMmPerSec: sourceTool?.sourcePlungeRateMmPerSec,
         maxStepDown: legacySyntecAtcPreset || migrateToTdbTools || initializeReferenceToolData ? fallback.maxStepDown : savedTool && Number.isFinite(savedTool.maxStepDown) && savedTool.maxStepDown > 0 ? savedTool.maxStepDown : fallback.maxStepDown,
-        stepOverPercent: initializeReferenceToolData || !savedTool || !Number.isFinite(savedTool.stepOverPercent) ? fallback.stepOverPercent : savedTool.stepOverPercent,
-        spindleSpeed: initializeReferenceToolData || !savedTool || !Number.isFinite(savedTool.spindleSpeed) ? fallback.spindleSpeed : savedTool.spindleSpeed,
+        stepOverPercent: legacySyntecAtcPreset || initializeReferenceToolData || !savedTool || !Number.isFinite(savedTool.stepOverPercent) ? fallback.stepOverPercent : savedTool.stepOverPercent,
+        spindleSpeed: legacySyntecAtcPreset || initializeReferenceToolData || !savedTool || !Number.isFinite(savedTool.spindleSpeed) ? fallback.spindleSpeed : savedTool.spindleSpeed,
         feedRate: legacySyntecAtcPreset || migrateToTdbTools || initializeReferenceToolData ? fallback.feedRate : savedTool && Number.isFinite(savedTool.feedRate) && savedTool.feedRate > 0 ? savedTool.feedRate : fallback.feedRate,
         plungeRate: legacySyntecAtcPreset || migrateToTdbTools || initializeReferenceToolData ? fallback.plungeRate : savedTool && Number.isFinite(savedTool.plungeRate) && savedTool.plungeRate > 0 ? savedTool.plungeRate : fallback.plungeRate,
         passDepth: 0
@@ -33761,18 +33804,18 @@ function migrateSettings(raw) {
     });
     const activeCutToolNumber = tools.find((tool) => tool.toolNumber === ATC_T4_CUT_TOOL_NUMBER)?.toolNumber ?? tools.find((tool) => tool.enabled && tool.kind === "router")?.toolNumber ?? 1;
     const requestedDrillTool = tools.find(
-      (tool) => !initializeAtcTooling && tool.toolNumber === profile.activeDrillToolNumber && tool.enabled && tool.kind === "drill"
+      (tool) => tool.toolNumber === profile.activeDrillToolNumber && tool.enabled && tool.kind === "drill"
     );
-    const activeDrillToolNumber = requestedDrillTool?.toolNumber ?? tools.find((tool) => tool.enabled && tool.toolNumber === ATC_T5_CLAMP_DRILL_TOOL_NUMBER)?.toolNumber ?? 0;
+    const activeDrillToolNumber = requestedDrillTool?.toolNumber ?? tools.find((tool) => tool.enabled && tool.kind === "drill")?.toolNumber ?? 0;
     return {
       ...profile,
       id: profile.id || uid(),
-      name: migrateToTdbTools && (savedProfileName === "GRBL router" || savedProfileName === "Generic router (estimate only)") ? "Syntec ATC \xB7 ATC TOOLS.tdb" : savedProfileName,
+      name: legacySyntecAtcPreset || savedProfileName === "Syntec ATC \xB7 ATC TOOLS.tdb" ? "Syntec ATC \xB7 ATC CNC.tdb" : migrateToTdbTools && (savedProfileName === "GRBL router" || savedProfileName === "Generic router (estimate only)") ? "Syntec ATC \xB7 ATC CNC.tdb" : savedProfileName,
       controller: "syntec-atc",
       toolLibraryId: ATC_TDB_TOOL_LIBRARY_ID,
       operationToolingId: ATC_OPERATION_TOOLING_RULES_ID,
-      spindleSpeedConfigured: initializeReferenceToolData ? defaultAtcProfile.spindleSpeedConfigured : !migrateToTdbTools && profile.spindleSpeedConfigured === true,
-      spindleSpeed: initializeReferenceToolData ? defaultAtcProfile.spindleSpeed : !migrateToTdbTools && profile.spindleSpeedConfigured === true && Number.isFinite(profile.spindleSpeed) && profile.spindleSpeed > 0 ? profile.spindleSpeed : 0,
+      spindleSpeedConfigured: legacySyntecAtcPreset || initializeReferenceToolData ? defaultAtcProfile.spindleSpeedConfigured : !migrateToTdbTools && profile.spindleSpeedConfigured === true,
+      spindleSpeed: legacySyntecAtcPreset || initializeReferenceToolData ? defaultAtcProfile.spindleSpeed : !migrateToTdbTools && profile.spindleSpeedConfigured === true && Number.isFinite(profile.spindleSpeed) && profile.spindleSpeed > 0 ? profile.spindleSpeed : 0,
       toolDiameter: defaultAtcProfile.toolDiameter,
       maxStepDown: legacySyntecAtcPreset || migrateToTdbTools ? 0 : Number.isFinite(profile.maxStepDown) ? profile.maxStepDown : 0,
       feedRate: legacySyntecAtcPreset || migrateToTdbTools ? 0 : Number.isFinite(profile.feedRate) ? profile.feedRate : 0,
@@ -33817,10 +33860,13 @@ function migrateSettings(raw) {
     holdDownMode: savedCncSimulation?.holdDownMode && validHoldDown.has(savedCncSimulation.holdDownMode) ? savedCncSimulation.holdDownMode : cncDefaults.holdDownMode,
     onionSkinMm: positiveCncValue(savedCncSimulation?.onionSkinMm, cncDefaults.onionSkinMm ?? 0.3),
     useCannedDrill: typeof savedCncSimulation?.useCannedDrill === "boolean" ? savedCncSimulation.useCannedDrill : cncDefaults.useCannedDrill,
-    vacuumControl: typeof savedCncSimulation?.vacuumControl === "boolean" ? savedCncSimulation.vacuumControl : cncDefaults.vacuumControl,
+    vacuumControl: typeof savedCncSimulation?.vacuumControl === "boolean" ? savedCncSimulation.vacuumControl : false,
     parkMode: savedCncSimulation?.parkMode && validPark.has(savedCncSimulation.parkMode) ? savedCncSimulation.parkMode : cncDefaults.parkMode,
     optimizeRapids: typeof savedCncSimulation?.optimizeRapids === "boolean" ? savedCncSimulation.optimizeRapids : cncDefaults.optimizeRapids,
-    viewMode: savedCncSimulation?.viewMode === "3d" ? "3d" : "2d"
+    viewMode: savedCncSimulation?.viewMode === "3d" ? "3d" : "2d",
+    machineHomeX: typeof savedCncSimulation?.machineHomeX === "number" && Number.isFinite(savedCncSimulation.machineHomeX) ? savedCncSimulation.machineHomeX : 0,
+    machineHomeY: typeof savedCncSimulation?.machineHomeY === "number" && Number.isFinite(savedCncSimulation.machineHomeY) ? savedCncSimulation.machineHomeY : 3e3,
+    machineParkZ: positiveCncValue(savedCncSimulation?.machineParkZ, cncDefaults.machineParkZ ?? 100)
   };
   for (const profile of base.machineProfiles) {
     let activeCutTool = profile.tools.find(
@@ -33847,7 +33893,7 @@ function migrateSettings(raw) {
       Object.assign(activeDrillTool, defaultDrill);
       profile.activeDrillToolNumber = activeDrillTool.toolNumber;
     }
-    const firstTool = profile.tools.find((tool) => tool.toolNumber === 1);
+    const firstTool = profile.toolLibraryId === ARTCAM_TDB_TOOL_LIBRARY_ID ? profile.tools.find((tool) => tool.toolNumber === profile.activeCutToolNumber) : profile.tools.find((tool) => tool.toolNumber === 1);
     profile.toolDiameter = firstTool.diameter;
     profile.maxStepDown = firstTool.maxStepDown;
     profile.feedRate = firstTool.feedRate;
@@ -34108,10 +34154,13 @@ var DEFAULT_SETTINGS = {
     holdDownMode: "tabs",
     onionSkinMm: 0.3,
     useCannedDrill: false,
-    vacuumControl: true,
+    vacuumControl: false,
     parkMode: "safe-z",
     optimizeRapids: true,
-    viewMode: "2d"
+    viewMode: "2d",
+    machineHomeX: 0,
+    machineHomeY: 3e3,
+    machineParkZ: 100
   },
   toolpathValidationRecords: [],
   manufacturingMethods: defaultManufacturingMethods(),
@@ -40564,6 +40613,72 @@ function createAreaLightMaterial(intensity) {
   return material;
 }
 
+// src/lib/roomPlanner.ts
+function roomPolygonCentroid(walls) {
+  if (!walls.length) return { x: 1800, y: 1500 };
+  const pts = walls.flatMap((w) => [{ x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }]);
+  const minX = Math.min(...pts.map((p) => p.x));
+  const maxX = Math.max(...pts.map((p) => p.x));
+  const minY = Math.min(...pts.map((p) => p.y));
+  const maxY = Math.max(...pts.map((p) => p.y));
+  return { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+}
+function wallUnitAndNormal(wall, walls) {
+  const dx = wall.x2 - wall.x1;
+  const dy = wall.y2 - wall.y1;
+  const len = Math.max(1, Math.hypot(dx, dy));
+  const tx = dx / len;
+  const ty = dy / len;
+  let nx = -ty;
+  let ny = tx;
+  const midX = (wall.x1 + wall.x2) / 2;
+  const midY = (wall.y1 + wall.y2) / 2;
+  const centroid = roomPolygonCentroid(walls);
+  const toCenterX = centroid.x - midX;
+  const toCenterY = centroid.y - midY;
+  if (toCenterX * nx + toCenterY * ny < 0) {
+    nx = -nx;
+    ny = -ny;
+  }
+  return { tx, ty, nx, ny, len };
+}
+function detectClosedRoomLoop(walls, tolMm = 20) {
+  if (walls.length < 3) return null;
+  const remaining = [...walls];
+  const first = remaining.shift();
+  const poly = [{ x: first.x1, y: first.y1 }, { x: first.x2, y: first.y2 }];
+  let guard = 0;
+  while (remaining.length > 0 && guard++ < 64) {
+    const tip = poly[poly.length - 1];
+    let matchIdx = -1;
+    let flip = false;
+    for (let i = 0; i < remaining.length; i++) {
+      const w = remaining[i];
+      if (Math.hypot(w.x1 - tip.x, w.y1 - tip.y) <= tolMm) {
+        matchIdx = i;
+        flip = false;
+        break;
+      }
+      if (Math.hypot(w.x2 - tip.x, w.y2 - tip.y) <= tolMm) {
+        matchIdx = i;
+        flip = true;
+        break;
+      }
+    }
+    if (matchIdx < 0) return null;
+    const nextWall = remaining.splice(matchIdx, 1)[0];
+    const endPt = flip ? { x: nextWall.x1, y: nextWall.y1 } : { x: nextWall.x2, y: nextWall.y2 };
+    if (remaining.length === 0) {
+      if (Math.hypot(endPt.x - poly[0].x, endPt.y - poly[0].y) <= tolMm) {
+        return poly;
+      }
+      return null;
+    }
+    poly.push(endPt);
+  }
+  return null;
+}
+
 // src/three/scene.ts
 var woodTex = null;
 function getWoodTexture() {
@@ -40716,6 +40831,18 @@ var DEFAULT_SETTINGS_FALLBACK = {
   toolpathValidationRecords: [],
   bomWastePct: 10
 };
+function cabinetDisplaySettings(cabinet, settings) {
+  const color = cabinet.roomFinishColor ?? cabinet.plan?.finishColor;
+  if (!color || !/^#[0-9a-f]{6}$/i.test(color)) return settings;
+  return {
+    ...settings,
+    colorPlywood: color,
+    colorMdf: color,
+    colorBack: color,
+    colorKick: color,
+    plyMaterials: settings.plyMaterials.map((material) => ({ ...material, color, solid: true }))
+  };
+}
 var clampOp = (v) => Math.min(1, Math.max(0.05, v ?? 1));
 var trans = (v) => {
   const o = clampOp(v);
@@ -41616,6 +41743,8 @@ var CabinetViewer = class {
   renderBusy = false;
   renderDirty = false;
   isSoftwareGl;
+  quality;
+  pixelRatio = 1;
   lastTickTs = 0;
   container;
   built = [];
@@ -41624,6 +41753,8 @@ var CabinetViewer = class {
   selectionGroup = new Group();
   selectedCabId = null;
   selectedPanelKey = null;
+  selectedWallId = null;
+  selectedOpeningId = null;
   contactShadow;
   envTex = null;
   camTransition = null;
@@ -41680,36 +41811,36 @@ var CabinetViewer = class {
   constructor(container, quality = "default", onContextLost) {
     this.container = container;
     this.onContextLostCb = onContextLost;
+    this.quality = quality;
     this.isSoftwareGl = detectSoftwareGl();
+    this.pixelRatio = this.getRenderPixelRatio();
     const w = container.clientWidth || 800;
     const h = container.clientHeight || 500;
     this.lastW = w;
     this.lastH = h;
     this.renderer = new WebGLRenderer({
-      antialias: !this.isSoftwareGl,
+      antialias: true,
       alpha: false,
       powerPreference: "high-performance"
     });
     this.renderer.outputColorSpace = SRGBColorSpace;
-    this.renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, quality === "light" ? 1.25 : 2)
-    );
+    this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(w, h, false);
     this.renderer.domElement.style.width = "100%";
     this.renderer.domElement.style.height = "100%";
     this.renderer.domElement.style.display = "block";
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = PCFSoftShadowMap;
+    this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 0.98;
     this.renderer.domElement.addEventListener("webglcontextlost", this.handleContextLost);
     this.renderer.domElement.addEventListener("webglcontextrestored", this.handleContextRestored);
     container.appendChild(this.renderer.domElement);
     activeViewerTheme = this.theme;
     const isDark = this.theme === "dark";
     this.scene = new Scene();
-    this.scene.background = new Color(isDark ? "#080d16" : "#eef2f7");
-    this.scene.fog = new Fog(isDark ? "#080d16" : "#eef2f7", 26, 70);
+    this.scene.background = new Color(isDark ? "#080d16" : "#c0ccda");
+    this.scene.fog = new Fog(isDark ? "#080d16" : "#c0ccda", 26, 70);
     try {
       const pmrem = new PMREMGenerator(this.renderer);
       const roomEnv = new RoomEnvironment();
@@ -41754,7 +41885,7 @@ var CabinetViewer = class {
     this.scene.add(this.fillLight);
     this.groundMesh = new Mesh(
       new CircleGeometry(45, 64),
-      new MeshStandardMaterial({ color: isDark ? "#0b121e" : "#e3e9f0", roughness: 0.96, metalness: 0.02 })
+      new MeshStandardMaterial({ color: isDark ? "#0b121e" : "#d0d9e4", roughness: 0.96, metalness: 0.02 })
     );
     this.groundMesh.rotation.x = -Math.PI / 2;
     this.groundMesh.receiveShadow = true;
@@ -41802,8 +41933,8 @@ var CabinetViewer = class {
     this.theme = theme;
     activeViewerTheme = theme;
     const isDark = theme === "dark";
-    this.scene.background = new Color(isDark ? "#080d16" : "#eef2f7");
-    this.scene.fog = new Fog(isDark ? "#080d16" : "#eef2f7", 26, 70);
+    this.scene.background = new Color(isDark ? "#080d16" : "#c0ccda");
+    this.scene.fog = new Fog(isDark ? "#080d16" : "#c0ccda", 26, 70);
     this.hemiLight.color.set(isDark ? "#dbe7ff" : "#ffffff");
     this.hemiLight.groundColor.set(isDark ? "#1a130b" : "#d6cbbd");
     this.hemiLight.intensity = isDark ? 0.95 : 1.08;
@@ -41811,7 +41942,7 @@ var CabinetViewer = class {
     this.dirLight.intensity = isDark ? 2 : 1.75;
     this.fillLight.color.set(isDark ? "#95b4ff" : "#dbeafe");
     this.fillLight.intensity = isDark ? 0.55 : 0.48;
-    this.groundMesh.material.color.set(isDark ? "#0b121e" : "#e3e9f0");
+    this.groundMesh.material.color.set(isDark ? "#0b121e" : "#d0d9e4");
     this.contactShadow.material.opacity = isDark ? 0.48 : 0.24;
     this.gridLight.visible = !isDark;
     this.gridDark.visible = isDark;
@@ -41919,13 +42050,23 @@ var CabinetViewer = class {
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
     if (w < 1 || h < 1) return;
-    if (w === this.lastW && h === this.lastH) return;
+    const pixelRatio = this.getRenderPixelRatio();
+    if (w === this.lastW && h === this.lastH && pixelRatio === this.pixelRatio) return;
     this.lastW = w;
     this.lastH = h;
+    if (pixelRatio !== this.pixelRatio) {
+      this.pixelRatio = pixelRatio;
+      this.renderer.setPixelRatio(pixelRatio);
+    }
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
     this.requestRender();
+  }
+  getRenderPixelRatio() {
+    const minPixelRatio = 2;
+    const maxPixelRatio = this.isSoftwareGl ? 2 : this.quality === "light" ? 2.5 : 3;
+    return Math.min(Math.max(window.devicePixelRatio || 1, minPixelRatio), maxPixelRatio);
   }
   setData(cabs, S2, opts) {
     activeViewerTheme = this.theme;
@@ -41952,19 +42093,48 @@ var CabinetViewer = class {
     cabs.forEach((cab) => {
       const q = Math.max(1, cab.qty || 1);
       for (let i = 0; i < q; i++) {
-        const bc = buildCabinetGroup(cab, S2);
+        const bc = buildCabinetGroup(cab, cabinetDisplaySettings(cab, S2));
         bc.group.scale.setScalar(1e-3);
-        if (laid(cab)) {
-          bc.group.position.x = (cab.layout.x + i * (cab.width + spacing)) / 1e3;
-          bc.group.position.y = cab.layout.y / 1e3;
+        const rotDeg = cab.plan?.rotDeg && Number.isFinite(cab.plan.rotDeg) ? cab.plan.rotDeg : 0;
+        if (opts.room) {
+          const theta = MathUtils.degToRad(rotDeg);
+          const cos = Math.cos(theta);
+          const sin = Math.sin(theta);
+          const corners = [
+            [0, 0],
+            [cab.width, 0],
+            [0, -cab.depth],
+            [cab.width, -cab.depth]
+          ];
+          let minLx = Infinity;
+          let minLz = Infinity;
+          for (const [lx, lz] of corners) {
+            const rx = lx * cos + lz * sin;
+            const rz = -lx * sin + lz * cos;
+            if (rx < minLx) minLx = rx;
+            if (rz < minLz) minLz = rz;
+          }
+          const baseX = Number.isFinite(cab.plan?.x) ? cab.plan.x : laid(cab) ? cab.layout.x : x;
+          const baseZ = Number.isFinite(cab.plan?.z) ? cab.plan.z : 0;
+          const baseY = laid(cab) ? cab.layout.y : 0;
+          bc.group.rotation.y = theta;
+          bc.group.position.x = (baseX + i * (cab.width + spacing) - minLx) / 1e3;
+          bc.group.position.y = baseY / 1e3;
+          bc.group.position.z = (baseZ - minLz) / 1e3;
+          if (!Number.isFinite(cab.plan?.x) && !laid(cab)) x += cab.width + spacing;
         } else {
-          bc.group.position.x = x / 1e3;
-          bc.group.position.y = 0;
-          x += cab.width + spacing;
-        }
-        bc.group.position.z = (Number.isFinite(cab.plan?.z) ? cab.plan.z : 0) / 1e3;
-        if (cab.plan?.rotDeg && Number.isFinite(cab.plan.rotDeg)) {
-          bc.group.rotation.y = -MathUtils.degToRad(cab.plan.rotDeg);
+          if (laid(cab)) {
+            bc.group.position.x = (cab.layout.x + i * (cab.width + spacing)) / 1e3;
+            bc.group.position.y = cab.layout.y / 1e3;
+          } else {
+            bc.group.position.x = x / 1e3;
+            bc.group.position.y = 0;
+            x += cab.width + spacing;
+          }
+          bc.group.position.z = (Number.isFinite(cab.plan?.z) ? cab.plan.z : 0) / 1e3;
+          if (rotDeg) {
+            bc.group.rotation.y = -MathUtils.degToRad(rotDeg);
+          }
         }
         bc.dims.visible = opts.showDims;
         this.builtWrap.add(bc.group);
@@ -41999,6 +42169,10 @@ var CabinetViewer = class {
       buildRoom3D(opts.room, cabs, S2, this.roomGroup, this.theme);
     }
     const bbox = _tmpBox.setFromObject(this.builtWrap);
+    if (opts.room) {
+      const roomBounds = new Box3().setFromObject(this.roomGroup);
+      if (!roomBounds.isEmpty()) bbox.union(roomBounds);
+    }
     if (!bbox.isEmpty()) {
       bbox.getCenter(this.center);
       const size = bbox.getSize(_tmpVec);
@@ -42037,38 +42211,59 @@ var CabinetViewer = class {
     this.refreshSelectionHighlight();
     this.requestRender();
   }
+  setSelectedRoomItem(wallId, openingId) {
+    if (this.selectedWallId === wallId && this.selectedOpeningId === openingId) return;
+    this.selectedWallId = wallId;
+    this.selectedOpeningId = openingId;
+    this.refreshSelectionHighlight();
+    this.requestRender();
+  }
   refreshSelectionHighlight() {
     this.selectionGroup.children.forEach((child) => disposeObject(child));
     this.selectionGroup.clear();
-    if (!this.selectedCabId) return;
     const isLight = this.theme === "light";
     const selColor = isLight ? "#0284c7" : "#38bdf8";
     const panelColor = isLight ? "#c2590b" : "#fb923c";
-    this.built.forEach((b) => {
-      if (b.group.userData?.cabId !== this.selectedCabId) return;
-      if (this.built.length > 1) {
+    if (this.selectedCabId) {
+      this.built.forEach((b) => {
+        if (b.group.userData?.cabId !== this.selectedCabId) return;
         const box3 = new Box3().setFromObject(b.group);
         if (!box3.isEmpty()) {
           const helper = new Box3Helper(box3, new Color(selColor));
           helper.material.transparent = true;
-          helper.material.opacity = 0.85;
+          helper.material.opacity = 0.88;
           this.selectionGroup.add(helper);
         }
-      }
-      if (this.selectedPanelKey) {
-        b.group.updateWorldMatrix(true, true);
-        b.group.traverse((obj) => {
-          if (obj.userData?.panelKey !== this.selectedPanelKey) return;
-          const pBox = new Box3().setFromObject(obj);
-          if (pBox.isEmpty()) return;
-          pBox.expandByScalar(4e-3);
-          const pHelp = new Box3Helper(pBox, new Color(panelColor));
-          pHelp.material.transparent = true;
-          pHelp.material.opacity = 0.98;
-          this.selectionGroup.add(pHelp);
-        });
-      }
-    });
+        if (this.selectedPanelKey) {
+          b.group.updateWorldMatrix(true, true);
+          b.group.traverse((obj) => {
+            if (obj.userData?.panelKey !== this.selectedPanelKey) return;
+            const pBox = new Box3().setFromObject(obj);
+            if (pBox.isEmpty()) return;
+            pBox.expandByScalar(4e-3);
+            const pHelp = new Box3Helper(pBox, new Color(panelColor));
+            pHelp.material.transparent = true;
+            pHelp.material.opacity = 0.98;
+            this.selectionGroup.add(pHelp);
+          });
+        }
+      });
+    }
+    if (this.selectedWallId || this.selectedOpeningId) {
+      this.roomGroup.updateWorldMatrix(true, true);
+      this.roomGroup.traverse((obj) => {
+        const matchOpening = this.selectedOpeningId && obj.userData?.openingId === this.selectedOpeningId;
+        const matchWall = !this.selectedOpeningId && this.selectedWallId && obj.userData?.wallId === this.selectedWallId && !obj.userData?.openingId;
+        if (!matchOpening && !matchWall) return;
+        const box3 = new Box3().setFromObject(obj);
+        if (box3.isEmpty()) return;
+        box3.expandByScalar(5e-3);
+        const helper = new Box3Helper(box3, new Color(matchOpening ? panelColor : selColor));
+        helper.material.transparent = true;
+        helper.material.opacity = 0.9;
+        this.selectionGroup.add(helper);
+      });
+    }
   }
   setShowDims(v) {
     this.dimsFlag = v;
@@ -42241,24 +42436,140 @@ var CabinetViewer = class {
 function buildRoom3D(room, cabs, S2, root, theme) {
   const grp = new Group();
   grp.scale.setScalar(1e-3);
+  const walls = room.walls ?? [];
+  const wallXs = walls.flatMap((wall) => [wall.x1, wall.x2]);
+  const wallZs = walls.flatMap((wall) => [wall.y1, wall.y2]);
+  const minX = wallXs.length ? Math.min(0, ...wallXs) : 0;
+  const minZ = wallZs.length ? Math.min(0, ...wallZs) : 0;
+  const wallWidth = wallXs.length ? Math.max(...wallXs) - minX : 0;
+  const wallDepth = wallZs.length ? Math.max(...wallZs) - minZ : 0;
+  const floorWidth = wallWidth >= 500 ? wallWidth : 3600;
+  const floorDepth = wallDepth >= 500 ? wallDepth : 3e3;
+  const floorMaxX = wallWidth >= 500 ? Math.max(...wallXs) : minX + floorWidth;
+  const floorMaxZ = wallDepth >= 500 ? Math.max(...wallZs) : minZ + floorDepth;
+  const floorMat = new MeshStandardMaterial({
+    color: theme === "light" ? "#d5dde8" : "#152033",
+    roughness: 0.92,
+    metalness: 0.02
+  });
+  const closedPoly = detectClosedRoomLoop(walls);
+  if (closedPoly && closedPoly.length >= 3) {
+    const shape = new Shape(closedPoly.map((p) => new Vector2(p.x, -p.y)));
+    const geo = new ExtrudeGeometry(shape, { depth: 8, bevelEnabled: false });
+    const floorPoly = new Mesh(geo, floorMat);
+    floorPoly.rotation.x = -Math.PI / 2;
+    floorPoly.position.y = -8;
+    floorPoly.receiveShadow = true;
+    grp.add(floorPoly);
+  } else {
+    const floor = new Mesh(new BoxGeometry(floorWidth, 8, floorDepth), floorMat);
+    floor.position.set((minX + floorMaxX) / 2, -4, (minZ + floorMaxZ) / 2);
+    floor.receiveShadow = true;
+    grp.add(floor);
+  }
   if (room.showWallsIn3D) {
     const wallMat = new MeshStandardMaterial({
-      color: theme === "light" ? "#e2e8f0" : "#1e293b",
-      roughness: 0.9,
+      color: theme === "light" ? "#e2e8f0" : "#223047",
+      roughness: 0.88,
       metalness: 0.02,
       transparent: true,
-      opacity: 0.65
+      opacity: 0.56
     });
-    for (const w of room.walls ?? []) {
-      const dx = w.x2 - w.x1;
-      const dy = w.y2 - w.y1;
-      const len = Math.hypot(dx, dy);
+    const frameMat = new MeshStandardMaterial({
+      color: theme === "light" ? "#475569" : "#94a3b8",
+      roughness: 0.55,
+      metalness: 0.08
+    });
+    const doorLeafMat = new MeshStandardMaterial({
+      color: theme === "light" ? "#c8a982" : "#9c7b56",
+      roughness: 0.65,
+      metalness: 0.04
+    });
+    const winGlassMat = new MeshStandardMaterial({
+      color: "#7dd3fc",
+      roughness: 0.08,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false
+    });
+    const openings = room.openings ?? [];
+    for (const w of walls) {
+      const { nx, ny, len } = wallUnitAndNormal(w, walls);
       if (len < 20) continue;
-      const wall = new Mesh(new BoxGeometry(len, w.height, w.thickness), wallMat);
-      wall.position.set((w.x1 + w.x2) / 2, w.height / 2, (w.y1 + w.y2) / 2 - w.thickness / 2 - 4);
-      wall.rotation.y = -Math.atan2(dy, dx);
-      wall.receiveShadow = true;
-      grp.add(wall);
+      const wallGrp = new Group();
+      const outward = w.thickness / 2 + 2;
+      wallGrp.position.set(w.x1 - nx * outward, 0, w.y1 - ny * outward);
+      wallGrp.rotation.y = -Math.atan2(w.y2 - w.y1, w.x2 - w.x1);
+      wallGrp.userData = { wallId: w.id };
+      const wallOpenings = openings.filter((op) => op.wallId === w.id).map((op) => ({
+        ...op,
+        start: Math.max(0, Math.min(len - 40, op.offsetMm)),
+        end: Math.max(40, Math.min(len, op.offsetMm + op.widthMm))
+      })).sort((a, b) => a.start - b.start);
+      const addWallSeg = (xStart, xEnd, yBot, yTop) => {
+        const segW = xEnd - xStart;
+        const segH = yTop - yBot;
+        if (segW < 5 || segH < 5) return;
+        const m2 = new Mesh(new BoxGeometry(segW, segH, w.thickness), wallMat);
+        m2.position.set(xStart + segW / 2, yBot + segH / 2, 0);
+        m2.receiveShadow = true;
+        m2.userData = { wallId: w.id };
+        wallGrp.add(m2);
+      };
+      let cursor = 0;
+      for (const op of wallOpenings) {
+        if (op.start > cursor) addWallSeg(cursor, op.start, 0, w.height);
+        const opW = Math.max(40, op.end - op.start);
+        const opTop = Math.min(w.height, op.sillMm + op.heightMm);
+        if (op.sillMm > 5) addWallSeg(op.start, op.end, 0, op.sillMm);
+        if (opTop < w.height - 5) addWallSeg(op.start, op.end, opTop, w.height);
+        const opGrp = new Group();
+        opGrp.position.set(op.start + opW / 2, op.sillMm, 0);
+        opGrp.userData = { wallId: w.id, openingId: op.id };
+        const jambT = 36;
+        const jDepth = w.thickness + 16;
+        const leftJamb = new Mesh(new BoxGeometry(jambT, op.heightMm, jDepth), frameMat);
+        leftJamb.position.set(-opW / 2 + jambT / 2, op.heightMm / 2, 0);
+        leftJamb.userData = { wallId: w.id, openingId: op.id };
+        const rightJamb = new Mesh(new BoxGeometry(jambT, op.heightMm, jDepth), frameMat);
+        rightJamb.position.set(opW / 2 - jambT / 2, op.heightMm / 2, 0);
+        rightJamb.userData = { wallId: w.id, openingId: op.id };
+        const topHead = new Mesh(new BoxGeometry(opW, jambT, jDepth), frameMat);
+        topHead.position.set(0, op.heightMm - jambT / 2, 0);
+        topHead.userData = { wallId: w.id, openingId: op.id };
+        opGrp.add(leftJamb, rightJamb, topHead);
+        if (op.kind === "window") {
+          const sill = new Mesh(new BoxGeometry(opW + 40, 32, w.thickness + 36), frameMat);
+          sill.position.set(0, 16, 0);
+          sill.userData = { wallId: w.id, openingId: op.id };
+          const pane = new Mesh(new BoxGeometry(Math.max(40, opW - jambT * 2), Math.max(40, op.heightMm - jambT * 2), 18), winGlassMat);
+          pane.position.set(0, op.heightMm / 2, 0);
+          pane.userData = { wallId: w.id, openingId: op.id };
+          const mullion = new Mesh(new BoxGeometry(24, Math.max(40, op.heightMm - jambT * 2), 28), frameMat);
+          mullion.position.set(0, op.heightMm / 2, 0);
+          mullion.userData = { wallId: w.id, openingId: op.id };
+          opGrp.add(sill, pane, mullion);
+        } else if (op.kind === "door") {
+          const leafW = Math.max(60, opW - jambT * 2);
+          const leafH = Math.max(120, op.heightMm - jambT);
+          const swingLeft = op.swing !== "right";
+          const inwardSign = op.openInward !== false ? 1 : -1;
+          const hingePivot = new Group();
+          hingePivot.position.set(swingLeft ? -leafW / 2 : leafW / 2, 0, outward * inwardSign);
+          hingePivot.rotation.y = (swingLeft ? 1 : -1) * inwardSign * 0.42;
+          const leaf = new Mesh(new BoxGeometry(leafW, leafH, 42), doorLeafMat);
+          leaf.position.set(swingLeft ? leafW / 2 : -leafW / 2, leafH / 2, 0);
+          leaf.castShadow = true;
+          leaf.userData = { wallId: w.id, openingId: op.id };
+          hingePivot.add(leaf);
+          opGrp.add(hingePivot);
+        }
+        wallGrp.add(opGrp);
+        cursor = op.end;
+      }
+      if (cursor < len) addWallSeg(cursor, len, 0, w.height);
+      grp.add(wallGrp);
     }
   }
   for (const f3 of room.fillers ?? []) {

@@ -134,7 +134,7 @@ function toolAssignments(input: number | MachineToolProfile, drillToolDiameter?:
   };
 }
 
-function offsetPolygon(points: [number, number][], offset: number): [number, number][] | null {
+export function offsetPolygon(points: [number, number][], offset: number): [number, number][] | null {
   if (points.length < 3 || !points.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y))) return null;
   const area = points.reduce((sum, [x, y], i) => {
     const [nx, ny] = points[(i + 1) % points.length];

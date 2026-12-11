@@ -4,6 +4,8 @@ import {
   Box,
   CheckCircle2,
   ChevronDown,
+  Cloud,
+  CloudOff,
   Columns2,
   Copy,
   Cpu,
@@ -30,6 +32,7 @@ import {
   PanelRightOpen,
   PencilRuler,
   Plus,
+  QrCode,
   Ruler,
   Save,
   Settings2,
@@ -39,8 +42,21 @@ import {
   Trash2,
   UnfoldVertical,
   UserRound,
+  Wifi,
   X,
 } from "lucide-react";
+import { onAuthStateChanged, type User as FirebaseUser } from "firebase/auth";
+import {
+  auth,
+  ensureUserProfileDoc,
+  listCloudProjects,
+  loadProjectFromCloud,
+  saveProjectToCloud,
+  signInWithGoogle,
+  signOutFirebase,
+  type CloudProjectSummary,
+} from "./lib/firebase";
+import { useRealtimeSync } from "./lib/realtimeSync";
 import type { Cabinet, ColumnSpec, Customer, PanelItem, ProjectInfo, ProjectStatus, Settings, User } from "./types";
 import { normalizeBomCurrency, sanitizeBomUnitCosts } from "./lib/bomCosting";
 import {
@@ -95,13 +111,14 @@ import { SettingsTab } from "./tabs/SettingsTab";
 import { BomTab } from "./tabs/BomTab";
 import { PlanTab } from "./tabs/PlanTab";
 import { RoomPlannerTab } from "./tabs/RoomPlannerTab";
+import { ShopFloorTab } from "./tabs/ShopFloorTab";
 import { findRoomPlacement } from "./lib/roomPlanner";
 
-type LegacyTabId = "project" | "edit" | "view3d" | "view2d" | "plan" | "room3d" | "cut" | "nest" | "drill" | "cnc" | "dxf" | "bom" | "settings";
+type LegacyTabId = "project" | "edit" | "view3d" | "view2d" | "plan" | "room3d" | "cut" | "nest" | "bom" | "shop" | "drill" | "cnc" | "dxf" | "settings";
 type StageId = "design" | "layout" | "nest" | "cam";
 type DesignView = "studio" | "project" | "settings";
 type LayoutView = "view3d" | "view2d" | "plan" | "room3d";
-type NestView = "cut" | "nest" | "bom";
+type NestView = "cut" | "nest" | "bom" | "shop";
 type CamView = "drill" | "cnc" | "dxf";
 
 const EMPTY_PANELS: PanelItem[] = [];
@@ -160,6 +177,7 @@ const DOC_TABS: DocTabDef[] = [
   { id: "cut", stage: "nest", sub: "cut", label: "Cut List", icon: <LayoutList size={12} /> },
   { id: "nest", stage: "nest", sub: "nest", label: "Sheet Nesting", icon: <Package size={12} /> },
   { id: "bom", stage: "nest", sub: "bom", label: "BOM & Costing", icon: <FolderKanban size={12} /> },
+  { id: "shop", stage: "nest", sub: "shop", label: "Shop Floor", icon: <QrCode size={12} /> },
   { id: "drill", stage: "cam", sub: "drill", label: "Drilling Map", icon: <Crosshair size={12} /> },
   { id: "cnc", stage: "cam", sub: "cnc", label: "CNC Sim", icon: <Cpu size={12} /> },
   { id: "dxf", stage: "cam", sub: "dxf", label: "DXF & Preflight", icon: <FolderDown size={12} /> },
@@ -326,7 +344,21 @@ export default function App() {
   } | null>(null);
   const [saveAsDialog, setSaveAsDialog] = useState<{ open: boolean; value: string } | null>(null);
   const [nestSummary, setNestSummary] = useState<{ sheets: number; avgUtil: number } | null>(null);
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const [cloudProjectsOpen, setCloudProjectsOpen] = useState(false);
+  const [cloudProjects, setCloudProjects] = useState<CloudProjectSummary[]>([]);
+  const [cloudBusy, setCloudBusy] = useState(false);
   const uiTheme = useUiTheme();
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      setFirebaseUser(user);
+      if (user) {
+        void ensureUserProfileDoc(user).catch(() => {});
+      }
+    });
+    return () => unsub();
+  }, []);
 
   const showToast = useCallback((text: string, tone: "ok" | "warn" | "err" = "ok") => {
     setToast({ text, tone });
@@ -520,10 +552,6 @@ export default function App() {
   }, []);
 
   const setCabinets = useCallback((fn: (c: Cabinet[]) => Cabinet[]) => setCabinetsState(fn), []);
-  const updateCabinet = useCallback(
-    (id: string, fn: (c: Cabinet) => Cabinet) => setCabinetsState((prev) => prev.map((c) => (c.id === id ? fn(c) : c))),
-    [],
-  );
   const setCustomers = useCallback((fn: (c: Customer[]) => Customer[]) => setCustomersState(fn), []);
 
   const stateRef = useRef({
@@ -539,6 +567,40 @@ export default function App() {
     cutListOverrides,
   });
   stateRef.current = { settings, cabinets, project, customers, library, grain, rotation, skipNest, sizeOverride, cutListOverrides };
+
+  const activeUserDisplay = users.find((u) => u.id === activeUserId)?.name ?? "User";
+  const {
+    connected: wsConnected,
+    presence: wsPresence,
+    emitCabinetParams,
+    emitRoomMove,
+  } = useRealtimeSync(
+    project.name || "Untitled Project",
+    firebaseUser?.displayName || activeUserDisplay,
+    useCallback((remoteCab: Cabinet) => {
+      setCabinetsState((prev) => prev.map((c) => (c.id === remoteCab.id ? migrateCabinet(remoteCab) : c)));
+    }, []),
+    useCallback((cabinetId: string, snappedPlan: { x: number; z: number; rotDeg: number }) => {
+      setCabinetsState((prev) =>
+        prev.map((c) => (c.id === cabinetId ? { ...c, plan: { ...c.plan, ...snappedPlan } } : c)),
+      );
+    }, []),
+  );
+
+  const updateCabinet = useCallback(
+    (id: string, fn: (c: Cabinet) => Cabinet) => {
+      const existing = stateRef.current.cabinets.find((c) => c.id === id);
+      const updated = existing ? fn(existing) : null;
+      setCabinetsState((prev) => prev.map((c) => (c.id === id ? (updated ?? fn(c)) : c)));
+      if (updated) {
+        emitCabinetParams(updated, stateRef.current.settings);
+        if (updated.plan !== existing?.plan) {
+          emitRoomMove(updated, stateRef.current.project.room);
+        }
+      }
+    },
+    [emitCabinetParams, emitRoomMove],
+  );
 
   const deletedUserIdsRef = useRef<Set<string>>(new Set());
 
@@ -683,7 +745,7 @@ export default function App() {
     } else if (target === "view3d" || target === "view2d" || target === "plan" || target === "room3d") {
       setStage("layout");
       setLayoutView(target);
-    } else if (target === "cut" || target === "nest" || target === "bom") {
+    } else if (target === "cut" || target === "nest" || target === "bom" || target === "shop") {
       setStage("nest");
       setNestView(target);
     } else {
@@ -770,8 +832,9 @@ export default function App() {
           showToast(`Could not add ${cab.name}: no clear placement fits in the room. Increase the room size or move existing cabinets.`, "warn");
           return;
         }
+        const isWallType = cab.type === "wall" || cab.type === "openWall" || cab.type === "cornerWall";
         cab.plan = { x: placement.x, z: placement.z };
-        cab.layout = { x: placement.x, y: 0 };
+        cab.layout = { x: placement.x, y: isWallType ? 1400 : 0 };
         setCabinetsState((current) => [...current, cab]);
         setSelectedId(cab.id);
         setSelectedZone(null);
@@ -1008,9 +1071,75 @@ export default function App() {
     }
   };
 
+  const handleCloudSignIn = useCallback(async () => {
+    try {
+      await signInWithGoogle();
+      showToast("Signed in to Cloud workspace.", "ok");
+    } catch {
+      showToast("Cloud sign-in was cancelled or blocked by popup settings.", "warn");
+    }
+  }, [showToast]);
+
+  const handleSaveToCloud = useCallback(async () => {
+    if (!firebaseUser) {
+      await handleCloudSignIn();
+      return;
+    }
+    setCloudBusy(true);
+    try {
+      await saveProjectToCloud(firebaseUser, project.name || "Untitled Project", project, cabinets, settings);
+      showToast(`Saved "${project.name || "Untitled Project"}" to Cloud.`, "ok");
+    } catch (err) {
+      showToast("Cloud save failed: " + (err instanceof Error ? err.message : String(err)), "err");
+    } finally {
+      setCloudBusy(false);
+    }
+  }, [cabinets, firebaseUser, handleCloudSignIn, project, settings, showToast]);
+
+  const handleOpenCloudProjects = useCallback(async () => {
+    if (!firebaseUser) {
+      await handleCloudSignIn();
+      return;
+    }
+    setCloudBusy(true);
+    setCloudProjectsOpen(true);
+    try {
+      const list = await listCloudProjects(firebaseUser);
+      setCloudProjects(list);
+    } catch {
+      showToast("Could not load Cloud projects.", "err");
+    } finally {
+      setCloudBusy(false);
+    }
+  }, [firebaseUser, handleCloudSignIn, showToast]);
+
+  const handleLoadCloudProject = useCallback(
+    async (projectId: string) => {
+      if (!firebaseUser) return;
+      setCloudBusy(true);
+      try {
+        const res = await loadProjectFromCloud(firebaseUser, projectId);
+        if (res) {
+          setCabinetsState((res.cabinets ?? []).map(migrateCabinet));
+          setSettingsState(migrateSettings(res.settings));
+          setProjectState((prev) => sanitizeProject({ ...prev, ...res.project }));
+          setSelectedId(res.cabinets[0]?.id ?? null);
+          setSelectedZone(null);
+          setCloudProjectsOpen(false);
+          showToast(`Loaded "${res.project.name || projectId}" from Cloud.`, "ok");
+        }
+      } catch {
+        showToast("Could not load selected Cloud project.", "err");
+      } finally {
+        setCloudBusy(false);
+      }
+    },
+    [firebaseUser, showToast],
+  );
+
   const activeUserName = users.find((u) => u.id === activeUserId)?.name ?? "User";
   const lastSavedLabel = lastSavedAt ? lastSavedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—";
-  const showExplorer = stage === "design" || stage === "layout";
+  const showExplorer = stage === "design" || (stage === "layout" && layoutView !== "room3d");
   const activeCab = cabinets.find((c) => c.id === selectedId) ?? cabinets[0] ?? null;
 
   const activeDocId: LegacyTabId =
@@ -1168,6 +1297,48 @@ export default function App() {
         </div>
       )}
 
+      {cloudProjectsOpen && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/60 p-4">
+          <div className="w-full max-w-[480px] rounded-md border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#0b1322] p-5 shadow-2xl space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-[15px] font-bold text-ink-100 flex items-center gap-2">
+                <Cloud size={16} className="text-sky-600 dark:text-sky-400" />
+                Cloud Projects
+              </h3>
+              <button type="button" onClick={() => setCloudProjectsOpen(false)} className="text-ink-400 hover:text-ink-100">
+                <X size={15} />
+              </button>
+            </div>
+            {cloudBusy && <p className="text-[12px] text-ink-400">Syncing with Cloud…</p>}
+            {!cloudBusy && cloudProjects.length === 0 && (
+              <p className="text-[12px] text-ink-400">No cloud projects saved yet for this account.</p>
+            )}
+            <div className="max-h-72 overflow-y-auto divide-y divide-slate-200 dark:divide-white/[0.08] rounded border border-slate-200 dark:border-white/[0.08]">
+              {cloudProjects.map((cp) => (
+                <button
+                  key={cp.id}
+                  type="button"
+                  onClick={() => void handleLoadCloudProject(cp.id)}
+                  className="flex w-full items-center justify-between px-3 py-2 text-left hover:bg-sky-50 dark:hover:bg-sky-400/10"
+                >
+                  <div>
+                    <div className="text-[12.5px] font-semibold text-ink-100">{cp.name}</div>
+                    <div className="text-[11px] text-ink-400 capitalize">{cp.status} · {cp.cabinetCount} cabinets</div>
+                  </div>
+                  <span className="text-[11px] font-medium text-sky-600 dark:text-sky-400">Open →</span>
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <Btn size="sm" variant="primary" disabled={cloudBusy} onClick={() => void handleSaveToCloud()}>
+                <Cloud size={12} /> Save Current Project
+              </Btn>
+              <Btn size="sm" variant="ghost" onClick={() => setCloudProjectsOpen(false)}>Close</Btn>
+            </div>
+          </div>
+        </div>
+      )}
+
       {dragOver && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-white/90 dark:bg-ink-950/85 pointer-events-none">
           <div className="rounded-md border-2 border-dashed border-sky-500 bg-sky-500/10 px-10 py-12 text-center">
@@ -1208,6 +1379,8 @@ export default function App() {
                     <button type="button" onClick={() => { setCadMenuOpen(null); fileRef.current?.click(); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><FolderOpen size={13} /> Open .json…</button>
                     <button type="button" onClick={() => { setCadMenuOpen(null); saveProject(false); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><Save size={13} /> Export .json</button>
                     <button type="button" onClick={() => { setCadMenuOpen(null); saveProject(true); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><Save size={13} /> Save As…</button>
+                    <button type="button" onClick={() => { setCadMenuOpen(null); void handleSaveToCloud(); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><Cloud size={13} /> Save to Cloud</button>
+                    <button type="button" onClick={() => { setCadMenuOpen(null); void handleOpenCloudProjects(); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><FolderKanban size={13} /> Cloud Projects…</button>
                     <button type="button" onClick={() => { setCadMenuOpen(null); shareLink(); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"><Link2 size={13} /> Copy Share Link</button>
                   </div>
                 )}
@@ -1279,6 +1452,7 @@ export default function App() {
                     <button type="button" onClick={() => { setCadMenuOpen(null); navigateToLegacyTab("cut"); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]">Cut List</button>
                     <button type="button" onClick={() => { setCadMenuOpen(null); navigateToLegacyTab("nest"); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]">Sheet Nesting</button>
                     <button type="button" onClick={() => { setCadMenuOpen(null); navigateToLegacyTab("bom"); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]">BOM & Costing</button>
+                    <button type="button" onClick={() => { setCadMenuOpen(null); navigateToLegacyTab("shop"); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]">Shop Floor Labels</button>
                     <button type="button" onClick={() => { setCadMenuOpen(null); navigateToLegacyTab("drill"); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]">Drilling Map</button>
                     <button type="button" onClick={() => { setCadMenuOpen(null); navigateToLegacyTab("cnc"); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]">CNC Toolpath Sim</button>
                     <button type="button" onClick={() => { setCadMenuOpen(null); navigateToLegacyTab("dxf"); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]">DXF Export & Preflight</button>
@@ -1339,6 +1513,27 @@ export default function App() {
             >
               {uiTheme === "dark" ? <Sun size={13} className="text-sky-300" /> : <Moon size={13} className="text-slate-700" />}
             </button>
+
+            {wsConnected && (
+              <span
+                title={`Real-time session synced (${wsPresence.length || 1} active)`}
+                className="hidden sm:inline-flex items-center gap-1 rounded-[4px] border border-emerald-400/35 bg-emerald-500/10 px-2 py-0.5 text-[10.5px] font-medium text-emerald-700 dark:text-emerald-300"
+              >
+                <Wifi size={11} />
+                <span>{wsPresence.length || 1} live</span>
+              </span>
+            )}
+
+            <Btn
+              size="sm"
+              variant="default"
+              disabled={cloudBusy}
+              onClick={() => void (firebaseUser ? handleOpenCloudProjects() : handleCloudSignIn())}
+              title={firebaseUser ? "Manage Cloud Projects" : "Sign in with Google for Cloud Sync"}
+            >
+              {firebaseUser ? <Cloud size={12} className="text-sky-600 dark:text-sky-400" /> : <CloudOff size={12} className="text-ink-400" />}
+              <span className="hidden md:inline">{firebaseUser ? "Cloud" : "Sign in"}</span>
+            </Btn>
 
             <Btn
               size="sm"
@@ -1435,6 +1630,44 @@ export default function App() {
                   >
                     <Settings2 size={14} className="text-ink-400" /> Machine & Shop Settings
                   </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      void handleSaveToCloud();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"
+                  >
+                    <Cloud size={14} className="text-sky-600 dark:text-sky-400" /> {firebaseUser ? "Save Project to Cloud" : "Sign in for Cloud Sync"}
+                  </button>
+                  {firebaseUser && (
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          void handleOpenCloudProjects();
+                        }}
+                        className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-ink-100"
+                      >
+                        <FolderKanban size={14} className="text-ink-400" /> Cloud Projects…
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          void signOutFirebase();
+                        }}
+                        className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] text-ink-300 hover:bg-slate-100 dark:hover:bg-white/[0.06]"
+                      >
+                        <CloudOff size={14} className="text-ink-400" /> Sign out Cloud
+                      </button>
+                    </>
+                  )}
 
                   <div className="my-1 border-t border-slate-200 dark:border-white/[0.06]" />
 
@@ -1965,6 +2198,7 @@ export default function App() {
                 setDesignView("studio");
               }}
               onDropCatalogPreset={(payload) => addCabinetFromCatalog(payload, { placeInRoom: true })}
+              onNavigateToManufacturing={() => navigateToLegacyTab("cut")}
             />
           )}
 
@@ -2021,6 +2255,21 @@ export default function App() {
             />
           )}
 
+          {stage === "nest" && nestView === "shop" && (
+            <ShopFloorTab
+              cabinets={cabinets}
+              settings={settings}
+              project={project}
+              panels={panels}
+              grain={grain}
+              rotation={rotation}
+              skipNest={skipNest}
+              sizeOverride={sizeOverride}
+              cutListOverrides={cutListOverrides}
+              firebaseUser={firebaseUser}
+            />
+          )}
+
           {stage === "cam" && camView === "drill" && (
             <DrillTab
               cabinets={cabinets}
@@ -2045,6 +2294,8 @@ export default function App() {
               skipNest={skipNest}
               sizeOverride={sizeOverride}
               cutListOverrides={cutListOverrides}
+              project={project}
+              setProject={setProjectState}
             />
           )}
 

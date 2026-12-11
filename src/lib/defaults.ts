@@ -136,6 +136,33 @@ export function migrateSettings(raw: Partial<Settings> | undefined | null): Sett
   base.machineProfiles = savedMachineProfiles
     .filter((profile) => profile && typeof profile.id === "string")
     .map((profile) => {
+      if (profile.customConfigured === true || profile.toolLibraryId === "custom-cnc-v1") {
+        const fallbackTools = defaultMachineTools();
+        const tools = Array.from({ length: 12 }, (_, index) => {
+          const toolNumber = index + 1;
+          const savedTool = Array.isArray(profile.tools)
+            ? profile.tools.find((tool) => tool.toolNumber === toolNumber)
+            : undefined;
+          return { ...fallbackTools[index]!, ...(savedTool ?? {}), toolNumber };
+        });
+        const validControllers = new Set(["grbl", "mach3", "linuxcnc", "syntec-atc", "artcam-atc", "iso-tap"]);
+        const controller = validControllers.has(profile.controller) ? profile.controller : ("syntec-atc" as const);
+        const activeCutTool = tools.find((tool) =>
+          tool.toolNumber === profile.activeCutToolNumber && tool.enabled && tool.kind === "router",
+        ) ?? tools.find((tool) => tool.enabled && tool.kind === "router") ?? tools[0];
+        return {
+          ...profile,
+          id: profile.id || uid(),
+          name: typeof profile.name === "string" && profile.name.trim() ? profile.name.trim() : "Custom CNC Machine",
+          customConfigured: true,
+          controller,
+          tools,
+          activeCutToolNumber: activeCutTool?.toolNumber ?? 1,
+          activeDrillToolNumber: tools.some((tool) =>
+            tool.toolNumber === profile.activeDrillToolNumber && tool.enabled && tool.kind === "drill",
+          ) ? profile.activeDrillToolNumber : 0,
+        };
+      }
       if (profile.toolLibraryId === ARTCAM_TDB_TOOL_LIBRARY_ID) {
         const defaults = defaultMachineTools();
         const tools = Array.from({ length: 12 }, (_, index) => {
@@ -336,8 +363,8 @@ export function migrateSettings(raw: Partial<Settings> | undefined | null): Sett
       profile.activeDrillToolNumber = activeDrillTool.toolNumber;
     }
 
-    const firstTool = profile.toolLibraryId === ARTCAM_TDB_TOOL_LIBRARY_ID
-      ? profile.tools.find((tool) => tool.toolNumber === profile.activeCutToolNumber)!
+    const firstTool = (profile.toolLibraryId === ARTCAM_TDB_TOOL_LIBRARY_ID || profile.customConfigured === true || profile.toolLibraryId === "custom-cnc-v1")
+      ? (profile.tools.find((tool) => tool.toolNumber === profile.activeCutToolNumber) ?? profile.tools.find((tool) => tool.enabled && tool.kind === "router") ?? profile.tools[0]!)
       : profile.tools.find((tool) => tool.toolNumber === 1)!;
     profile.toolDiameter = firstTool.diameter;
     profile.maxStepDown = firstTool.maxStepDown;

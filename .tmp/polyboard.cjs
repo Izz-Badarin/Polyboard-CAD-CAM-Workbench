@@ -28,45 +28,58 @@ var import_node_fs = require("node:fs");
 var import_node_path = require("node:path");
 
 // src/lib/atcTools.ts
-var ATC_TDB_TOOL_LIBRARY_ID = "atc-tools-tdb-v1";
-var ATC_OPERATION_TOOLING_RULES_ID = "atc-t3-clear-t4-cut-t5-clamp-drill-v3";
-var ATC_T3_LINEAR_CLEAR_TOOL_NUMBER = 3;
-var ATC_T3_LINEAR_CLEAR_DEPTH = 8;
+var ATC_TDB_TOOL_LIBRARY_ID = "atc-tools-tdb-v2";
+var ATC_OPERATION_TOOLING_RULES_ID = "atc-t5-clear-t4-cut-configurable-clamp-v5";
+var ATC_T5_LINEAR_CLEAR_TOOL_NUMBER = 5;
+var ATC_T5_LINEAR_CLEAR_DEPTH = 8;
 var ATC_T4_CUT_TOOL_NUMBER = 4;
-var ATC_T5_CLAMP_DRILL_TOOL_NUMBER = 5;
+var ATC_T5_TOOL_NUMBER = 5;
 var ATC_SHELF_DRAWER_HOLE_DEPTH = 12;
 var ATC_DRAWER_SLOT_DEPTH = 10;
 var ATC_DEFAULT_STEPOVER_PERCENT = 40;
 var ATC_MM_PER_SECOND_TO_MM_PER_MINUTE = 60;
 var ATC_TOOL_LIBRARY = [
-  { toolNumber: 1, name: "End Mill 3mm", diameter: 3, sourceValue: 13, sourceStepOverMm: 1.2, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 60, sourcePlungeRateMmPerSec: 40, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
-  { toolNumber: 2, name: "End Mill 12.7 mm", diameter: 12.7, sourceValue: 5, sourceStepOverMm: 3.175, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 200, sourcePlungeRateMmPerSec: 70, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
-  { toolNumber: 3, name: "End Mill 6 mm", diameter: 6, sourceValue: 12, sourceStepOverMm: 2.4, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 60, sourcePlungeRateMmPerSec: 40, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
-  { toolNumber: 4, name: "End Mill 4mm", diameter: 4, sourceValue: 13, sourceStepOverMm: 1.6, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 60, sourcePlungeRateMmPerSec: 40, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
-  { toolNumber: 5, name: "End Mill 5. mm", diameter: 5, sourceValue: 13, sourceStepOverMm: 2, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 60, sourcePlungeRateMmPerSec: 40, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
-  { toolNumber: 6, name: "End Mill 6 mm", diameter: 6, sourceValue: 12, sourceStepOverMm: 2.4, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 60, sourcePlungeRateMmPerSec: 40, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
-  { toolNumber: 7, name: "1/2X6X21 R1.6", diameter: 6, sourceValue: 5, sourceStepOverMm: 2.4, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 150, sourcePlungeRateMmPerSec: 70, sourceDescription: "BIT TO MAKE CURVED" },
-  { toolNumber: 8, name: "Roundover 9.525mm", diameter: 9.525, sourceValue: 5, sourceStepOverMm: 0.667, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 80, sourcePlungeRateMmPerSec: 40, sourceDescription: "An example Roundover tool. Edit the parameters to suit the tool you are using." },
-  { toolNumber: 9, name: "Ball Nose 6 mm", diameter: 6, sourceValue: 6, sourceStepOverMm: 0.72, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 60, sourcePlungeRateMmPerSec: 40, sourceDescription: "Ball nosed tools are generally used for 3D Finish Machining, some V-carve applications and occasionally for roughing." },
-  { toolNumber: 10, name: "End Mill 19.05 mm", diameter: 19.05, sourceValue: 6, sourceStepOverMm: 6.668, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 100, sourcePlungeRateMmPerSec: 50, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
-  { toolNumber: 11, name: "V-Bit 32 mm 90 degree", diameter: 32, sourceValue: 7, sourceStepOverMm: 8, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 70, sourcePlungeRateMmPerSec: 40, sourceDescription: "V-Bit tools are generally used for engraving V-style letters and for clearing backgrounds." },
-  { toolNumber: 12, name: "HAND 38", diameter: 38, sourceValue: 25, sourceStepOverMm: 13.3, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 100, sourcePlungeRateMmPerSec: 50 }
+  { toolNumber: 3, name: "T3 End Mill 12.7 mm", diameter: 12.7, toolShape: "end-mill", sourceStepOverMm: 3.175, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 100, sourcePlungeRateMmPerSec: 75, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
+  { toolNumber: 4, name: "T4 End Mill 4mm", diameter: 4, toolShape: "end-mill", sourceStepOverMm: 1.6, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 100, sourcePlungeRateMmPerSec: 75, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
+  { toolNumber: 5, name: "T5 End Mill 5 mm", diameter: 5, toolShape: "end-mill", sourceStepOverMm: 2, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 100, sourcePlungeRateMmPerSec: 75, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
+  { toolNumber: 6, name: "T6 Ball Nose 6 mm", diameter: 6, toolShape: "ball-nose", sourceStepOverMm: 0.72, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 100, sourcePlungeRateMmPerSec: 75, sourceDescription: "Ball nosed tools are generally used for 3D finish machining." },
+  { toolNumber: 9, name: "T9 Roundover 9.525mm", diameter: 9.525, toolShape: "roundover", sourceStepOverMm: 0.667, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 150, sourcePlungeRateMmPerSec: 70, sourceDescription: "An example Roundover tool. Edit the parameters to suit the tool you are using." },
+  { toolNumber: 10, name: "T10 End Mill 19.05 mm", diameter: 19.05, toolShape: "end-mill", sourceStepOverMm: 6.668, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 200, sourcePlungeRateMmPerSec: 100, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
+  { toolNumber: 11, name: "T11 V-Bit 32 mm 90 degree", diameter: 32, toolShape: "v-bit", sourceStepOverMm: 7.5, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 100, sourcePlungeRateMmPerSec: 50, sourceDescription: "V-Bit tools are generally used for engraving V-style letters." },
+  { toolNumber: 12, name: "T12 HAND 38", diameter: 38, toolShape: "hand", sourceStepOverMm: 13.3, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 100, sourcePlungeRateMmPerSec: 50 }
 ];
 function createSyntecAtcProfile(id) {
-  const tools = ATC_TOOL_LIBRARY.map((tool) => ({
-    ...tool,
-    kind: tool.toolNumber === ATC_T5_CLAMP_DRILL_TOOL_NUMBER ? "drill" : "router",
-    enabled: tool.toolNumber === ATC_T3_LINEAR_CLEAR_TOOL_NUMBER || tool.toolNumber === ATC_T4_CUT_TOOL_NUMBER || tool.toolNumber === ATC_T5_CLAMP_DRILL_TOOL_NUMBER,
-    maxStepDown: tool.sourceValue ?? 0,
-    stepOverPercent: tool.sourceStepOverMm != null ? tool.sourceStepOverMm / tool.diameter * 100 : ATC_DEFAULT_STEPOVER_PERCENT,
-    spindleSpeed: tool.sourceSpindleSpeedRpm ?? 0,
-    feedRate: (tool.sourceFeedRateMmPerSec ?? 0) * ATC_MM_PER_SECOND_TO_MM_PER_MINUTE,
-    plungeRate: (tool.sourcePlungeRateMmPerSec ?? 0) * ATC_MM_PER_SECOND_TO_MM_PER_MINUTE
-  }));
+  const tools = Array.from({ length: 12 }, (_, index) => {
+    const toolNumber = index + 1;
+    const source = ATC_TOOL_LIBRARY.find((tool) => tool.toolNumber === toolNumber);
+    if (!source) return {
+      toolNumber,
+      name: "",
+      kind: "router",
+      toolShape: "unknown",
+      enabled: false,
+      diameter: 0,
+      maxStepDown: 0,
+      stepOverPercent: ATC_DEFAULT_STEPOVER_PERCENT,
+      spindleSpeed: 0,
+      feedRate: 0,
+      plungeRate: 0
+    };
+    return {
+      ...source,
+      kind: "router",
+      enabled: toolNumber === ATC_T4_CUT_TOOL_NUMBER || toolNumber === ATC_T5_TOOL_NUMBER,
+      maxStepDown: 0,
+      stepOverPercent: source.sourceStepOverMm != null ? source.sourceStepOverMm / source.diameter * 100 : ATC_DEFAULT_STEPOVER_PERCENT,
+      spindleSpeed: source.sourceSpindleSpeedRpm ?? 0,
+      feedRate: (source.sourceFeedRateMmPerSec ?? 0) * ATC_MM_PER_SECOND_TO_MM_PER_MINUTE,
+      plungeRate: (source.sourcePlungeRateMmPerSec ?? 0) * ATC_MM_PER_SECOND_TO_MM_PER_MINUTE
+    };
+  });
   const firstTool = tools.find((tool) => tool.toolNumber === ATC_T4_CUT_TOOL_NUMBER);
   return {
     id,
-    name: "Syntec ATC \xB7 ATC TOOLS.tdb",
+    name: "Syntec ATC \xB7 ATC CNC.tdb",
     controller: "syntec-atc",
     toolLibraryId: ATC_TDB_TOOL_LIBRARY_ID,
     operationToolingId: ATC_OPERATION_TOOLING_RULES_ID,
@@ -79,7 +92,7 @@ function createSyntecAtcProfile(id) {
     rapidRate: 0,
     tools,
     activeCutToolNumber: ATC_T4_CUT_TOOL_NUMBER,
-    activeDrillToolNumber: ATC_T5_CLAMP_DRILL_TOOL_NUMBER
+    activeDrillToolNumber: 0
   };
 }
 
@@ -676,6 +689,7 @@ function defaultRoomConfig(preset = "straight") {
   return applyRoomPreset(preset, {
     preset,
     walls: [],
+    openings: [],
     fillers: [],
     countertop: {
       enabled: true,
@@ -691,8 +705,12 @@ function defaultRoomConfig(preset = "straight") {
     continuousPlinth: true,
     snapToWall: true,
     snapToNeighbor: true,
+    snapToGrid: true,
+    snapGridMm: 25,
+    cabinetClearanceMm: 0,
     showWallsIn3D: true,
-    showCountertopIn3D: true
+    showCountertopIn3D: true,
+    showDimensions: true
   });
 }
 function applyRoomPreset(preset, prev) {
@@ -719,7 +737,13 @@ function applyRoomPreset(preset, prev) {
       { id: "wall-back", label: "Back Wall", x1: 0, y1: 0, x2: 3600, y2: 0, height: 2400, thickness: 120 }
     ];
   }
-  return { ...base, preset, walls };
+  const wallIds = new Set(walls.map((w) => w.id));
+  return {
+    ...base,
+    preset,
+    walls,
+    openings: (base.openings ?? []).filter((op) => wallIds.has(op.wallId))
+  };
 }
 var BASE_TYPES = /* @__PURE__ */ new Set(["base", "doorBase", "sinkBase", "cooktopBase", "cornerBase", "baseDoorFixed", "L", "C", "custom"]);
 function computeAutoCountertopRuns(cabs, room) {
@@ -1092,11 +1116,33 @@ var DEFAULT_SETTINGS = {
     tabThickness: 2,
     playbackSpeed: 1,
     showToolEnvelope: true,
-    showTabMarkers: true
+    showTabMarkers: true,
+    controller: "syntec-atc",
+    emitMetricG21: true,
+    workOffset: "G54",
+    rampEnabled: true,
+    rampLengthMm: 24,
+    holdDownMode: "tabs",
+    onionSkinMm: 0.3,
+    useCannedDrill: false,
+    vacuumControl: false,
+    parkMode: "safe-z",
+    optimizeRapids: true,
+    viewMode: "2d",
+    machineHomeX: 0,
+    machineHomeY: 3e3,
+    machineParkZ: 100
   },
   toolpathValidationRecords: [],
   manufacturingMethods: defaultManufacturingMethods(),
-  activeMethodId: DEFAULT_METHOD_ID
+  activeMethodId: DEFAULT_METHOD_ID,
+  materialSheets: {
+    plywood: { w: 2440, h: 1220 },
+    back: { w: 2440, h: 1220 },
+    mdf: { w: 2440, h: 1220 }
+  },
+  offcutLibrary: [],
+  useSavedOffcuts: false
 };
 function wastePctOf(S) {
   const v = Number(S?.bomWastePct);
@@ -3795,15 +3841,29 @@ function placedOutline(pp) {
   ];
   return pp.rotated ? base.map(([x, y]) => rotPoint(x, y, p.w)) : base;
 }
-function sheetDimsFor(material, S) {
+function sheetDimsFor(material, S, matId) {
   if (material === "mdf" && S.mdfSheet === "3050x1220") return { w: 3050, h: 1220 };
+  if (S.sheetW !== 2440 || S.sheetH !== 1220) {
+    return { w: S.sheetW, h: S.sheetH };
+  }
+  if (material === "plywood" && matId) {
+    const pm = plyMaterialById(S, matId);
+    if (pm.sheetW && pm.sheetH && Number.isFinite(pm.sheetW) && Number.isFinite(pm.sheetH) && pm.sheetW >= 200 && pm.sheetH >= 200) {
+      return { w: pm.sheetW, h: pm.sheetH };
+    }
+  }
+  const configured = material === "plywood" || material === "back" || material === "mdf" ? S.materialSheets?.[material] : void 0;
+  if (configured && Number.isFinite(configured.w) && Number.isFinite(configured.h) && configured.w >= 200 && configured.h >= 200) {
+    return { w: configured.w, h: configured.h };
+  }
   return { w: S.sheetW, h: S.sheetH };
 }
 var SHEET_3050_TAG = "@3050";
 function dimsForGroup(key, S) {
   const segs = key.split("@");
   if (segs[0] === "mdf" && segs[3] === "3050") return { w: 3050, h: 1220 };
-  return sheetDimsFor(segs[0], S);
+  const matId = segs[2] && segs[2] !== "def" ? segs[2] : null;
+  return sheetDimsFor(segs[0], S, matId);
 }
 var NEST_ORIGIN_EDGE_CLEARANCE = 25;
 var NEST_OTHER_EDGE_CLEARANCE = 4;
@@ -3955,15 +4015,19 @@ function refineSheetRemnants(sheets, itemsIn, SW, SH, packW, packH, clr, allowRo
 var SORTS = {
   height_desc: (a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h) || b.w * b.h - a.w * a.h,
   height_width: (a, b) => b.h - a.h || b.w - a.w,
-  area_desc: (a, b) => b.w * b.h - a.w * a.h,
+  area_desc: (a, b) => b.w * b.h - a.w * a.h || Math.max(b.w, b.h) - Math.max(a.w, a.h),
   width_desc: (a, b) => b.w - a.w || b.h - a.h,
-  max_side: (a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h),
-  perimeter: (a, b) => 2 * (b.w + b.h) - 2 * (a.w + a.h)
+  max_side: (a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h) || b.w * b.h - a.w * a.h,
+  min_side: (a, b) => Math.min(b.w, b.h) - Math.min(a.w, a.h) || Math.max(b.w, b.h) - Math.max(a.w, a.h),
+  diff_desc: (a, b) => Math.abs(b.w - b.h) - Math.abs(a.w - a.h) || b.w * b.h - a.w * a.h,
+  perimeter: (a, b) => 2 * (b.w + b.h) - 2 * (a.w + a.h) || b.w * b.h - a.w * a.h
 };
 var SHELF_SORTS = ["height_desc", "height_width", "area_desc", "width_desc", "max_side", "perimeter"];
 var MR_SORTS = ["area_desc", "height_desc", "width_desc", "perimeter"];
+var CORE_MR_SORTS = ["area_desc", "height_desc", "width_desc", "perimeter", "max_side", "min_side", "diff_desc"];
 var FFD_SORTS = ["area_desc", "height_desc", "max_side"];
-var MR_HEUR = ["BAF", "BSSF", "BLSF", "WSSF"];
+var MR_HEUR = ["CP", "BL", "BAF", "BSSF", "BLSF", "WSSF"];
+var SMART_HEUR = ["CP", "BL", "BSSF", "BAF", "WSSF"];
 var REMNANT_HEURISTICS = ["BAF", "BSSF", "BLSF"];
 var GUILLOTINE_SPLITS = ["SAS", "SLAS"];
 function randomMaxRectsTrials(itemCount) {
@@ -3983,6 +4047,23 @@ function seededShuffle(itemsIn, seed) {
     [items[i], items[j]] = [items[j], items[i]];
   }
   return items;
+}
+function noisyDescendingOrder(itemsIn, sortKey, seed) {
+  let state = seed * 9127 + 131 | 0;
+  const random = () => {
+    state = Math.imul(state, 1664525) + 1013904223 | 0;
+    return (state >>> 0) / 4294967296;
+  };
+  const amp = seed % 2 === 0 ? 0.22 : 0.42;
+  const keyOf = (it) => {
+    if (sortKey === "max_side" || sortKey === "height_desc") return Math.max(it.w, it.h);
+    if (sortKey === "min_side") return Math.min(it.w, it.h);
+    if (sortKey === "perimeter") return it.w + it.h;
+    if (sortKey === "width_desc") return it.w;
+    if (sortKey === "diff_desc") return Math.abs(it.w - it.h);
+    return it.w * it.h;
+  };
+  return itemsIn.map((it) => ({ it, key: keyOf(it) * (1 + (random() - 0.5) * amp) })).sort((a, b) => b.key - a.key).map((entry) => entry.it);
 }
 function shelfPack(itemsIn, SW, SH, sortKey, allowRot, clr, maxSheets) {
   const items = [...itemsIn].sort(SORTS[sortKey]);
@@ -4103,31 +4184,64 @@ function splitFreeRects(freeRects, w, h, at, minSide = 30) {
   freeRects.length = 0;
   freeRects.push(...pruned);
 }
-function maxRectsPack(itemsIn, SW, SH, sortKey, heur, allowRot, clr, maxSheets, minOff, shuffleSeed = 0, minFreeSide = 30) {
-  const items = shuffleSeed ? seededShuffle(itemsIn, shuffleSeed) : [...itemsIn].sort(SORTS[sortKey]);
+function maxRectsPack(itemsIn, SW, SH, sortKey, heur, allowRot, clr, maxSheets, minOff, shuffleSeed = 0, minFreeSide = 30, optsArg) {
+  const items = shuffleSeed ? seededShuffle(itemsIn, shuffleSeed) : optsArg?.noisySeed ? noisyDescendingOrder(itemsIn, sortKey, optsArg.noisySeed) : [...itemsIn].sort(SORTS[sortKey]);
   const unplaced = [];
   const open = [{ sheet: newShell(0), free: [{ x: 0, y: 0, w: SW, h: SH }] }];
+  const sheetFirst = optsArg?.sheetFirst === true;
+  const rotFirst = optsArg?.rotFirst === true;
   for (const it of items) {
     const pw = it.w + clr;
     const ph = it.h + clr;
     const canRot = allowRot && it.canRotate;
-    const opts = canRot && it.w !== it.h ? [false, true] : [false];
+    const opts = canRot && it.w !== it.h ? rotFirst ? [true, false] : [false, true] : [false];
     let best = null;
     for (let si = 0; si < open.length; si++) {
+      const sheetPlaced = heur === "CP" ? open[si].sheet.placed : null;
       for (const fr of open[si].free) {
         for (const rot of opts) {
           const w = rot ? ph : pw;
           const h = rot ? pw : ph;
           if (w > fr.w + 1e-6 || h > fr.h + 1e-6) continue;
           let score;
-          if (heur === "BAF") score = fr.w * fr.h - w * h;
-          else if (heur === "BSSF") score = Math.min(fr.w - w, fr.h - h);
-          else if (heur === "WSSF") score = Math.min(fr.w - w, fr.h - h) * 1e3 + Math.max(fr.w - w, fr.h - h);
-          else score = Math.max(fr.w - w, fr.h - h);
-          score += si * 1e-4;
+          if (heur === "CP") {
+            let contact = 0;
+            if (fr.x <= 0.5) contact += h;
+            if (fr.x + w >= SW - 0.5) contact += h;
+            if (fr.y <= 0.5) contact += w;
+            if (fr.y + h >= SH - 0.5) contact += w;
+            if (sheetPlaced) {
+              for (let pi = 0; pi < sheetPlaced.length; pi++) {
+                const p = sheetPlaced[pi];
+                const px2 = p.x + p.w + clr;
+                const py2 = p.y + p.h + clr;
+                if (Math.abs(fr.x - px2) < 0.5 || Math.abs(fr.x + w - p.x) < 0.5) {
+                  const ov = Math.min(fr.y + h, py2) - Math.max(fr.y, p.y);
+                  if (ov > 0) contact += ov;
+                }
+                if (Math.abs(fr.y - py2) < 0.5 || Math.abs(fr.y + h - p.y) < 0.5) {
+                  const ov = Math.min(fr.x + w, px2) - Math.max(fr.x, p.x);
+                  if (ov > 0) contact += ov;
+                }
+              }
+            }
+            score = -contact * 1e3 + Math.min(fr.w - w, fr.h - h) * 0.01 + fr.y * 1e-3 + fr.x * 1e-4;
+          } else if (heur === "BL") {
+            score = (fr.y + h) * 1e4 + fr.x;
+          } else if (heur === "BAF") {
+            score = fr.w * fr.h - w * h;
+          } else if (heur === "BSSF") {
+            score = Math.min(fr.w - w, fr.h - h);
+          } else if (heur === "WSSF") {
+            score = Math.min(fr.w - w, fr.h - h) * 1e3 + Math.max(fr.w - w, fr.h - h);
+          } else {
+            score = Math.max(fr.w - w, fr.h - h);
+          }
+          if (!sheetFirst) score += si * 1e-4;
           if (!best || score < best.score) best = { si, rect: fr, w, h, rot, score };
         }
       }
+      if (sheetFirst && best) break;
     }
     if (!best) {
       if (open.length >= maxSheets) {
@@ -4140,7 +4254,7 @@ function maxRectsPack(itemsIn, SW, SH, sortKey, heur, allowRot, clr, maxSheets, 
         unplaced.push(it);
         continue;
       }
-      const rot = !fits && fitsRot;
+      const rot = opts.find((r3) => r3 ? fitsRot : fits) ?? (!fits && fitsRot);
       const shell = { sheet: newShell(open.length), free: [{ x: 0, y: 0, w: SW, h: SH }] };
       open.push(shell);
       const w = rot ? ph : pw;
@@ -4163,6 +4277,80 @@ function maxRectsPack(itemsIn, SW, SH, sortKey, heur, allowRot, clr, maxSheets, 
   function splitFree(freeRects, w, h, at) {
     splitFreeRects(freeRects, w, h, at, minFreeSide);
   }
+}
+function consolidateSparseSheets(best, itemsIn, SW, SH, packW, packH, clr, allowRot, minOff) {
+  if (best.unplaced > 0 || best.sheets.length < 3) return false;
+  const sheetArea = SW * SH;
+  const itemPool = /* @__PURE__ */ new Map();
+  itemsIn.forEach((item) => {
+    const arr = itemPool.get(item.part) ?? [];
+    arr.push(item);
+    itemPool.set(item.part, arr);
+  });
+  const takeItemsFor = (sheets) => {
+    const taken = /* @__PURE__ */ new Map();
+    const out = [];
+    for (const sheet of sheets) {
+      for (const pp of sheet.placed) {
+        const idx = taken.get(pp.part) ?? 0;
+        const arr = itemPool.get(pp.part);
+        const it = arr?.[idx];
+        if (it) out.push(it);
+        taken.set(pp.part, idx + 1);
+      }
+    }
+    return out;
+  };
+  let reduced = false;
+  let improvedRound = true;
+  while (improvedRound && best.sheets.length >= 3) {
+    improvedRound = false;
+    const order = best.sheets.map((s, idx) => ({ idx, area: s.usedArea })).sort((a, b) => a.area - b.area).map((e) => e.idx);
+    for (let k = 2; k <= Math.min(4, best.sheets.length); k++) {
+      const targetIndices = order.slice(0, k);
+      const subsetSheets = targetIndices.map((idx) => best.sheets[idx]);
+      const subsetArea = subsetSheets.reduce((a, s) => a + s.usedArea, 0);
+      if (subsetArea > (k - 1) * sheetArea * 0.995) continue;
+      const subsetItems = takeItemsFor(subsetSheets);
+      if (subsetItems.length === 0) continue;
+      let replacement = null;
+      const tryCandidate = (res) => {
+        if (res.unplaced.length > 0 || res.sheets.length >= k) return false;
+        attachLargestOffcut(res.sheets, res.freeFinal, SW, SH, minOff);
+        trimOffcutsToUsableSheet(res.sheets, SW, SH, minOff);
+        if (!layoutIsValid(res.sheets, SW, SH)) return false;
+        replacement = res.sheets;
+        return true;
+      };
+      const rotFlag = allowRot;
+      outerLns: for (const minFree of [20, 10]) {
+        for (const sort of CORE_MR_SORTS) {
+          for (const heur of SMART_HEUR) {
+            for (const rf of rotFlag ? [false, true] : [false]) {
+              if (tryCandidate(maxRectsPack(subsetItems, packW, packH, sort, heur, rotFlag, clr, k - 1, minOff, 0, minFree, { sheetFirst: true, rotFirst: rf }))) {
+                break outerLns;
+              }
+            }
+          }
+        }
+        for (let seed = 1; seed <= 24; seed++) {
+          if (tryCandidate(maxRectsPack(subsetItems, packW, packH, seed % 2 ? "area_desc" : "max_side", seed % 3 === 0 ? "BSSF" : "CP", rotFlag, clr, k - 1, minOff, 0, minFree, { sheetFirst: true, rotFirst: seed % 2 === 1, noisySeed: seed }))) {
+            break outerLns;
+          }
+        }
+      }
+      if (replacement) {
+        const dropSet = new Set(targetIndices);
+        best.sheets = [...best.sheets.filter((_, idx) => !dropSet.has(idx)), ...replacement];
+        best.score = scoreOf(best.unplaced, best.sheets, sheetArea);
+        if (!best.strategy.includes("+lns")) best.strategy = `${best.strategy}+lns`;
+        improvedRound = true;
+        reduced = true;
+        break;
+      }
+    }
+  }
+  return reduced;
 }
 function maxRectsFFD(itemsIn, SW, SH, sortKey, allowRot, clr, maxSheets) {
   const items = [...itemsIn].sort(SORTS[sortKey]);
@@ -4369,6 +4557,21 @@ function nestGroupSync(items, key, S) {
     candidates.push({ sheets: res.sheets, unplaced: res.unplaced.length, unplacedItems: res.unplaced, score: sc, strategy });
   };
   const rotOpts = allowRot ? [true, false] : [false];
+  const smartRotOpts = allowRot ? [false, true] : [false];
+  for (const rf of smartRotOpts) {
+    for (const sort of CORE_MR_SORTS) {
+      for (const heur of SMART_HEUR) {
+        const res = maxRectsPack(items, packW, packH, sort, heur, allowRot, clr, S.maxSheets, S.minOffcut, 0, 20, {
+          sheetFirst: true,
+          rotFirst: rf
+        });
+        push(
+          { sheets: res.sheets, unplaced: res.unplaced, freeFinal: res.freeFinal },
+          `maxrects/${sort}/${heur}+sf${rf ? "+rf" : ""}`
+        );
+      }
+    }
+  }
   for (const rot of rotOpts) {
     for (const sort of SHELF_SORTS) {
       const res = shelfPack(items, packW, packH, sort, rot, clr, S.maxSheets);
@@ -4399,7 +4602,24 @@ function nestGroupSync(items, key, S) {
   }
   const minimumSheetsByArea = Math.ceil(items.reduce((area, item) => area + item.w * item.h, 0) / sheetArea);
   if (!candidates.some((candidate) => candidate.unplaced === 0 && candidate.sheets.length === minimumSheetsByArea)) {
-    for (let seed = 1; seed <= randomMaxRectsTrials(items.length); seed++) {
+    const noisyTrials = items.length <= 80 ? 48 : 24;
+    for (let seed = 1; seed <= noisyTrials; seed++) {
+      const before = candidates.length;
+      const sort = CORE_MR_SORTS[seed % CORE_MR_SORTS.length];
+      const heur = seed % 3 === 0 ? "BSSF" : "CP";
+      const res = maxRectsPack(items, packW, packH, sort, heur, allowRot, clr, S.maxSheets, S.minOffcut, 0, 20, {
+        sheetFirst: true,
+        rotFirst: seed % 2 === 1,
+        noisySeed: seed
+      });
+      push({ sheets: res.sheets, unplaced: res.unplaced, freeFinal: res.freeFinal }, `maxrects/noisy-${heur}/${seed}`);
+      const candidate = candidates.length > before ? candidates[candidates.length - 1] : null;
+      if (candidate?.unplaced === 0 && candidate.sheets.length === minimumSheetsByArea) break;
+    }
+  }
+  if (!candidates.some((candidate) => candidate.unplaced === 0 && candidate.sheets.length === minimumSheetsByArea)) {
+    const randLimit = items.length <= 100 ? randomMaxRectsTrials(items.length) : 32;
+    for (let seed = 1; seed <= randLimit; seed++) {
       const before = candidates.length;
       const res = maxRectsPack(items, packW, packH, "area_desc", "WSSF", allowRot, clr, S.maxSheets, S.minOffcut, seed, 10);
       push({ sheets: res.sheets, unplaced: res.unplaced, freeFinal: res.freeFinal }, `maxrects/multistart-wssf/${seed}`);
@@ -4412,6 +4632,7 @@ function nestGroupSync(items, key, S) {
   candidates.forEach((c) => {
     if (better(c.score, best.score)) best = c;
   });
+  consolidateSparseSheets(best, items, SW, SH, packW, packH, clr, allowRot, S.minOffcut);
   if (refineSheetRemnants(best.sheets, items, SW, SH, packW, packH, clr, allowRot, S.minOffcut)) {
     best.score = scoreOf(best.unplaced, best.sheets, sheetArea);
     best.strategy = `${best.strategy}+remnant`;
@@ -4445,16 +4666,17 @@ function nestGroupSync(items, key, S) {
 function groupParts(parts, S) {
   const groups = /* @__PURE__ */ new Map();
   const pool = parts.filter((p) => p.skipNest !== true);
-  const dims24 = usableSheetSize(2440, 1220, S);
+  const mdfBaseDims = S ? sheetDimsFor("mdf", S) : { w: 2440, h: 1220 };
+  const dims24 = usableSheetSize(mdfBaseDims.w, mdfBaseDims.h, S);
   const dims30 = usableSheetSize(3050, 1220, S);
-  const uw24 = dims24.width, uh = dims24.height, uw30 = dims30.width;
+  const uw24 = dims24.width, uh = dims24.height, uw30 = dims30.width, uh30 = dims30.height;
   const fits = (w, h, UW, UH, locked) => w <= UW + 1e-6 && h <= UH + 1e-6 || !locked && h <= UW + 1e-6 && w <= UH + 1e-6;
   pool.forEach((p) => {
     const [, materialId] = nestingMaterialGroupKey(p, S).split("@");
     let key = `${p.material}@${p.thickness}@${materialId}`;
     if (S && p.material === "mdf" && S.mdfSheet === "auto") {
       const locked = !!p.grain;
-      if (!fits(p.w, p.h, uw24, uh, locked) && fits(p.w, p.h, uw30, uh, locked)) key += SHEET_3050_TAG;
+      if (!fits(p.w, p.h, uw24, uh, locked) && fits(p.w, p.h, uw30, uh30, locked)) key += SHEET_3050_TAG;
     }
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(p);
@@ -4506,26 +4728,123 @@ function chooseNestDirection(items, dims, S) {
   const alternateFits = fitsInDirection(items, dims, S, alternate);
   return alternateFits > preferredFits ? alternate : S.nestDirection;
 }
+function prepackSavedOffcuts(itemsIn, key, S, direction) {
+  if (!S.useSavedOffcuts || !S.offcutLibrary?.length || !itemsIn.length) {
+    return { offcutSheets: [], remaining: itemsIn };
+  }
+  const [matStr, thkStr, midStr] = key.split("@");
+  const material = matStr;
+  const thickness = parseFloat(thkStr);
+  const groupMatId = midStr && midStr !== "def" ? midStr : defaultPlyId(S);
+  const matching = S.offcutLibrary.filter((o) => {
+    if (o.material !== material || Math.abs(o.thickness - thickness) > 0.05) return false;
+    if (material === "plywood" || material === "back") {
+      const offcutMatId = o.matId ?? defaultPlyId(S);
+      return offcutMatId === groupMatId;
+    }
+    return true;
+  }).sort((a, b) => b.w * b.h - a.w * a.h);
+  if (!matching.length) return { offcutSheets: [], remaining: itemsIn };
+  const clr = S.partClearance || S.bitDiameter * 1.05;
+  const allowRot = !S.grainLock;
+  let remaining = [...itemsIn];
+  const offcutSheets = [];
+  for (const offcut of matching) {
+    if (!remaining.length) break;
+    const transposed = direction === "Y";
+    const rawW = transposed ? offcut.h : offcut.w;
+    const rawH = transposed ? offcut.w : offcut.h;
+    const frameS = {
+      ...S,
+      sheetW: rawW,
+      sheetH: rawH,
+      cncSimulation: transposed ? { ...S.cncSimulation, origin: transposeOrigin(S.cncSimulation.origin) } : S.cncSimulation
+    };
+    const { width: oSW, height: oSH } = usableSheetSize(rawW, rawH, frameS);
+    if (oSW <= 20 || oSH <= 20) continue;
+    const res = maxRectsPack(remaining, oSW + clr, oSH + clr, "area_desc", "CP", allowRot, clr, 1, S.minOffcut, 0, 20, {
+      sheetFirst: true,
+      rotFirst: true
+    });
+    if (!res.sheets.length || !res.sheets[0].placed.length) continue;
+    attachLargestOffcut(res.sheets, res.freeFinal, oSW, oSH, S.minOffcut);
+    trimOffcutsToUsableSheet(res.sheets, oSW, oSH, S.minOffcut);
+    if (!layoutIsValid(res.sheets, oSW, oSH)) continue;
+    const sheet = res.sheets[0];
+    sheet.key = key;
+    sheet.material = material;
+    sheet.matId = midStr && midStr !== "def" ? midStr : null;
+    sheet.thickness = thickness;
+    sheet.sheetW = offcut.w;
+    sheet.sheetH = offcut.h;
+    sheet.isOffcut = true;
+    sheet.offcutId = offcut.id;
+    sheet.strategy = "offcut-reuse";
+    sheet.util = sheet.usedArea / (oSW * oSH);
+    applySheetEdgeOffsets([sheet], frameS);
+    if (transposed) {
+      sheet.placed = sheet.placed.map((p) => ({ ...p, x: p.y, y: p.x, w: p.h, h: p.w }));
+      sheet.offcuts = sheet.offcuts.map((o) => ({ ...o, x: o.y, y: o.x, w: o.h, h: o.w }));
+    }
+    offcutSheets.push(sheet);
+    remaining = res.unplaced;
+  }
+  return { offcutSheets, remaining };
+}
+function finalizeGroupWithOffcuts(g, offcutSheets, allItems) {
+  if (!offcutSheets.length) return g;
+  const sheets = [...offcutSheets, ...g.sheets].map((s, idx) => ({ ...s, index: idx }));
+  const totalArea = allItems.reduce((a, i) => a + i.w * i.h, 0);
+  const avgUtil = sheets.length ? sheets.reduce((a, s) => a + s.util, 0) / sheets.length : 0;
+  return {
+    ...g,
+    sheets,
+    partCount: allItems.length,
+    totalArea,
+    avgUtil,
+    strategy: g.sheets.length ? `${offcutSheets.length} offcut + ${g.strategy}` : `${offcutSheets.length} offcut`
+  };
+}
 function nestParts(parts, S) {
   const out = [];
   groupParts(parts, S).forEach((plist, key) => {
     const dims = dimsForGroup(key, S);
-    let items = expand(plist, S);
-    const direction = chooseNestDirection(items, dims, S);
+    const rawItems = expand(plist, S);
+    const direction = chooseNestDirection(rawItems, dims, S);
+    const itemsInFrame = direction === "Y" ? rawItems.map((i) => ({ ...i, w: i.h, h: i.w })) : rawItems;
+    const { offcutSheets, remaining } = prepackSavedOffcuts(itemsInFrame, key, S, direction);
     const S2 = { ...S, sheetW: dims.w, sheetH: dims.h };
     if (direction === "Y") {
-      items = items.map((i) => ({ ...i, w: i.h, h: i.w }));
       S2.sheetW = dims.h;
       S2.sheetH = dims.w;
       S2.cncSimulation = { ...S.cncSimulation, origin: transposeOrigin(S.cncSimulation.origin) };
     }
-    const g = nestGroupSync(items, key, S2);
+    let g;
+    if (remaining.length === 0 && offcutSheets.length > 0) {
+      const [mat, thk, mid] = key.split("@");
+      g = {
+        key,
+        material: mat,
+        matId: mid && mid !== "def" ? mid : null,
+        thickness: parseFloat(thk),
+        sheets: [],
+        partCount: 0,
+        totalArea: 0,
+        avgUtil: 0,
+        unplaced: 0,
+        unplacedParts: [],
+        strategy: "offcut-reuse"
+      };
+    } else {
+      g = nestGroupSync(remaining, key, S2);
+      g.sheets.forEach((s) => {
+        s.sheetW = dims.w;
+        s.sheetH = dims.h;
+      });
+      if (direction === "Y") untransposeGroup(g);
+    }
     g.clampAxis = direction;
-    g.sheets.forEach((s) => {
-      s.sheetW = dims.w;
-      s.sheetH = dims.h;
-    });
-    if (direction === "Y") untransposeGroup(g);
+    g = finalizeGroupWithOffcuts(g, offcutSheets, rawItems);
     out.push(g);
   });
   out.sort((a, b) => a.key.localeCompare(b.key));
@@ -4864,18 +5183,22 @@ function clientQuoteHtml(cabs, S, opts = {}) {
     const area = materials[pm.id] ?? 0;
     if (area > 0) {
       const q = sheetCount[`plywood@${pm.id}`] ?? 0;
-      lines.push({ category: "Materials", item: `${pm.name} (2440\xD71220)`, qty: q, unit: "sheets", orderQty: q });
+      const plyDims = pm.sheetW && pm.sheetH ? { w: pm.sheetW, h: pm.sheetH } : S.materialSheets?.plywood ?? { w: S.sheetW, h: S.sheetH };
+      lines.push({ category: "Materials", item: `${pm.name} (${plyDims.w}\xD7${plyDims.h})`, qty: q, unit: "sheets", orderQty: q });
     }
   });
   if (materials["mdf"]) {
-    const q = sheetCount["mdf@def"] ?? Math.ceil(materials["mdf"] / (S.mdfSheet === "3050x1220" ? 3.05 * 1.22 : 2.44 * 1.22));
-    lines.push({ category: "Materials", item: `MDF (${S.mdfSheet})`, qty: q, unit: "sheets", orderQty: q });
+    const mdfDims = S.mdfSheet === "3050x1220" ? { w: 3050, h: 1220 } : S.materialSheets?.mdf ?? { w: S.sheetW, h: S.sheetH };
+    const q = sheetCount["mdf@def"] ?? Math.ceil(materials["mdf"] / (mdfDims.w / 1e3 * (mdfDims.h / 1e3)));
+    const mdfLabel = S.mdfSheet === "auto" ? `${mdfDims.w}\xD7${mdfDims.h} auto` : S.mdfSheet;
+    lines.push({ category: "Materials", item: `MDF (${mdfLabel})`, qty: q, unit: "sheets", orderQty: q });
   }
   Object.entries(backArea).forEach(([key, area]) => {
     const mid = key.slice("back:".length);
     const pm = plyMaterialById(S, mid === "def" ? null : mid);
-    const q = sheetCount[`back@${mid}`] ?? Math.ceil(area / (2.44 * 1.22));
-    lines.push({ category: "Materials", item: `Veneer back \u2014 ${pm.name} (2440\xD71220)`, qty: q, unit: "sheets", orderQty: q });
+    const backDims = S.materialSheets?.back ?? { w: S.sheetW, h: S.sheetH };
+    const q = sheetCount[`back@${mid}`] ?? Math.ceil(area / (backDims.w / 1e3 * (backDims.h / 1e3)));
+    lines.push({ category: "Materials", item: `Veneer back \u2014 ${pm.name} (${backDims.w}\xD7${backDims.h})`, qty: q, unit: "sheets", orderQty: q });
   });
   banding.forEach((b) => {
     const q = Math.round(b.meters * 10) / 10;
@@ -5160,7 +5483,7 @@ function generateToolpaths(part, toolInput, drillToolDiameter) {
   const toolDiameter = cutTool.diameter;
   if (!Number.isFinite(toolDiameter) || toolDiameter <= 0 || !Number.isFinite(drillTool.diameter) || drillTool.diameter <= 0) return [];
   const atcTooling = typeof toolInput !== "number" && toolInput.operationToolingId === ATC_OPERATION_TOOLING_RULES_ID;
-  const t3ClearTool = atcTooling ? toolInput.tools.find((tool) => tool.toolNumber === ATC_T3_LINEAR_CLEAR_TOOL_NUMBER) : void 0;
+  const t5ClearTool = atcTooling ? toolInput.tools.find((tool) => tool.toolNumber === ATC_T5_LINEAR_CLEAR_TOOL_NUMBER) : void 0;
   const t4CutTool = atcTooling ? toolInput.tools.find((tool) => tool.toolNumber === ATC_T4_CUT_TOOL_NUMBER) : void 0;
   const radius = toolDiameter / 2;
   const boundary = part.shape === "poly" && part.outline.length >= 3 ? offsetPolygon(part.outline, radius) : rectanglePath(0, 0, part.w, part.h, radius);
@@ -5232,14 +5555,14 @@ function generateToolpaths(part, toolInput, drillToolDiameter) {
     }
   });
   part.grooves.forEach((groove, index) => {
-    const grooveTool = atcTooling ? groove.kind === "slot" ? t4CutTool ?? cutTool : groove.kind === "back-groove" && groove.width < (t3ClearTool?.diameter ?? 6) ? t4CutTool ?? cutTool : t3ClearTool ?? cutTool : cutTool;
+    const grooveTool = atcTooling ? groove.kind === "slot" ? t4CutTool ?? cutTool : groove.kind === "back-groove" && groove.width < (t5ClearTool?.diameter ?? 6) ? t4CutTool ?? cutTool : t5ClearTool ?? cutTool : cutTool;
     const grooveRadius = grooveTool.diameter / 2;
     paths.push(...pathsForGroove(part, index, grooveRadius, stepoverPercent(grooveTool)).map((path) => ({
       ...path,
       toolNumber: grooveTool.toolNumber,
       toolDiameter: grooveTool.diameter,
       ...atcTooling && groove.kind === "slot" ? { depth: ATC_DRAWER_SLOT_DEPTH } : {},
-      ...atcTooling && groove.kind !== "slot" ? { depth: Math.min(part.thickness, ATC_T3_LINEAR_CLEAR_DEPTH) } : {}
+      ...atcTooling && groove.kind !== "slot" ? { depth: Math.min(part.thickness, ATC_T5_LINEAR_CLEAR_DEPTH) } : {}
     })));
   });
   return paths;

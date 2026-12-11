@@ -1,3 +1,5 @@
+import type { RoutedDoorConfig } from "./lib/routedDoors";
+
 export type CabinetType =
   | "custom"
   | "base"
@@ -187,6 +189,8 @@ export interface DoorSpec {
    * For section doors, lets user override width as well.
    */
   wOverride?: number;
+  /** Parametric CNC routed face profile (Shaker, J-Pull, V-Groove, Cathedral, Raised Panel, Custom). */
+  routedProfile?: RoutedDoorConfig;
 }
 
 /**
@@ -433,6 +437,8 @@ export interface ProjectInfo {
   panels?: PanelItem[];
   /** Multi-wall Room Mode configuration (walls, fillers, continuous countertops, plinths) */
   room?: RoomConfig;
+  /** Persisted CNC manufacturing setup, operation overrides, locked nest positions & workflow mode */
+  cncState?: CncProjectState;
 }
 
 export interface Customer {
@@ -496,9 +502,47 @@ export interface OffcutStockItem {
   createdAt?: string;
 }
 
+export type MachineCategory = "nesting" | "point-to-point" | "3-axis-router" | "drilling";
+
+export interface ExtensionDrillSpindle {
+  id: string;
+  label: string;
+  orientation: "vertical" | "horizontal-x+" | "horizontal-x-" | "horizontal-y+" | "horizontal-y-";
+  diameter: number;
+  offsetX: number;
+  offsetY: number;
+  maxDepth: number;
+  spindleCode: string;
+  enabled: boolean;
+}
+
+export interface ExtensionDrillUnitConfig {
+  enabled: boolean;
+  unitName: string;
+  rpm: number;
+  plungeRate: number;
+  safeRetractMm: number;
+  verticalSpindles: ExtensionDrillSpindle[];
+  horizontalSpindles: ExtensionDrillSpindle[];
+}
+
 export interface MachineToolProfile {
   id: string;
   name: string;
+  manufacturer?: string;
+  controllerModel?: string;
+  machineCategory?: MachineCategory;
+  axisConfig?: string;
+  workAreaX?: number;
+  workAreaY?: number;
+  workAreaZ?: number;
+  maxSpindleRpm?: number;
+  toolChangerSlots?: number;
+  extensionDrillUnit?: ExtensionDrillUnitConfig;
+  supportedOperations?: CncOperationType[];
+  postDialectId?: string;
+  /** True once user creates or edits this machine profile so legacy TDB migration preserves custom tooling. */
+  customConfigured?: boolean;
   controller: CncController;
   toolLibraryId?: string;
   operationToolingId?: string;
@@ -519,13 +563,35 @@ export interface MachineToolProfile {
 
 export type CncController = "grbl" | "mach3" | "linuxcnc" | "syntec-atc" | "artcam-atc" | "iso-tap";
 
+export type ExtendedToolType =
+  | "end-mill"
+  | "compression"
+  | "downcut"
+  | "upcut"
+  | "slot-drill"
+  | "ball-nose"
+  | "roundover"
+  | "v-bit"
+  | "hand"
+  | "conical"
+  | "moulding"
+  | "drill"
+  | "hinge-boring"
+  | "grooving-cutter"
+  | "unknown";
+
 export interface MachineToolSlot {
   toolNumber: number;
+  toolId?: string;
   name: string;
   kind: "router" | "drill";
-  toolShape?: "end-mill" | "slot-drill" | "ball-nose" | "roundover" | "v-bit" | "hand" | "conical" | "moulding" | "drill" | "unknown";
+  toolShape?: ExtendedToolType;
   enabled: boolean;
   diameter: number;
+  cuttingLength?: number;
+  overallLength?: number;
+  rotationDir?: "CW" | "CCW";
+  compatibleMaterials?: PartMaterial[];
   /** Original tool-library prose, retained for imported TDB entries. */
   sourceDescription?: string;
   sourceRecordType?: string;
@@ -542,6 +608,86 @@ export interface MachineToolSlot {
   feedRate: number;
   plungeRate: number;
   passDepth?: number;
+}
+
+export type CncWorkflowMode = "nesting" | "point-to-point";
+
+export type CncOperationType =
+  | "profile"
+  | "pocket"
+  | "drill-through"
+  | "drill-blind"
+  | "drill-hinge"
+  | "drill-shelf"
+  | "drill-edge"
+  | "groove"
+  | "rabbet"
+  | "cutout"
+  | "engrave";
+
+export type CncPanelFace = "top" | "bottom" | "edge-front" | "edge-back" | "edge-left" | "edge-right";
+export type CncEntryStrategy = "plunge" | "ramp" | "helix" | "lead-in";
+export type CncExitStrategy = "retract" | "lead-out";
+export type CncCutDirection = "climb" | "conventional";
+export type CncCompensationMode = "center" | "computer-left" | "computer-right" | "controller-g41" | "controller-g42";
+
+export interface CncOperationSpec {
+  id: string;
+  featureId: string;
+  partKey: string;
+  partName: string;
+  cabId: string;
+  cabName: string;
+  partGeometrySignature: string;
+  label: string;
+  type: CncOperationType;
+  face: CncPanelFace;
+  toolNumber: number;
+  drillSpindleId?: string;
+  diameter: number;
+  depth: number;
+  stepDown: number;
+  stepOverPercent: number;
+  feedRate: number;
+  plungeRate: number;
+  spindleRpm: number;
+  entryStrategy: CncEntryStrategy;
+  exitStrategy: CncExitStrategy;
+  cutDirection: CncCutDirection;
+  compensation: CncCompensationMode;
+  enabled: boolean;
+  locked: boolean;
+  sourceOrigin: "auto" | "manual";
+  outdated?: boolean;
+  center?: [number, number];
+  points?: [number, number][];
+  closed?: boolean;
+  rect?: { x: number; y: number; width: number; height: number };
+  grooveWidth?: number;
+  edgePositionMm?: number;
+  engraveText?: string;
+}
+
+export interface CncLockedPlacement {
+  partKey: string;
+  sheetIndex: number;
+  x: number;
+  y: number;
+  rotated?: boolean;
+  locked?: boolean;
+}
+
+export interface CncProjectState {
+  workflowMode?: CncWorkflowMode;
+  selectedPartKeys?: string[];
+  operationOverrides?: Record<string, Partial<CncOperationSpec>>;
+  customOperations?: Record<string, CncOperationSpec[]>;
+  partGeometrySignatures?: Record<string, string>;
+  lockedPlacements?: Record<string, CncLockedPlacement>;
+  partOrderBySheet?: Record<string, number[]>;
+  startNodesByKey?: Record<string, number>;
+  basicMode?: boolean;
+  postDialectId?: string;
 }
 
 export interface ToolpathValidationRecord {
@@ -858,16 +1004,40 @@ export interface CountertopConfig {
   cutouts?: CountertopCutout[];
 }
 
+export type RoomOpeningKind = "door" | "window" | "archway";
+export type DoorSwingSide = "left" | "right" | "double";
+
+export interface RoomOpening {
+  id: string;
+  wallId: string;
+  kind: RoomOpeningKind;
+  /** Distance in mm from wall (x1, y1) along the wall segment to the opening's start edge. */
+  offsetMm: number;
+  widthMm: number;
+  heightMm: number;
+  /** Elevation from finished floor (0 for doors/archways, typically 900 for windows). */
+  sillMm: number;
+  swing?: DoorSwingSide;
+  /** True when door leaf swings toward the room interior normal. */
+  openInward?: boolean;
+  label?: string;
+}
+
 export interface RoomConfig {
   preset: RoomLayoutPreset;
   walls: WallSegment[];
+  openings?: RoomOpening[];
   fillers: FillerStrip[];
   countertop: CountertopConfig;
   continuousPlinth: boolean;
   snapToWall: boolean;
   snapToNeighbor: boolean;
+  snapToGrid?: boolean;
+  snapGridMm?: number;
+  cabinetClearanceMm?: number;
   showWallsIn3D: boolean;
   showCountertopIn3D: boolean;
+  showDimensions?: boolean;
 }
 
 export type CncHoldDownMode = "tabs" | "onion-skin" | "both";

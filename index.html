@@ -27,6 +27,38 @@
         } catch {}
       })();
     </script>
+    <script>
+      (function () {
+        if (!("serviceWorker" in navigator) || location.protocol === "file:") return;
+        var isDevHost =
+          location.hostname === "localhost" ||
+          location.hostname === "127.0.0.1" ||
+          location.hostname.indexOf("ais-dev-") === 0 ||
+          location.port === "3000";
+        if (!isDevHost || !navigator.serviceWorker.controller) return;
+        Promise.all([
+          navigator.serviceWorker.getRegistrations().then(function (rs) {
+            return Promise.all(rs.map(function (r) { return r.unregister(); }));
+          }),
+          "caches" in window
+            ? caches.keys().then(function (ks) {
+                return Promise.all(
+                  ks
+                    .filter(function (k) { return k.indexOf("cnc-") === 0; })
+                    .map(function (k) { return caches.delete(k); })
+                );
+              })
+            : Promise.resolve(),
+        ]).then(function () {
+          try {
+            if (!sessionStorage.getItem("cnc-dev-sw-reset")) {
+              sessionStorage.setItem("cnc-dev-sw-reset", "1");
+              location.reload();
+            }
+          } catch {}
+        });
+      })();
+    </script>
     <!-- Offline build: no external fonts or assets — fully self-contained -->
     <script>
       (function () {

@@ -14,6 +14,8 @@ import type {
   ProjectInfo,
   RoomConfig,
   RoomLayoutPreset,
+  RoomOpening,
+  RoomOpeningKind,
   Settings,
   WallSegment,
 } from "../types";
@@ -772,6 +774,7 @@ export function defaultRoomConfig(preset: RoomLayoutPreset = "straight"): RoomCo
   return applyRoomPreset(preset, {
     preset,
     walls: [],
+    openings: [],
     fillers: [],
     countertop: {
       enabled: true,
@@ -787,8 +790,12 @@ export function defaultRoomConfig(preset: RoomLayoutPreset = "straight"): RoomCo
     continuousPlinth: true,
     snapToWall: true,
     snapToNeighbor: true,
+    snapToGrid: true,
+    snapGridMm: 25,
+    cabinetClearanceMm: 0,
     showWallsIn3D: true,
     showCountertopIn3D: true,
+    showDimensions: true,
   });
 }
 
@@ -816,7 +823,13 @@ export function applyRoomPreset(preset: RoomLayoutPreset, prev?: RoomConfig): Ro
       { id: "wall-back", label: "Back Wall", x1: 0, y1: 0, x2: 3600, y2: 0, height: 2400, thickness: 120 },
     ];
   }
-  return { ...base, preset, walls };
+  const wallIds = new Set(walls.map((w) => w.id));
+  return {
+    ...base,
+    preset,
+    walls,
+    openings: (base.openings ?? []).filter((op) => wallIds.has(op.wallId)),
+  };
 }
 
 export function migrateRoomConfig(raw?: Partial<RoomConfig> | null): RoomConfig {
@@ -834,6 +847,33 @@ export function migrateRoomConfig(raw?: Partial<RoomConfig> | null): RoomConfig 
         thickness: Number.isFinite(w.thickness) && w.thickness >= 20 ? w.thickness : 120,
       }))
     : def.walls;
+  const wallMap = new Map(walls.map((w) => [w.id, w]));
+  const openings: RoomOpening[] = Array.isArray(raw.openings)
+    ? raw.openings
+        .filter((op) => op && typeof op.wallId === "string" && wallMap.has(op.wallId))
+        .map((op, i) => {
+          const wall = wallMap.get(op.wallId)!;
+          const wallLen = Math.max(100, Math.hypot(wall.x2 - wall.x1, wall.y2 - wall.y1));
+          const kind: RoomOpeningKind = op.kind === "window" || op.kind === "archway" ? op.kind : "door";
+          const widthMm = Number.isFinite(op.widthMm) && op.widthMm >= 300 ? Math.min(op.widthMm, wallLen - 20) : kind === "window" ? 1200 : 900;
+          const maxOffset = Math.max(0, wallLen - widthMm);
+          const offsetMm = Number.isFinite(op.offsetMm) ? Math.max(0, Math.min(maxOffset, op.offsetMm)) : Math.max(0, (wallLen - widthMm) / 2);
+          const heightMm = Number.isFinite(op.heightMm) && op.heightMm >= 300 ? Math.min(op.heightMm, wall.height) : kind === "window" ? 1100 : 2100;
+          const sillMm = Number.isFinite(op.sillMm) && op.sillMm >= 0 ? Math.min(op.sillMm, Math.max(0, wall.height - heightMm)) : kind === "window" ? 900 : 0;
+          return {
+            id: op.id || `opening-${i + 1}`,
+            wallId: op.wallId,
+            kind,
+            offsetMm: Math.round(offsetMm),
+            widthMm: Math.round(widthMm),
+            heightMm: Math.round(heightMm),
+            sillMm: Math.round(sillMm),
+            swing: op.swing === "right" || op.swing === "double" ? op.swing : "left",
+            openInward: op.openInward ?? true,
+            label: op.label,
+          };
+        })
+    : [];
   const fillers = Array.isArray(raw.fillers)
     ? raw.fillers.filter((f) => f && Number.isFinite(f.width) && f.width > 0 && Number.isFinite(f.height) && f.height > 0)
     : [];
@@ -841,6 +881,7 @@ export function migrateRoomConfig(raw?: Partial<RoomConfig> | null): RoomConfig 
   return {
     preset: raw.preset ?? def.preset,
     walls,
+    openings,
     fillers,
     countertop: {
       enabled: ct?.enabled ?? def.countertop.enabled,
@@ -856,8 +897,12 @@ export function migrateRoomConfig(raw?: Partial<RoomConfig> | null): RoomConfig 
     continuousPlinth: raw.continuousPlinth ?? def.continuousPlinth,
     snapToWall: raw.snapToWall ?? def.snapToWall,
     snapToNeighbor: raw.snapToNeighbor ?? def.snapToNeighbor,
+    snapToGrid: raw.snapToGrid ?? def.snapToGrid,
+    snapGridMm: Number.isFinite(raw.snapGridMm) && (raw.snapGridMm ?? 0) >= 1 ? raw.snapGridMm : def.snapGridMm,
+    cabinetClearanceMm: Number.isFinite(raw.cabinetClearanceMm) && (raw.cabinetClearanceMm ?? 0) >= 0 ? raw.cabinetClearanceMm : def.cabinetClearanceMm,
     showWallsIn3D: raw.showWallsIn3D ?? def.showWallsIn3D,
     showCountertopIn3D: raw.showCountertopIn3D ?? def.showCountertopIn3D,
+    showDimensions: raw.showDimensions ?? def.showDimensions,
   };
 }
 

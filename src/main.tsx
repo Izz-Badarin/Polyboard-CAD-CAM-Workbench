@@ -5,27 +5,38 @@ import App from "./App";
 
 // --- Offline reliability: service worker, error logging, online/offline ---
 
-// SW registration: best-effort, works on https, http localhost, and any http(s) origin.
+// SW registration: production-only so dev Vite pre-bundled chunks never get cached across restarts.
 // file:// can't use SW — single-file build works without it.
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker
-      .register("./sw.js")
-      .then((reg) => {
-        // auto-update: if new SW waiting, prompt via console and activate
-        reg.addEventListener("updatefound", () => {
-          const nw = reg.installing;
-          if (!nw) return;
-          nw.addEventListener("statechange", () => {
-            if (nw.state === "installed" && navigator.serviceWorker.controller) {
-              // new version ready — will activate on next load, or we can force
-              console.log("[CNC-PRO] New offline version ready — reload to update");
-            }
+  if (import.meta.env.PROD) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker
+        .register("./sw.js")
+        .then((reg) => {
+          reg.addEventListener("updatefound", () => {
+            const nw = reg.installing;
+            if (!nw) return;
+            nw.addEventListener("statechange", () => {
+              if (nw.state === "installed" && navigator.serviceWorker.controller) {
+                console.log("[CNC-PRO] New offline version ready — reload to update");
+              }
+            });
           });
-        });
-      })
+        })
+        .catch(() => {});
+    });
+  } else {
+    navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => Promise.all(regs.map((r) => r.unregister())))
       .catch(() => {});
-  });
+    if ("caches" in window) {
+      caches
+        .keys()
+        .then((keys) => Promise.all(keys.filter((k) => k.startsWith("cnc-")).map((k) => caches.delete(k))))
+        .catch(() => {});
+    }
+  }
 }
 
 // Global error logging to localStorage for plane-mode debugging

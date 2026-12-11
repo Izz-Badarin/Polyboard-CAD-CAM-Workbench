@@ -27,6 +27,7 @@ import {
 } from "../lib/model";
 import { computeAutoCountertopRuns, resolveCabinetMethod, solveCarcassJoints } from "../lib/polyboard";
 import { DEFAULT_DRAWER_PROFILE_ID, DEFAULT_MACHINE_PROFILE_ID, DEFAULT_SLIDE_HOLE_PATTERNS, defaultDrawerProfiles, defaultMachineProfiles, plyMaterialById, plyMaterialOf } from "../lib/defaults";
+import { detectClosedRoomLoop, wallUnitAndNormal } from "../lib/roomPlanner";
 import { modelBounds } from "./bounds";
 
 /* ================= materials ================= */
@@ -1310,6 +1311,8 @@ export class CabinetViewer {
   private selectionGroup = new THREE.Group();
   private selectedCabId: string | null = null;
   private selectedPanelKey: string | null = null;
+  private selectedWallId: string | null = null;
+  private selectedOpeningId: string | null = null;
   private contactShadow: THREE.Mesh;
   private envTex: THREE.Texture | null = null;
   private camTransition: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
@@ -1690,17 +1693,46 @@ export class CabinetViewer {
       for (let i = 0; i < q; i++) {
         const bc = buildCabinetGroup(cab, cabinetDisplaySettings(cab, S));
         bc.group.scale.setScalar(0.001);
-        if (laid(cab)) {
-          bc.group.position.x = (cab.layout!.x + i * (cab.width + spacing)) / 1000;
-          bc.group.position.y = cab.layout!.y / 1000;
+        const rotDeg = cab.plan?.rotDeg && Number.isFinite(cab.plan.rotDeg) ? cab.plan.rotDeg : 0;
+        if (opts.room) {
+          const theta = THREE.MathUtils.degToRad(rotDeg);
+          const cos = Math.cos(theta);
+          const sin = Math.sin(theta);
+          const corners: [number, number][] = [
+            [0, 0],
+            [cab.width, 0],
+            [0, -cab.depth],
+            [cab.width, -cab.depth],
+          ];
+          let minLx = Infinity;
+          let minLz = Infinity;
+          for (const [lx, lz] of corners) {
+            const rx = lx * cos + lz * sin;
+            const rz = -lx * sin + lz * cos;
+            if (rx < minLx) minLx = rx;
+            if (rz < minLz) minLz = rz;
+          }
+          const baseX = Number.isFinite(cab.plan?.x) ? cab.plan!.x : laid(cab) ? cab.layout!.x : x;
+          const baseZ = Number.isFinite(cab.plan?.z) ? cab.plan!.z : 0;
+          const baseY = laid(cab) ? cab.layout!.y : 0;
+          bc.group.rotation.y = theta;
+          bc.group.position.x = (baseX + i * (cab.width + spacing) - minLx) / 1000;
+          bc.group.position.y = baseY / 1000;
+          bc.group.position.z = (baseZ - minLz) / 1000;
+          if (!Number.isFinite(cab.plan?.x) && !laid(cab)) x += cab.width + spacing;
         } else {
-          bc.group.position.x = x / 1000;
-          bc.group.position.y = 0;
-          x += cab.width + spacing;
-        }
-        bc.group.position.z = (Number.isFinite(cab.plan?.z) ? cab.plan!.z : 0) / 1000;
-        if (cab.plan?.rotDeg && Number.isFinite(cab.plan.rotDeg)) {
-          bc.group.rotation.y = -THREE.MathUtils.degToRad(cab.plan.rotDeg);
+          if (laid(cab)) {
+            bc.group.position.x = (cab.layout!.x + i * (cab.width + spacing)) / 1000;
+            bc.group.position.y = cab.layout!.y / 1000;
+          } else {
+            bc.group.position.x = x / 1000;
+            bc.group.position.y = 0;
+            x += cab.width + spacing;
+          }
+          bc.group.position.z = (Number.isFinite(cab.plan?.z) ? cab.plan!.z : 0) / 1000;
+          if (rotDeg) {
+            bc.group.rotation.y = -THREE.MathUtils.degToRad(rotDeg);
+          }
         }
         bc.dims.visible = opts.showDims;
         this.builtWrap.add(bc.group);
@@ -1785,39 +1817,62 @@ export class CabinetViewer {
     this.requestRender();
   }
 
+  setSelectedRoomItem(wallId: string | null, openingId: string | null) {
+    if (this.selectedWallId === wallId && this.selectedOpeningId === openingId) return;
+    this.selectedWallId = wallId;
+    this.selectedOpeningId = openingId;
+    this.refreshSelectionHighlight();
+    this.requestRender();
+  }
+
   private refreshSelectionHighlight() {
     this.selectionGroup.children.forEach((child) => disposeObject(child));
     this.selectionGroup.clear();
-    if (!this.selectedCabId) return;
     const isLight = this.theme === "light";
     const selColor = isLight ? "#0284c7" : "#38bdf8";
     const panelColor = isLight ? "#c2590b" : "#fb923c";
 
-    this.built.forEach((b) => {
-      if (b.group.userData?.cabId !== this.selectedCabId) return;
-      if (this.built.length > 1) {
+    if (this.selectedCabId) {
+      this.built.forEach((b) => {
+        if (b.group.userData?.cabId !== this.selectedCabId) return;
         const box3 = new THREE.Box3().setFromObject(b.group);
         if (!box3.isEmpty()) {
           const helper = new THREE.Box3Helper(box3, new THREE.Color(selColor));
           (helper.material as THREE.LineBasicMaterial).transparent = true;
-          (helper.material as THREE.LineBasicMaterial).opacity = 0.85;
+          (helper.material as THREE.LineBasicMaterial).opacity = 0.88;
           this.selectionGroup.add(helper);
         }
-      }
-      if (this.selectedPanelKey) {
-        b.group.updateWorldMatrix(true, true);
-        b.group.traverse((obj) => {
-          if (obj.userData?.panelKey !== this.selectedPanelKey) return;
-          const pBox = new THREE.Box3().setFromObject(obj);
-          if (pBox.isEmpty()) return;
-          pBox.expandByScalar(0.004);
-          const pHelp = new THREE.Box3Helper(pBox, new THREE.Color(panelColor));
-          (pHelp.material as THREE.LineBasicMaterial).transparent = true;
-          (pHelp.material as THREE.LineBasicMaterial).opacity = 0.98;
-          this.selectionGroup.add(pHelp);
-        });
-      }
-    });
+        if (this.selectedPanelKey) {
+          b.group.updateWorldMatrix(true, true);
+          b.group.traverse((obj) => {
+            if (obj.userData?.panelKey !== this.selectedPanelKey) return;
+            const pBox = new THREE.Box3().setFromObject(obj);
+            if (pBox.isEmpty()) return;
+            pBox.expandByScalar(0.004);
+            const pHelp = new THREE.Box3Helper(pBox, new THREE.Color(panelColor));
+            (pHelp.material as THREE.LineBasicMaterial).transparent = true;
+            (pHelp.material as THREE.LineBasicMaterial).opacity = 0.98;
+            this.selectionGroup.add(pHelp);
+          });
+        }
+      });
+    }
+
+    if (this.selectedWallId || this.selectedOpeningId) {
+      this.roomGroup.updateWorldMatrix(true, true);
+      this.roomGroup.traverse((obj) => {
+        const matchOpening = this.selectedOpeningId && obj.userData?.openingId === this.selectedOpeningId;
+        const matchWall = !this.selectedOpeningId && this.selectedWallId && obj.userData?.wallId === this.selectedWallId && !obj.userData?.openingId;
+        if (!matchOpening && !matchWall) return;
+        const box3 = new THREE.Box3().setFromObject(obj);
+        if (box3.isEmpty()) return;
+        box3.expandByScalar(0.005);
+        const helper = new THREE.Box3Helper(box3, new THREE.Color(matchOpening ? panelColor : selColor));
+        (helper.material as THREE.LineBasicMaterial).transparent = true;
+        (helper.material as THREE.LineBasicMaterial).opacity = 0.9;
+        this.selectionGroup.add(helper);
+      });
+    }
   }
 
   setShowDims(v: boolean) {
@@ -2014,36 +2069,145 @@ function buildRoom3D(room: RoomConfig, cabs: Cabinet[], S: Settings, root: THREE
   const floorDepth = wallDepth >= 500 ? wallDepth : 3000;
   const floorMaxX = wallWidth >= 500 ? Math.max(...wallXs) : minX + floorWidth;
   const floorMaxZ = wallDepth >= 500 ? Math.max(...wallZs) : minZ + floorDepth;
-  const floor = new THREE.Mesh(
-    new THREE.BoxGeometry(floorWidth, 8, floorDepth),
-    new THREE.MeshStandardMaterial({
-      color: theme === "light" ? "#ccd6e2" : "#182335",
-      roughness: 0.94,
-      metalness: 0.01,
-    }),
-  );
-  floor.position.set((minX + floorMaxX) / 2, -4, (minZ + floorMaxZ) / 2);
-  floor.receiveShadow = true;
-  grp.add(floor);
+  const floorMat = new THREE.MeshStandardMaterial({
+    color: theme === "light" ? "#d5dde8" : "#152033",
+    roughness: 0.92,
+    metalness: 0.02,
+  });
+
+  const closedPoly = detectClosedRoomLoop(walls);
+  if (closedPoly && closedPoly.length >= 3) {
+    const shape = new THREE.Shape(closedPoly.map((p) => new THREE.Vector2(p.x, -p.y)));
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: 8, bevelEnabled: false });
+    const floorPoly = new THREE.Mesh(geo, floorMat);
+    floorPoly.rotation.x = -Math.PI / 2;
+    floorPoly.position.y = -8;
+    floorPoly.receiveShadow = true;
+    grp.add(floorPoly);
+  } else {
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(floorWidth, 8, floorDepth), floorMat);
+    floor.position.set((minX + floorMaxX) / 2, -4, (minZ + floorMaxZ) / 2);
+    floor.receiveShadow = true;
+    grp.add(floor);
+  }
 
   if (room.showWallsIn3D) {
     const wallMat = new THREE.MeshStandardMaterial({
-      color: theme === "light" ? "#e2e8f0" : "#1e293b",
-      roughness: 0.9,
+      color: theme === "light" ? "#e2e8f0" : "#223047",
+      roughness: 0.88,
       metalness: 0.02,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.56,
     });
+    const frameMat = new THREE.MeshStandardMaterial({
+      color: theme === "light" ? "#475569" : "#94a3b8",
+      roughness: 0.55,
+      metalness: 0.08,
+    });
+    const doorLeafMat = new THREE.MeshStandardMaterial({
+      color: theme === "light" ? "#c8a982" : "#9c7b56",
+      roughness: 0.65,
+      metalness: 0.04,
+    });
+    const winGlassMat = new THREE.MeshStandardMaterial({
+      color: "#7dd3fc",
+      roughness: 0.08,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false,
+    });
+
+    const openings = room.openings ?? [];
     for (const w of walls) {
-      const dx = w.x2 - w.x1;
-      const dy = w.y2 - w.y1;
-      const len = Math.hypot(dx, dy);
+      const { nx, ny, len } = wallUnitAndNormal(w, walls);
       if (len < 20) continue;
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(len, w.height, w.thickness), wallMat);
-      wall.position.set((w.x1 + w.x2) / 2, w.height / 2, (w.y1 + w.y2) / 2 - w.thickness / 2 - 4);
-      wall.rotation.y = -Math.atan2(dy, dx);
-      wall.receiveShadow = true;
-      grp.add(wall);
+
+      const wallGrp = new THREE.Group();
+      const outward = w.thickness / 2 + 2;
+      wallGrp.position.set(w.x1 - nx * outward, 0, w.y1 - ny * outward);
+      wallGrp.rotation.y = -Math.atan2(w.y2 - w.y1, w.x2 - w.x1);
+      wallGrp.userData = { wallId: w.id };
+
+      const wallOpenings = openings
+        .filter((op) => op.wallId === w.id)
+        .map((op) => ({
+          ...op,
+          start: Math.max(0, Math.min(len - 40, op.offsetMm)),
+          end: Math.max(40, Math.min(len, op.offsetMm + op.widthMm)),
+        }))
+        .sort((a, b) => a.start - b.start);
+
+      const addWallSeg = (xStart: number, xEnd: number, yBot: number, yTop: number) => {
+        const segW = xEnd - xStart;
+        const segH = yTop - yBot;
+        if (segW < 5 || segH < 5) return;
+        const m = new THREE.Mesh(new THREE.BoxGeometry(segW, segH, w.thickness), wallMat);
+        m.position.set(xStart + segW / 2, yBot + segH / 2, 0);
+        m.receiveShadow = true;
+        m.userData = { wallId: w.id };
+        wallGrp.add(m);
+      };
+
+      let cursor = 0;
+      for (const op of wallOpenings) {
+        if (op.start > cursor) addWallSeg(cursor, op.start, 0, w.height);
+        const opW = Math.max(40, op.end - op.start);
+        const opTop = Math.min(w.height, op.sillMm + op.heightMm);
+        if (op.sillMm > 5) addWallSeg(op.start, op.end, 0, op.sillMm);
+        if (opTop < w.height - 5) addWallSeg(op.start, op.end, opTop, w.height);
+
+        const opGrp = new THREE.Group();
+        opGrp.position.set(op.start + opW / 2, op.sillMm, 0);
+        opGrp.userData = { wallId: w.id, openingId: op.id };
+
+        // Architectural jambs + header frame
+        const jambT = 36;
+        const jDepth = w.thickness + 16;
+        const leftJamb = new THREE.Mesh(new THREE.BoxGeometry(jambT, op.heightMm, jDepth), frameMat);
+        leftJamb.position.set(-opW / 2 + jambT / 2, op.heightMm / 2, 0);
+        leftJamb.userData = { wallId: w.id, openingId: op.id };
+        const rightJamb = new THREE.Mesh(new THREE.BoxGeometry(jambT, op.heightMm, jDepth), frameMat);
+        rightJamb.position.set(opW / 2 - jambT / 2, op.heightMm / 2, 0);
+        rightJamb.userData = { wallId: w.id, openingId: op.id };
+        const topHead = new THREE.Mesh(new THREE.BoxGeometry(opW, jambT, jDepth), frameMat);
+        topHead.position.set(0, op.heightMm - jambT / 2, 0);
+        topHead.userData = { wallId: w.id, openingId: op.id };
+        opGrp.add(leftJamb, rightJamb, topHead);
+
+        if (op.kind === "window") {
+          const sill = new THREE.Mesh(new THREE.BoxGeometry(opW + 40, 32, w.thickness + 36), frameMat);
+          sill.position.set(0, 16, 0);
+          sill.userData = { wallId: w.id, openingId: op.id };
+          const pane = new THREE.Mesh(new THREE.BoxGeometry(Math.max(40, opW - jambT * 2), Math.max(40, op.heightMm - jambT * 2), 18), winGlassMat);
+          pane.position.set(0, op.heightMm / 2, 0);
+          pane.userData = { wallId: w.id, openingId: op.id };
+          const mullion = new THREE.Mesh(new THREE.BoxGeometry(24, Math.max(40, op.heightMm - jambT * 2), 28), frameMat);
+          mullion.position.set(0, op.heightMm / 2, 0);
+          mullion.userData = { wallId: w.id, openingId: op.id };
+          opGrp.add(sill, pane, mullion);
+        } else if (op.kind === "door") {
+          const leafW = Math.max(60, opW - jambT * 2);
+          const leafH = Math.max(120, op.heightMm - jambT);
+          const swingLeft = op.swing !== "right";
+          const inwardSign = op.openInward !== false ? 1 : -1;
+          const hingePivot = new THREE.Group();
+          hingePivot.position.set(swingLeft ? -leafW / 2 : leafW / 2, 0, outward * inwardSign);
+          hingePivot.rotation.y = (swingLeft ? 1 : -1) * inwardSign * 0.42;
+          const leaf = new THREE.Mesh(new THREE.BoxGeometry(leafW, leafH, 42), doorLeafMat);
+          leaf.position.set(swingLeft ? leafW / 2 : -leafW / 2, leafH / 2, 0);
+          leaf.castShadow = true;
+          leaf.userData = { wallId: w.id, openingId: op.id };
+          hingePivot.add(leaf);
+          opGrp.add(hingePivot);
+        }
+
+        wallGrp.add(opGrp);
+        cursor = op.end;
+      }
+      if (cursor < len) addWallSeg(cursor, len, 0, w.height);
+
+      grp.add(wallGrp);
     }
   }
 

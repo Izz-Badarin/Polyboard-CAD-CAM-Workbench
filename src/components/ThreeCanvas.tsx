@@ -31,9 +31,14 @@ export function ThreeCanvas({
   quality = "default",
   selectedCabinetId = null,
   selectedPanelKey = null,
+  selectedWallId = null,
+  selectedOpeningId = null,
   selectionLocked = false,
   onReady,
   onCabinetClick,
+  onWallClick,
+  onOpeningClick,
+  onEmptyClick,
   onSelectZone,
   className,
 }: {
@@ -44,18 +49,23 @@ export function ThreeCanvas({
   doorsOpen?: boolean;
   drawersOpen?: boolean;
   /** slide every part out of its seat (true) / back in (false) */
-  exploded?: boolean;
-  /** continuous explode amount (0..1), overrides boolean exploded when provided */
   explodeAmount?: number;
+  /** boolean convenience wrapper */
+  exploded?: boolean;
   followLayout?: boolean;
   panels?: PanelItem[];
   room?: RoomConfig | null;
   quality?: "default" | "light";
   selectedCabinetId?: string | null;
   selectedPanelKey?: string | null;
+  selectedWallId?: string | null;
+  selectedOpeningId?: string | null;
   selectionLocked?: boolean;
   onReady?: (v: CabinetViewer) => void;
   onCabinetClick?: (cab: Cabinet | null) => void;
+  onWallClick?: (wallId: string) => void;
+  onOpeningClick?: (openingId: string, wallId: string) => void;
+  onEmptyClick?: () => void;
   onSelectZone?: (zone: ThreeZoneSelection | null) => void;
   className?: string;
 }) {
@@ -66,6 +76,12 @@ export function ThreeCanvas({
   readyRef.current = onReady;
   const clickRef = useRef(onCabinetClick);
   clickRef.current = onCabinetClick;
+  const wallClickRef = useRef(onWallClick);
+  wallClickRef.current = onWallClick;
+  const openClickRef = useRef(onOpeningClick);
+  openClickRef.current = onOpeningClick;
+  const emptyClickRef = useRef(onEmptyClick);
+  emptyClickRef.current = onEmptyClick;
   const zoneRef = useRef(onSelectZone);
   zoneRef.current = onSelectZone;
   const lockedRef = useRef(selectionLocked);
@@ -93,7 +109,7 @@ export function ThreeCanvas({
     viewerRef.current?.setTheme(theme);
   }, [theme]);
 
-  // raycasting: detect which cabinet / zone was clicked (ignoring orbit drags)
+  // raycasting: detect which cabinet / zone / wall / opening was clicked (ignoring orbit drags)
   const raycaster = useRef(new THREE.Raycaster());
   const mouse = useRef(new THREE.Vector2());
   const pointerDownPos = useRef<{ x: number; y: number } | null>(null);
@@ -109,7 +125,7 @@ export function ThreeCanvas({
       if (dist > 6) return;
     }
     const viewer = viewerRef.current;
-    if (!viewer || (!clickRef.current && !zoneRef.current) || !ref.current) return;
+    if (!viewer || (!clickRef.current && !zoneRef.current && !wallClickRef.current && !openClickRef.current) || !ref.current) return;
     const rect = ref.current.getBoundingClientRect();
     mouse.current.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     mouse.current.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -117,6 +133,9 @@ export function ThreeCanvas({
     const hits = raycaster.current.intersectObjects(viewer.scene.children, true);
     let foundCab: Cabinet | null = null;
     let foundZone: Omit<ThreeZoneSelection, "cab"> = {};
+    let foundOpening: { openingId: string; wallId: string } | null = null;
+    let foundWallId: string | null = null;
+
     for (const h of hits) {
       let obj: THREE.Object3D | null = h.object;
       const partTag = (h.object.userData?.tag as string | undefined) ?? undefined;
@@ -138,12 +157,33 @@ export function ThreeCanvas({
           };
           break;
         }
+        if (!foundOpening && obj.userData?.openingId && obj.userData?.wallId) {
+          foundOpening = { openingId: obj.userData.openingId as string, wallId: obj.userData.wallId as string };
+        }
+        if (!foundWallId && obj.userData?.wallId) {
+          foundWallId = obj.userData.wallId as string;
+        }
         obj = obj.parent;
       }
-      if (foundCab) break;
+      if (foundCab || foundOpening || foundWallId) break;
     }
-    clickRef.current?.(foundCab);
-    zoneRef.current?.(foundCab ? { cab: foundCab, ...foundZone } : null);
+
+    if (foundCab) {
+      clickRef.current?.(foundCab);
+      zoneRef.current?.({ cab: foundCab, ...foundZone });
+      return;
+    }
+    if (foundOpening && openClickRef.current) {
+      openClickRef.current(foundOpening.openingId, foundOpening.wallId);
+      return;
+    }
+    if (foundWallId && wallClickRef.current) {
+      wallClickRef.current(foundWallId);
+      return;
+    }
+    clickRef.current?.(null);
+    zoneRef.current?.(null);
+    emptyClickRef.current?.();
   };
 
   // rebuilding the scene is expensive — wait briefly for typing/dragging to settle
@@ -166,6 +206,7 @@ export function ThreeCanvas({
       onContextLost: setContextLost,
     });
     v.setSelectedPanel(selectedCabinetId, selectedPanelKey ?? null);
+    v.setSelectedRoomItem(selectedWallId ?? null, selectedOpeningId ?? null);
     v.setExploded(explodedRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dCabinets, dSettings, dSpacing, dFollow, dPanels, dRoom]);
@@ -173,6 +214,10 @@ export function ThreeCanvas({
   useEffect(() => {
     viewerRef.current?.setSelectedPanel(selectedCabinetId, selectedPanelKey ?? null);
   }, [selectedCabinetId, selectedPanelKey]);
+
+  useEffect(() => {
+    viewerRef.current?.setSelectedRoomItem(selectedWallId ?? null, selectedOpeningId ?? null);
+  }, [selectedWallId, selectedOpeningId]);
 
   useEffect(() => {
     viewerRef.current?.setShowDims(showDims);
@@ -196,7 +241,7 @@ export function ThreeCanvas({
       ? `3D preview showing ${panels.length} raw panel${panels.length === 1 ? "" : "s"}.`
       : "Empty 3D cabinet preview.";
 
-  const interactive = !!(onCabinetClick || onSelectZone) && !selectionLocked;
+  const interactive = !!(onCabinetClick || onSelectZone || onWallClick || onOpeningClick) && !selectionLocked;
 
   return (
     <div className={`relative overflow-hidden ${className ?? ""}`}>

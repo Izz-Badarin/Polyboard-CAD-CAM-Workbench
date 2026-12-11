@@ -29,6 +29,7 @@ import { MATERIAL_LABEL } from "../types";
 import { assignDrawerProfile } from "../lib/drawerHardware";
 import { appendStackedBox, manualShelfPositions, remainingSectionHeight, removeStackedBox, resizeRowsToTarget, splitColumnIntoRows, splitRowsAcrossBoxes } from "../lib/editCabinet";
 import { defaultManufacturingMethods, resolveCabinetMethod } from "../lib/polyboard";
+import { ROUTED_DOOR_PRESETS, generateRoutedDoorToolpaths, type RoutedDoorConfig, type RoutedDoorProfileKind } from "../lib/routedDoors";
 /* English-only labels */
 const L: Record<string, string> = {
   noCabinets: "No cabinets yet",
@@ -2256,6 +2257,96 @@ function ColumnEditor({
               </div>
             </>
           )}
+
+          {col.door.material !== "glass" && (() => {
+            const routed = col.door.routedProfile ?? ROUTED_DOOR_PRESETS[0].defaults;
+            const previewW = Math.max(120, Math.round(doorDim?.w ?? 400));
+            const previewH = Math.max(120, Math.round(doorDim?.h ?? 716));
+            const routedPaths = generateRoutedDoorToolpaths(previewW, previewH, settings.mdfThk, routed);
+            const setRouted = (patch: Partial<RoutedDoorConfig>) =>
+              patchDoor(r.id, col.id, { routedProfile: { ...routed, ...patch } });
+            return (
+              <div className="rounded-md border border-slate-200 dark:border-white/[0.08] bg-slate-50/70 dark:bg-ink-900/50 p-2 space-y-1.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[10.5px] font-semibold text-ink-300">CNC Door Profile</span>
+                  <select
+                    aria-label="Routed door profile"
+                    className="inp !w-[165px] !py-1 !px-1.5 text-[11px]"
+                    value={routed.kind}
+                    onChange={(e) => {
+                      const kind = e.target.value as RoutedDoorProfileKind;
+                      const preset = ROUTED_DOOR_PRESETS.find((p) => p.kind === kind);
+                      patchDoor(r.id, col.id, {
+                        routedProfile: preset
+                          ? { ...preset.defaults }
+                          : { kind, stileWidthMm: 55, railWidthMm: 55, pocketDepthMm: 5, vGroovePitchMm: 100, jPullSide: "top" },
+                      });
+                    }}
+                  >
+                    {ROUTED_DOOR_PRESETS.map((p) => (
+                      <option key={p.kind} value={p.kind}>{p.name}</option>
+                    ))}
+                    <option value="custom">Custom Parametric Contour</option>
+                  </select>
+                </div>
+                {routed.kind !== "flat" && (
+                  <div className="flex items-center gap-2 flex-wrap pt-1">
+                    <svg
+                      width="52"
+                      height="74"
+                      viewBox={`0 0 ${previewW} ${previewH}`}
+                      className="shrink-0 rounded border border-slate-300 dark:border-white/15 bg-white dark:bg-[#09111e]"
+                      aria-label={`Preview of ${routed.kind} door profile`}
+                    >
+                      <rect x={2} y={2} width={previewW - 4} height={previewH - 4} fill="none" stroke="#64748b" strokeWidth={Math.max(4, previewW * 0.02)} />
+                      {routedPaths.map((tp) => {
+                        const pts = tp.points.map(([px, py]) => `${px},${previewH - py}`).join(" ");
+                        return tp.closed ? (
+                          <polygon key={tp.id} points={pts} fill="rgba(14,165,233,0.14)" stroke="#0284c7" strokeWidth={Math.max(4, previewW * 0.025)} />
+                        ) : (
+                          <polyline key={tp.id} points={pts} fill="none" stroke="#0284c7" strokeWidth={Math.max(4, previewW * 0.025)} />
+                        );
+                      })}
+                    </svg>
+                    <div className="flex-1 min-w-[160px] grid grid-cols-2 gap-1.5 text-[10px] text-ink-400">
+                      <label className="flex items-center gap-1">
+                        <span>Stile</span>
+                        <Num className="!w-[56px] !py-0.5 !px-1.5" min={20} max={150} value={routed.stileWidthMm} onChange={(v) => setRouted({ stileWidthMm: v })} />
+                      </label>
+                      <label className="flex items-center gap-1">
+                        <span>Rail</span>
+                        <Num className="!w-[56px] !py-0.5 !px-1.5" min={20} max={150} value={routed.railWidthMm} onChange={(v) => setRouted({ railWidthMm: v })} />
+                      </label>
+                      <label className="flex items-center gap-1">
+                        <span>Depth</span>
+                        <Num className="!w-[56px] !py-0.5 !px-1.5" min={1} max={15} step={0.5} value={routed.pocketDepthMm} onChange={(v) => setRouted({ pocketDepthMm: v })} />
+                      </label>
+                      {routed.kind === "v_groove_vertical" && (
+                        <label className="flex items-center gap-1">
+                          <span>Pitch</span>
+                          <Num className="!w-[56px] !py-0.5 !px-1.5" min={35} max={300} value={routed.vGroovePitchMm} onChange={(v) => setRouted({ vGroovePitchMm: v })} />
+                        </label>
+                      )}
+                      {routed.kind === "j_pull" && (
+                        <label className="flex items-center gap-1">
+                          <span>Pull</span>
+                          <select className="inp !w-[68px] !py-0.5 !px-1 text-[10px]" value={routed.jPullSide} onChange={(e) => setRouted({ jPullSide: e.target.value as RoutedDoorConfig["jPullSide"] })}>
+                            <option value="top">Top</option>
+                            <option value="bottom">Bottom</option>
+                            <option value="left">Left</option>
+                            <option value="right">Right</option>
+                          </select>
+                        </label>
+                      )}
+                      <span className="col-span-2 text-[9.5px] text-ink-500">
+                        {routedPaths.length} CNC pass{routedPaths.length === 1 ? "" : "es"} · {Math.round(previewW)}×{Math.round(previewH)}mm
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
 
