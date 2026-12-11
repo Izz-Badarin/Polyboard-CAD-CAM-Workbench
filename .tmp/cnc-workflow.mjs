@@ -61,6 +61,11 @@ function createSyntecAtcProfile(id) {
     workAreaZ: 160,
     maxSpindleRpm: 24e3,
     toolChangerSlots: 12,
+    homeX: 0,
+    homeY: 3e3,
+    parkZ: 100,
+    defaultSafeZ: 50,
+    defaultWorkOffset: "G54",
     postDialectId: "syntec-e60-atc",
     controller: "syntec-atc",
     toolLibraryId: ATC_TDB_TOOL_LIBRARY_ID,
@@ -110,18 +115,18 @@ var ATC_DRILL_UNIT_MACHINE_ID = "atc-12-extension-drill-unit";
 function buildFullCabinet12ToolRack() {
   const allMat = ["plywood", "mdf", "back"];
   return [
-    { toolNumber: 1, toolId: "TL-01-COMP6", name: "T1 Compression \xD86mm", kind: "router", toolShape: "compression", enabled: true, diameter: 6, cuttingLength: 24, overallLength: 70, rotationDir: "CW", compatibleMaterials: allMat, maxStepDown: 9, stepOverPercent: 45, spindleSpeed: 18e3, feedRate: 7200, plungeRate: 3e3 },
-    { toolNumber: 2, toolId: "TL-02-COMP8", name: "T2 Compression \xD88mm", kind: "router", toolShape: "compression", enabled: true, diameter: 8, cuttingLength: 32, overallLength: 80, rotationDir: "CW", compatibleMaterials: allMat, maxStepDown: 10, stepOverPercent: 45, spindleSpeed: 18e3, feedRate: 8500, plungeRate: 3500 },
-    { toolNumber: 3, toolId: "TL-03-EM12", name: "T3 End Mill \xD812.7mm", kind: "router", toolShape: "end-mill", enabled: true, diameter: 12.7, cuttingLength: 35, overallLength: 85, rotationDir: "CW", compatibleMaterials: allMat, maxStepDown: 12, stepOverPercent: 40, spindleSpeed: 16e3, feedRate: 6e3, plungeRate: 3e3 },
-    { toolNumber: 4, toolId: "TL-04-DOWN4", name: "T4 Downcut End Mill \xD84mm", kind: "router", toolShape: "downcut", enabled: true, diameter: 4, cuttingLength: 18, overallLength: 60, rotationDir: "CW", compatibleMaterials: allMat, maxStepDown: 6, stepOverPercent: 40, spindleSpeed: 18e3, feedRate: 6e3, plungeRate: 2800 },
-    { toolNumber: 5, toolId: "TL-05-UP5", name: "T5 Upcut Groove \xD85mm", kind: "router", toolShape: "upcut", enabled: true, diameter: 5, cuttingLength: 22, overallLength: 65, rotationDir: "CW", compatibleMaterials: allMat, maxStepDown: 6, stepOverPercent: 40, spindleSpeed: 18e3, feedRate: 6e3, plungeRate: 3e3 },
-    { toolNumber: 6, toolId: "TL-06-BALL6", name: "T6 Ball Nose \xD86mm", kind: "router", toolShape: "ball-nose", enabled: true, diameter: 6, cuttingLength: 22, overallLength: 70, rotationDir: "CW", compatibleMaterials: ["mdf", "plywood"], maxStepDown: 4, stepOverPercent: 20, spindleSpeed: 18e3, feedRate: 5e3, plungeRate: 2200 },
-    { toolNumber: 7, toolId: "TL-07-HINGE35", name: "T7 Hinge Boring \xD835mm", kind: "drill", toolShape: "hinge-boring", enabled: true, diameter: 35, cuttingLength: 20, overallLength: 70, rotationDir: "CW", compatibleMaterials: allMat, maxStepDown: 15, stepOverPercent: 100, spindleSpeed: 4500, feedRate: 1800, plungeRate: 1500 },
-    { toolNumber: 8, toolId: "TL-08-DRILL5", name: "T8 Brad-Point Drill \xD85mm", kind: "drill", toolShape: "drill", enabled: true, diameter: 5, cuttingLength: 35, overallLength: 70, rotationDir: "CW", compatibleMaterials: allMat, maxStepDown: 15, stepOverPercent: 100, spindleSpeed: 6e3, feedRate: 2e3, plungeRate: 2400 },
-    { toolNumber: 9, toolId: "TL-09-GROOVE8", name: "T9 Grooving Cutter \xD88mm", kind: "router", toolShape: "grooving-cutter", enabled: true, diameter: 8, cuttingLength: 25, overallLength: 70, rotationDir: "CW", compatibleMaterials: allMat, maxStepDown: 8, stepOverPercent: 45, spindleSpeed: 18e3, feedRate: 6500, plungeRate: 2800 },
-    { toolNumber: 10, toolId: "TL-10-DRILL10", name: "T10 Dowel/Clamp Drill \xD810mm", kind: "drill", toolShape: "drill", enabled: true, diameter: 10, cuttingLength: 40, overallLength: 75, rotationDir: "CW", compatibleMaterials: allMat, maxStepDown: 18, stepOverPercent: 100, spindleSpeed: 5e3, feedRate: 2e3, plungeRate: 2e3 },
-    { toolNumber: 11, toolId: "TL-11-VBIT32", name: "T11 V-Bit 90\xB0 \xD832mm", kind: "router", toolShape: "v-bit", enabled: true, diameter: 32, cuttingLength: 16, overallLength: 65, rotationDir: "CW", compatibleMaterials: ["mdf", "plywood"], maxStepDown: 4, stepOverPercent: 25, spindleSpeed: 16e3, feedRate: 4800, plungeRate: 2e3 },
-    { toolNumber: 12, toolId: "TL-12-SHAKER19", name: "T12 Pocket Clear \xD819.05mm", kind: "router", toolShape: "end-mill", enabled: true, diameter: 19.05, cuttingLength: 30, overallLength: 75, rotationDir: "CW", compatibleMaterials: allMat, maxStepDown: 8, stepOverPercent: 55, spindleSpeed: 16e3, feedRate: 8e3, plungeRate: 3e3 }
+    { toolNumber: 1, toolId: "TL-01-COMP6", name: "T1 Compression \xD86mm", kind: "router", toolShape: "compression", holderInfo: "ISO30-ER32 Collet 6mm", enabled: true, diameter: 6, cuttingLength: 24, overallLength: 70, rotationDir: "CW", compatibleMaterials: allMat, maxStepDown: 9, stepOverPercent: 45, spindleSpeed: 18e3, feedRate: 7200, plungeRate: 3e3 },
+    { toolNumber: 2, toolId: "TL-02-COMP8", name: "T2 Compression \xD88mm", kind: "router", toolShape: "compression", holderInfo: "ISO30-ER32 Collet 8mm", enabled: true, diameter: 8, cuttingLength: 32, overallLength: 80, rotationDir: "CW", compatibleMaterials: allMat, maxStepDown: 10, stepOverPercent: 45, spindleSpeed: 18e3, feedRate: 8500, plungeRate: 3500 },
+    { toolNumber: 3, toolId: "TL-03-EM12", name: "T3 End Mill \xD812.7mm", kind: "router", toolShape: "end-mill", holderInfo: "ISO30-ER32 Collet 12.7mm", enabled: true, diameter: 12.7, cuttingLength: 35, overallLength: 85, rotationDir: "CW", compatibleMaterials: allMat, maxStepDown: 12, stepOverPercent: 40, spindleSpeed: 16e3, feedRate: 6e3, plungeRate: 3e3 },
+    { toolNumber: 4, toolId: "TL-04-SLOT4", name: "4.000 mm dia. slot drill", kind: "router", toolShape: "slot-drill", holderInfo: "ISO30-ER32 Collet 4mm (Verified K4)", enabled: true, diameter: 4, cuttingLength: 20, overallLength: 60, rotationDir: "CW", compatibleMaterials: allMat, maxStepDown: 9.5, stepOverPercent: 40, spindleSpeed: 15e3, feedRate: 3600, plungeRate: 2400 },
+    { toolNumber: 5, toolId: "TL-05-UP5", name: "T5 Upcut Groove \xD85mm", kind: "router", toolShape: "upcut", holderInfo: "ISO30-ER32 Collet 5mm", enabled: true, diameter: 5, cuttingLength: 22, overallLength: 65, rotationDir: "CW", compatibleMaterials: allMat, maxStepDown: 6, stepOverPercent: 40, spindleSpeed: 18e3, feedRate: 6e3, plungeRate: 3e3 },
+    { toolNumber: 6, toolId: "TL-06-BALL6", name: "T6 Ball Nose \xD86mm", kind: "router", toolShape: "ball-nose", holderInfo: "ISO30-ER32 Collet 6mm", enabled: true, diameter: 6, cuttingLength: 22, overallLength: 70, rotationDir: "CW", compatibleMaterials: ["mdf", "plywood"], maxStepDown: 4, stepOverPercent: 20, spindleSpeed: 18e3, feedRate: 5e3, plungeRate: 2200 },
+    { toolNumber: 7, toolId: "TL-07-HINGE35", name: "T7 Hinge Boring \xD835mm", kind: "drill", toolShape: "hinge-boring", holderInfo: "ISO30 Boring Arbor 10mm Shank", enabled: true, diameter: 35, cuttingLength: 20, overallLength: 70, rotationDir: "CW", compatibleMaterials: allMat, maxStepDown: 15, stepOverPercent: 100, spindleSpeed: 4500, feedRate: 1800, plungeRate: 1500 },
+    { toolNumber: 8, toolId: "TL-08-DRILL5", name: "T8 Brad-Point Drill \xD85mm", kind: "drill", toolShape: "drill", holderInfo: "ISO30-ER32 Collet 5mm", enabled: true, diameter: 5, cuttingLength: 35, overallLength: 70, rotationDir: "CW", compatibleMaterials: allMat, maxStepDown: 15, stepOverPercent: 100, spindleSpeed: 6e3, feedRate: 2e3, plungeRate: 2400 },
+    { toolNumber: 9, toolId: "TL-09-GROOVE8", name: "T9 Grooving Cutter \xD88mm", kind: "router", toolShape: "grooving-cutter", holderInfo: "ISO30-ER32 Collet 8mm", enabled: true, diameter: 8, cuttingLength: 25, overallLength: 70, rotationDir: "CW", compatibleMaterials: allMat, maxStepDown: 8, stepOverPercent: 45, spindleSpeed: 18e3, feedRate: 6500, plungeRate: 2800 },
+    { toolNumber: 10, toolId: "TL-10-DRILL10", name: "T10 Dowel/Clamp Drill \xD810mm", kind: "drill", toolShape: "drill", holderInfo: "ISO30-ER32 Collet 10mm", enabled: true, diameter: 10, cuttingLength: 40, overallLength: 75, rotationDir: "CW", compatibleMaterials: allMat, maxStepDown: 18, stepOverPercent: 100, spindleSpeed: 5e3, feedRate: 2e3, plungeRate: 2e3 },
+    { toolNumber: 11, toolId: "TL-11-VBIT32", name: "T11 V-Bit 90\xB0 \xD832mm", kind: "router", toolShape: "v-bit", holderInfo: "ISO30-ER32 Collet 12mm", enabled: true, diameter: 32, cuttingLength: 16, overallLength: 65, rotationDir: "CW", compatibleMaterials: ["mdf", "plywood"], maxStepDown: 4, stepOverPercent: 25, spindleSpeed: 16e3, feedRate: 4800, plungeRate: 2e3 },
+    { toolNumber: 12, toolId: "TL-12-SHAKER19", name: "T12 Pocket Clear \xD819.05mm", kind: "router", toolShape: "end-mill", holderInfo: "ISO30-ER32 Collet 12.7mm", enabled: true, diameter: 19.05, cuttingLength: 30, overallLength: 75, rotationDir: "CW", compatibleMaterials: allMat, maxStepDown: 8, stepOverPercent: 55, spindleSpeed: 16e3, feedRate: 8e3, plungeRate: 3e3 }
   ];
 }
 function createSyntecE60AtcPreset(id = SYNTEC_E60_ATC_MACHINE_ID) {
@@ -139,6 +144,20 @@ function createSyntecE60AtcPreset(id = SYNTEC_E60_ATC_MACHINE_ID) {
     workAreaZ: 160,
     maxSpindleRpm: 24e3,
     toolChangerSlots: 12,
+    homeX: 0,
+    homeY: 3e3,
+    parkZ: 100,
+    defaultSafeZ: 50,
+    defaultWorkOffset: "G54",
+    verificationMap: {
+      controllerFormat: "confirmed",
+      toolChangeParkCoords: "configured",
+      spindleRpm: "confirmed",
+      safeZHeight: "configured",
+      multiToolSequence: "configured",
+      workAreaTravel: "unverified",
+      toolChangerSlots: "unverified"
+    },
     postDialectId: "syntec-e60-atc",
     customConfigured: true,
     controller: "syntec-atc",
@@ -183,6 +202,20 @@ function createAtcWithDrillUnitPreset(id = ATC_DRILL_UNIT_MACHINE_ID) {
     workAreaZ: 160,
     maxSpindleRpm: 24e3,
     toolChangerSlots: 12,
+    homeX: 0,
+    homeY: 3e3,
+    parkZ: 100,
+    defaultSafeZ: 50,
+    defaultWorkOffset: "G54",
+    verificationMap: {
+      controllerFormat: "confirmed",
+      toolChangeParkCoords: "configured",
+      spindleRpm: "confirmed",
+      safeZHeight: "configured",
+      multiToolSequence: "configured",
+      workAreaTravel: "unverified",
+      toolChangerSlots: "unverified"
+    },
     extensionDrillUnit: createDefaultExtensionDrillUnit(),
     postDialectId: "syntec-e60-atc",
     customConfigured: true,
@@ -239,6 +272,7 @@ function importToolLibraryJson(jsonText) {
         name: String(r.name ?? `Tool ${num}`),
         kind: r.kind === "drill" ? "drill" : "router",
         toolShape: r.toolShape ?? (r.kind === "drill" ? "drill" : "end-mill"),
+        holderInfo: r.holderInfo ? String(r.holderInfo) : void 0,
         enabled: r.enabled !== false,
         diameter: Number.isFinite(r.diameter) && Number(r.diameter) > 0 ? Number(r.diameter) : 6,
         cuttingLength: Number.isFinite(r.cuttingLength) ? Number(r.cuttingLength) : 25,
@@ -4596,12 +4630,15 @@ function generatePointToPointProgram(part, operations, profile, setup, options =
       paths: [],
       estimatedSeconds: 0,
       issues: ["No enabled machining operations on this panel."],
-      extension: profile.controller === "syntec-atc" ? ".txt" : ".nc"
+      extension: profile.controller === "syntec-atc" || profile.controller === "artcam-atc" ? ".TXT" : ".nc"
     };
   }
-  const workOffset = options.workOffset ?? "G54";
+  const workOffset = options.workOffset ?? profile.defaultWorkOffset ?? "G54";
   const isSyntec = profile.controller === "syntec-atc" || profile.controller === "artcam-atc";
   const safeZ = Math.max(setup.safeZ, isSyntec ? part.thickness + 10 : 5);
+  const homeX = options.machineHomeX ?? profile.homeX ?? 0;
+  const homeY = options.machineHomeY ?? profile.homeY ?? (isSyntec ? 3060 : 0);
+  const parkZ = Math.max(part.thickness + 10, options.machineParkZ ?? profile.parkZ ?? safeZ);
   const rapidRate = profile.rapidRate > 0 ? profile.rapidRate : 1e4;
   const drillUnit = profile.extensionDrillUnit;
   const lines = [];
@@ -4639,17 +4676,36 @@ function generatePointToPointProgram(part, operations, profile, setup, options =
     const my = setup.origin.includes("top") ? part.h - pt[1] : pt[1];
     return [mx, my];
   };
+  const xyFmt = (val) => isSyntec ? val.toFixed(4) : val.toFixed(3);
   const zOut = (topRelZ) => isSyntec ? (part.thickness + topRelZ).toFixed(4) : topRelZ.toFixed(3);
-  emit(`(POINT-TO-POINT CNC PROGRAM \xB7 ${part.cabName} - ${part.name})`);
-  emit(`(MACHINE: ${profile.name} \xB7 CONTROLLER: ${profile.controllerModel ?? profile.controller})`);
-  emit(`(PANEL) (X=${part.w.toFixed(2)}, Y=${part.h.toFixed(2)}, Z=${part.thickness.toFixed(2)})`);
-  if (drillUnit?.enabled) {
-    emit(`(EXTENSION DRILL UNIT ACTIVE: ${drillUnit.unitName})`);
+  const cleanComment = (s) => s.replace(/[()]/g, "").trim();
+  if (isSyntec) {
+    emit(`(${cleanComment(`${part.cabName} - ${part.name}`)})`);
+    emit(`(STOCK) (X=${part.w.toFixed(3)}, Y=${part.h.toFixed(3)}, Z=${part.thickness.toFixed(3)})`);
+    if (drillUnit?.enabled) {
+      emit(`(EXTENSION DRILL UNIT ACTIVE: ${cleanComment(drillUnit.unitName)})`);
+    }
+    emit(`G90 G80 ${workOffset}`);
+  } else {
+    emit(`(POINT-TO-POINT CNC PROGRAM \xB7 ${part.cabName} - ${part.name})`);
+    emit(`(MACHINE: ${profile.name} \xB7 CONTROLLER: ${profile.controllerModel ?? profile.controller})`);
+    emit(`(PANEL) (X=${part.w.toFixed(2)}, Y=${part.h.toFixed(2)}, Z=${part.thickness.toFixed(2)})`);
+    if (drillUnit?.enabled) {
+      emit(`(EXTENSION DRILL UNIT ACTIVE: ${drillUnit.unitName})`);
+    }
+    emit(`G21`);
+    emit(`G90 G80 ${workOffset}`);
+    emit(`G0 Z${zOut(safeZ)}`);
   }
-  emit(`G21`);
-  emit(`G90 G80 ${workOffset}`);
-  emit(`G0 Z${zOut(safeZ)}`);
   const orderedPaths = [...paths].sort((a, b) => {
+    const opA = pathToOp.get(a.id);
+    const opB = pathToOp.get(b.id);
+    const isOuterA = a.kind === "profile" ? 1 : 0;
+    const isOuterB = b.kind === "profile" ? 1 : 0;
+    if (isOuterA !== isOuterB) return isOuterA - isOuterB;
+    const toolA = opA?.toolNumber ?? a.toolNumber;
+    const toolB = opB?.toolNumber ?? b.toolNumber;
+    if (toolA !== toolB) return toolA - toolB;
     const rank = { hole: 0, groove: 1, cutout: 2, profile: 3 };
     return rank[a.kind] - rank[b.kind];
   });
@@ -4660,9 +4716,18 @@ function generatePointToPointProgram(part, operations, profile, setup, options =
     if (!op) continue;
     const spindle = op.drillSpindleId && drillUnit?.enabled ? [...drillUnit.verticalSpindles, ...drillUnit.horizontalSpindles].find((s) => s.id === op.drillSpindleId) : void 0;
     const selectorKey = spindle ? spindle.spindleCode : `T${op.toolNumber}`;
+    const slotTool = profile.tools.find((t) => t.toolNumber === op.toolNumber);
+    const toolDesc = cleanComment(slotTool?.name || `Tool T${op.toolNumber}`);
     if (selectorKey !== activeSelectorKey) {
-      if (activeSelectorKey) {
-        emit(`M5`);
+      const isFirstSelector = activeSelectorKey === "";
+      if (!isFirstSelector) {
+        if (isSyntec) {
+          emit(`G0 Z${parkZ.toFixed(4)}`);
+          emit(`M5`);
+          emit(`G49`);
+        } else {
+          emit(`M5`);
+        }
         toolChanges += 1;
         totalSeconds += 4.5;
       }
@@ -4671,6 +4736,18 @@ function generatePointToPointProgram(part, operations, profile, setup, options =
         emit(`(EXTENSION DRILL SPINDLE ${spindle.spindleCode}: ${spindle.label})`);
         emit(`${spindle.spindleCode}`);
         emit(`M3 S${Math.round(drillUnit?.rpm ?? op.spindleRpm)}`);
+      } else if (isSyntec) {
+        emit(`${selectorKey}`);
+        if (isFirstSelector) {
+          emit(`(TOOL NUMBER:${op.toolNumber}) (${toolDesc})`);
+          emit(`G43 H${op.toolNumber}`);
+          emit(`G0 X${xyFmt(homeX)} Y${xyFmt(homeY)} M3 S${Math.round(op.spindleRpm)}`);
+        } else {
+          emit(`G43 H${op.toolNumber}`);
+          emit(`G0 X${xyFmt(homeX)} Y${xyFmt(homeY)}`);
+          emit(`(TOOL NUMBER:${op.toolNumber}) (${toolDesc})`);
+          emit(`M3 S${Math.round(op.spindleRpm)}`);
+        }
       } else {
         emit(`${selectorKey}`);
         emit(`G43 H${op.toolNumber}`);
@@ -4688,15 +4765,15 @@ function generatePointToPointProgram(part, operations, profile, setup, options =
       const approachYOffset = op.face === "edge-front" ? -15 : op.face === "edge-back" ? 15 : 0;
       const appPt = [path.center[0] + approachOffset, path.center[1] + approachYOffset];
       const [ax, ay] = toMach(appPt);
-      const lApp = emit(`(EDGE BORE ${op.face.toUpperCase()} \xD8${op.diameter} x ${depth.toFixed(1)}mm)`);
-      emit(`G0 X${ax.toFixed(3)} Y${ay.toFixed(3)} Z${zOut(halfZ)}`);
+      const lApp = emit(`(EDGE BORE ${op.face.toUpperCase()} D${op.diameter} x ${depth.toFixed(1)}mm)`);
+      emit(`G0 X${xyFmt(ax)} Y${xyFmt(ay)} Z${zOut(halfZ)}`);
       pushMove(lApp + 1, "rapid", "hole", op.id, op.toolNumber, op.diameter, 1, 1, [appPt[0], appPt[1], halfZ], rapidRate);
       const boreTargetX = op.face === "edge-left" ? path.center[0] + depth : op.face === "edge-right" ? path.center[0] - depth : path.center[0];
       const boreTargetY = op.face === "edge-front" ? path.center[1] + depth : op.face === "edge-back" ? path.center[1] - depth : path.center[1];
       const [bx, by] = toMach([boreTargetX, boreTargetY]);
-      const lCut = emit(`G1 X${bx.toFixed(3)} Y${by.toFixed(3)} F${Math.round(op.plungeRate)}`);
+      const lCut = emit(`G1 X${xyFmt(bx)} Y${xyFmt(by)} F${Math.round(op.plungeRate)}`);
       pushMove(lCut, "plunge", "hole", op.id, op.toolNumber, op.diameter, 1, 1, [boreTargetX, boreTargetY, halfZ], op.plungeRate);
-      const lOut = emit(`G0 X${ax.toFixed(3)} Y${ay.toFixed(3)}`);
+      const lOut = emit(`G0 X${xyFmt(ax)} Y${xyFmt(ay)}`);
       pushMove(lOut, "retract", "hole", op.id, op.toolNumber, op.diameter, 1, 1, [appPt[0], appPt[1], halfZ], rapidRate);
       const lUp = emit(`G0 Z${zOut(safeZ)}`);
       pushMove(lUp, "retract", "hole", op.id, op.toolNumber, op.diameter, 1, 1, [appPt[0], appPt[1], safeZ], rapidRate);
@@ -4706,11 +4783,11 @@ function generatePointToPointProgram(part, operations, profile, setup, options =
       const [mx, my] = toMach(path.center);
       const lClr = emit(`G0 Z${zOut(safeZ)}`);
       pushMove(lClr, "retract", "hole", op.id, op.toolNumber, op.diameter, 1, 1, [cur[0], cur[1], safeZ], rapidRate);
-      const lRap = emit(`G0 X${mx.toFixed(3)} Y${my.toFixed(3)}`);
+      const lRap = emit(`G0 X${xyFmt(mx)} Y${xyFmt(my)}`);
       pushMove(lRap, "rapid", "hole", op.id, op.toolNumber, op.diameter, 1, 1, [path.center[0], path.center[1], safeZ], rapidRate);
-      if (options.useCannedDrill !== false) {
+      if (options.useCannedDrill !== false && !isSyntec) {
         const peck = depth > stepDown;
-        const cmd = peck ? `G83 X${mx.toFixed(3)} Y${my.toFixed(3)} Z${zOut(-depth)} R${zOut(2)} Q${stepDown.toFixed(2)} F${Math.round(op.plungeRate)}` : `G81 X${mx.toFixed(3)} Y${my.toFixed(3)} Z${zOut(-depth)} R${zOut(2)} F${Math.round(op.plungeRate)}`;
+        const cmd = peck ? `G83 X${xyFmt(mx)} Y${xyFmt(my)} Z${zOut(-depth)} R${zOut(2)} Q${stepDown.toFixed(2)} F${Math.round(op.plungeRate)}` : `G81 X${xyFmt(mx)} Y${xyFmt(my)} Z${zOut(-depth)} R${zOut(2)} F${Math.round(op.plungeRate)}`;
         const lDrill = emit(cmd);
         pushMove(lDrill, "plunge", "hole", op.id, op.toolNumber, op.diameter, 1, 1, [path.center[0], path.center[1], -depth], op.plungeRate);
         emit(`G80`);
@@ -4735,13 +4812,13 @@ function generatePointToPointProgram(part, operations, profile, setup, options =
       const [sx, sy] = toMach(pts[0]);
       const lClr = emit(`G0 Z${zOut(safeZ)}`);
       pushMove(lClr, "retract", path.kind, op.id, op.toolNumber, path.toolDiameter, passNumber, passes, [cur[0], cur[1], safeZ], rapidRate);
-      const lRap = emit(`G0 X${sx.toFixed(3)} Y${sy.toFixed(3)}`);
+      const lRap = emit(`G0 X${xyFmt(sx)} Y${xyFmt(sy)}`);
       pushMove(lRap, "rapid", path.kind, op.id, op.toolNumber, path.toolDiameter, passNumber, passes, [pts[0][0], pts[0][1], safeZ], rapidRate);
       if (op.entryStrategy === "ramp" && pts.length >= 2) {
         const [rx, ry] = toMach(pts[1]);
-        const lDown = emit(`G1 X${rx.toFixed(3)} Y${ry.toFixed(3)} Z${zOut(-passDepth)} F${Math.round(op.feedRate)}`);
+        const lDown = emit(`G1 X${xyFmt(rx)} Y${xyFmt(ry)} Z${zOut(-passDepth)} F${Math.round(op.feedRate)}`);
         pushMove(lDown, "ramp", path.kind, op.id, op.toolNumber, path.toolDiameter, passNumber, passes, [pts[1][0], pts[1][1], -passDepth], op.feedRate);
-        const lBack = emit(`G1 X${sx.toFixed(3)} Y${sy.toFixed(3)} F${Math.round(op.feedRate)}`);
+        const lBack = emit(`G1 X${xyFmt(sx)} Y${xyFmt(sy)} F${Math.round(op.feedRate)}`);
         pushMove(lBack, "cut", path.kind, op.id, op.toolNumber, path.toolDiameter, passNumber, passes, [pts[0][0], pts[0][1], -passDepth], op.feedRate);
       } else {
         const lPlunge = emit(`G1 Z${zOut(-passDepth)} F${Math.round(op.plungeRate)}`);
@@ -4749,7 +4826,9 @@ function generatePointToPointProgram(part, operations, profile, setup, options =
       }
       for (let i = 1; i < pts.length; i++) {
         const [mx, my] = toMach(pts[i]);
-        const lCut = emit(`G1 X${mx.toFixed(3)} Y${my.toFixed(3)} Z${zOut(-passDepth)} F${Math.round(op.feedRate)}`);
+        const lCut = emit(
+          isSyntec && i > 1 ? `X${xyFmt(mx)} Y${xyFmt(my)} Z${zOut(-passDepth)}` : `G1 X${xyFmt(mx)} Y${xyFmt(my)} Z${zOut(-passDepth)} F${Math.round(op.feedRate)}`
+        );
         pushMove(lCut, "cut", path.kind, op.id, op.toolNumber, path.toolDiameter, passNumber, passes, [pts[i][0], pts[i][1], -passDepth], op.feedRate);
       }
     }
@@ -4757,18 +4836,23 @@ function generatePointToPointProgram(part, operations, profile, setup, options =
     const lEndRet = emit(`G0 Z${zOut(safeZ)}`);
     pushMove(lEndRet, "retract", path.kind, op.id, op.toolNumber, path.toolDiameter, passes, passes, [cur[0], cur[1], safeZ], rapidRate);
   }
-  emit(`M5`);
-  const homeX = options.machineHomeX ?? 0;
-  const homeY = options.machineHomeY ?? 0;
-  emit(`G0 X${homeX.toFixed(3)} Y${homeY.toFixed(3)}`);
-  emit(`M30`);
+  if (isSyntec) {
+    emit(`G0 Z${parkZ.toFixed(4)}`);
+    emit(`G0 X${xyFmt(homeX)} Y${xyFmt(homeY)}`);
+    emit(`M5`);
+    emit(`M30`);
+  } else {
+    emit(`M5`);
+    emit(`G0 X${xyFmt(homeX)} Y${xyFmt(homeY)}`);
+    emit(`M30`);
+  }
   return {
     program: lines.join("\n"),
     moves,
     paths,
     estimatedSeconds: Math.round(totalSeconds + toolChanges * 2),
     issues: [],
-    extension: isSyntec ? ".txt" : ".nc"
+    extension: isSyntec ? ".TXT" : ".nc"
   };
 }
 
@@ -4785,6 +4869,9 @@ function runCncValidation(input) {
     activeSheet,
     unplacedCount,
     safeZ,
+    machineHomeX,
+    machineHomeY,
+    machineParkZ,
     spindleRpmOverride,
     sheetGcodeIssues = [],
     hasGeneratedToolpaths,
@@ -4845,6 +4932,32 @@ function runCncValidation(input) {
         stepTarget: 2
       });
     }
+    if (controller === "syntec-atc" || controller === "artcam-atc") {
+      const homeX = machineHomeX ?? profile.homeX ?? 0;
+      const homeY = machineHomeY ?? profile.homeY ?? 3060;
+      const parkZ = machineParkZ ?? profile.parkZ ?? 100;
+      if (!Number.isFinite(homeX) || !Number.isFinite(homeY)) {
+        issues.push({
+          id: "syntec-home-invalid",
+          code: "SYNTEC_HOME_INVALID",
+          severity: "error",
+          title: "Invalid Syntec park X/Y coordinates",
+          message: "Configure finite Machine Home X and Y coordinates in Machine Setup.",
+          stepTarget: 2
+        });
+      }
+      const stockThk = activeSheet?.thickness ?? activeParts[0]?.thickness ?? 18;
+      if (!Number.isFinite(parkZ) || parkZ <= stockThk) {
+        issues.push({
+          id: "syntec-park-z-low",
+          code: "SYNTEC_PARK_Z_LOW",
+          severity: "error",
+          title: "Park Z does not clear stock",
+          message: `Bottom-referenced Syntec Park Z (${parkZ}mm) must be higher than material thickness (${stockThk}mm).`,
+          stepTarget: 2
+        });
+      }
+    }
     if (mode === "nesting" && activeSheet) {
       if (activeSheet.sheetW > workX + 0.5 || activeSheet.sheetH > workY + 0.5) {
         issues.push({
@@ -4887,6 +5000,7 @@ function runCncValidation(input) {
         stepTarget: 1
       });
     }
+    const enabledToolNumbers = /* @__PURE__ */ new Set();
     for (const part of activeParts) {
       const pKey = partCanonicalKey(part);
       const ops = operationsByPart.get(pKey) ?? [];
@@ -4933,6 +5047,7 @@ function runCncValidation(input) {
       }
       for (const op of ops) {
         if (!op.enabled) continue;
+        enabledToolNumbers.add(op.toolNumber);
         const tool = profile.tools.find((t) => t.toolNumber === op.toolNumber);
         if (op.type === "drill-edge") {
           const drillUnit = profile.extensionDrillUnit;
@@ -5067,6 +5182,32 @@ function runCncValidation(input) {
             affectedPartName: part.name,
             affectedOperationId: op.id,
             stepTarget: 3
+          });
+        }
+      }
+    }
+    if (controller === "syntec-atc" || controller === "artcam-atc") {
+      if (enabledToolNumbers.size > 1) {
+        const list = Array.from(enabledToolNumbers).sort((a, b) => a - b).map((n) => `T${n}`).join(" \u2192 ");
+        issues.push({
+          id: "syntec-multitool-unverified",
+          code: "SYNTEC_MULTITOOL_UNVERIFIED",
+          severity: "warning",
+          title: `Multi-tool ATC sequence (${list}) is configured but unverified on K4 hardware`,
+          message: "Real machine file K4.TXT exercised single-tool T4 only. The TOOLCHANGE block (G0 Z / M5 / G49 / T / G43 H / G0 home / M3) comes from PostP config; dry-run above spoilboard before running unattended.",
+          stepTarget: 2
+        });
+      }
+      if (profile.verificationMap) {
+        const unverifiedKeys = Object.entries(profile.verificationMap).filter(([, level]) => level === "unverified").map(([key]) => key);
+        if (unverifiedKeys.length > 0) {
+          issues.push({
+            id: "syntec-specs-unverified",
+            code: "SYNTEC_SPECS_UNVERIFIED",
+            severity: "info",
+            title: `${unverifiedKeys.length} physical Syntec E60 spec${unverifiedKeys.length === 1 ? "" : "s"} unverified`,
+            message: `Parameters marked unverified (${unverifiedKeys.join(", ")}) should be confirmed against your Syntec E60 controller & table in Machine Setup Wizard.`,
+            stepTarget: 2
           });
         }
       }

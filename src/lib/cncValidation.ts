@@ -41,6 +41,9 @@ export interface CncValidationInput {
   activeSheet: Sheet | null;
   unplacedCount: number;
   safeZ: number;
+  machineHomeX?: number;
+  machineHomeY?: number;
+  machineParkZ?: number;
   spindleRpmOverride?: number;
   sheetGcodeIssues?: string[];
   hasGeneratedToolpaths: boolean;
@@ -59,6 +62,9 @@ export function runCncValidation(input: CncValidationInput): CncValidationReport
     activeSheet,
     unplacedCount,
     safeZ,
+    machineHomeX,
+    machineHomeY,
+    machineParkZ,
     spindleRpmOverride,
     sheetGcodeIssues = [],
     hasGeneratedToolpaths,
@@ -127,6 +133,33 @@ export function runCncValidation(input: CncValidationInput): CncValidationReport
       });
     }
 
+    if ((controller === "syntec-atc" || controller === "artcam-atc")) {
+      const homeX = machineHomeX ?? profile.homeX ?? 0;
+      const homeY = machineHomeY ?? profile.homeY ?? 3060;
+      const parkZ = machineParkZ ?? profile.parkZ ?? 100;
+      if (!Number.isFinite(homeX) || !Number.isFinite(homeY)) {
+        issues.push({
+          id: "syntec-home-invalid",
+          code: "SYNTEC_HOME_INVALID",
+          severity: "error",
+          title: "Invalid Syntec park X/Y coordinates",
+          message: "Configure finite Machine Home X and Y coordinates in Machine Setup.",
+          stepTarget: 2,
+        });
+      }
+      const stockThk = activeSheet?.thickness ?? activeParts[0]?.thickness ?? 18;
+      if (!Number.isFinite(parkZ) || parkZ <= stockThk) {
+        issues.push({
+          id: "syntec-park-z-low",
+          code: "SYNTEC_PARK_Z_LOW",
+          severity: "error",
+          title: "Park Z does not clear stock",
+          message: `Bottom-referenced Syntec Park Z (${parkZ}mm) must be higher than material thickness (${stockThk}mm).`,
+          stepTarget: 2,
+        });
+      }
+    }
+
     if (mode === "nesting" && activeSheet) {
       if (activeSheet.sheetW > workX + 0.5 || activeSheet.sheetH > workY + 0.5) {
         issues.push({
@@ -170,6 +203,8 @@ export function runCncValidation(input: CncValidationInput): CncValidationReport
         stepTarget: 1,
       });
     }
+
+    const enabledToolNumbers = new Set<number>();
 
     // 3. Per-part & per-operation tool, depth, reach, drill-unit & geometry checks
     for (const part of activeParts) {
@@ -222,6 +257,7 @@ export function runCncValidation(input: CncValidationInput): CncValidationReport
 
       for (const op of ops) {
         if (!op.enabled) continue;
+        enabledToolNumbers.add(op.toolNumber);
         const tool = profile.tools.find((t) => t.toolNumber === op.toolNumber);
 
         // Edge boring vs Extension Drill Unit check
@@ -362,6 +398,36 @@ export function runCncValidation(input: CncValidationInput): CncValidationReport
             affectedPartName: part.name,
             affectedOperationId: op.id,
             stepTarget: 3,
+          });
+        }
+      }
+    }
+
+    // 3b. Syntec E60 truth-labeling checks (multi-tool ATC & unverified physical parameters)
+    if (controller === "syntec-atc" || controller === "artcam-atc") {
+      if (enabledToolNumbers.size > 1) {
+        const list = Array.from(enabledToolNumbers).sort((a, b) => a - b).map((n) => `T${n}`).join(" → ");
+        issues.push({
+          id: "syntec-multitool-unverified",
+          code: "SYNTEC_MULTITOOL_UNVERIFIED",
+          severity: "warning",
+          title: `Multi-tool ATC sequence (${list}) is configured but unverified on K4 hardware`,
+          message: "Real machine file K4.TXT exercised single-tool T4 only. The TOOLCHANGE block (G0 Z / M5 / G49 / T / G43 H / G0 home / M3) comes from PostP config; dry-run above spoilboard before running unattended.",
+          stepTarget: 2,
+        });
+      }
+      if (profile.verificationMap) {
+        const unverifiedKeys = Object.entries(profile.verificationMap)
+          .filter(([, level]) => level === "unverified")
+          .map(([key]) => key);
+        if (unverifiedKeys.length > 0) {
+          issues.push({
+            id: "syntec-specs-unverified",
+            code: "SYNTEC_SPECS_UNVERIFIED",
+            severity: "info",
+            title: `${unverifiedKeys.length} physical Syntec E60 spec${unverifiedKeys.length === 1 ? "" : "s"} unverified`,
+            message: `Parameters marked unverified (${unverifiedKeys.join(", ")}) should be confirmed against your Syntec E60 controller & table in Machine Setup Wizard.`,
+            stepTarget: 2,
           });
         }
       }

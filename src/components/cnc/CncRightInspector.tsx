@@ -36,7 +36,7 @@ import {
   ATC_CLAMP_HOLE_DIAMETER,
   ATC_DRILL_UNIT_MACHINE_ID,
   BUILTIN_MACHINE_PRESETS,
-  SYNTEC_E60_ATC_MACHINE_ID,
+  SYNTEC_E60_VERIFIED_MACHINE_ID,
 } from "../../lib/atcTools";
 import { cncProfileStartNodePoints } from "../../lib/gcode";
 import type { Toolpath } from "../../lib/toolpath";
@@ -62,6 +62,7 @@ export function CncRightInspector({
   onUpdateOperation,
   onDeleteCustomOperation,
   onAddCustomOperation,
+  onAutoSelectToolsForPart,
   onRegenerateOutdatedForPart,
   isPartLocked,
   onToggleLockPart,
@@ -163,6 +164,7 @@ export function CncRightInspector({
   onUpdateOperation: (opId: string, patch: Partial<CncOperationSpec>) => void;
   onDeleteCustomOperation: (partKey: string, opId: string) => void;
   onAddCustomOperation: (partKey: string, type: CncOperationType) => void;
+  onAutoSelectToolsForPart?: (partKey: string) => void;
   onRegenerateOutdatedForPart: (partKey: string) => void;
   isPartLocked: boolean;
   onToggleLockPart: (partKey: string) => void;
@@ -335,30 +337,34 @@ export function CncRightInspector({
               <div className="font-mono text-[9.5px] text-ink-400 tabular-nums">
                 {profile?.controllerModel ?? profile?.controller} · {profile?.workAreaX ?? 2440}×{profile?.workAreaY ?? 1220}×{profile?.workAreaZ ?? 160}mm · {profile?.tools.filter((t) => t.enabled).length ?? 0}/12 ATC
               </div>
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="space-y-1">
                 {BUILTIN_MACHINE_PRESETS.map((preset) => {
                   const isAct = profile?.id === preset.id;
+                  const shortTag =
+                    preset.id === SYNTEC_E60_VERIFIED_MACHINE_ID
+                      ? "K4.TXT Ref · Z100 · Y3060"
+                      : preset.id === ATC_DRILL_UNIT_MACHINE_ID
+                        ? "9V + 6H Edge Boring"
+                        : "12-Slot Router · TDB";
                   return (
                     <button
                       key={preset.id}
                       type="button"
                       onClick={() => onSelectPresetMachine(preset.id)}
-                      className={`rounded-[4px] border px-2 py-1 text-left text-[10px] transition-colors ${
+                      className={`w-full rounded-[4px] border px-2 py-1 text-left text-[10px] transition-colors flex items-center justify-between gap-2 ${
                         isAct
                           ? "border-sky-500 bg-sky-500/[0.1] text-ink-100 font-semibold"
                           : "border-slate-200 dark:border-white/[0.08] text-ink-300 hover:border-sky-500/40"
                       }`}
                     >
-                      <div className="truncate">{preset.id === SYNTEC_E60_ATC_MACHINE_ID ? "Syntec E60 ATC" : "12-ATC + Drill Unit"}</div>
-                      <div className="truncate font-mono text-[8.5px] text-ink-400">
-                        {preset.id === ATC_DRILL_UNIT_MACHINE_ID ? "9V + 6H Edge Boring" : "12-Slot Router"}
-                      </div>
+                      <span className="truncate">{preset.label}</span>
+                      <span className="truncate font-mono text-[8.5px] text-ink-400 shrink-0">{shortTag}</span>
                     </button>
                   );
                 })}
               </div>
               <div className="flex items-center gap-1.5">
-                <Btn size="sm" className="flex-1" onClick={onOpenMachineModal}>Machine Manager</Btn>
+                <Btn size="sm" className="flex-1" onClick={onOpenMachineModal}>Setup Wizard</Btn>
                 <Btn size="sm" className="flex-1" onClick={onOpenToolLibrary}><Wrench size={11} /> Tool Library</Btn>
               </div>
             </div>
@@ -466,6 +472,16 @@ export function CncRightInspector({
                       onChange={(e) => onUpdateOperation(selectedOperation.id, { plungeRate: Number(e.target.value) || 0 })} />
                   </label>
                 </div>
+                {(() => {
+                  const assignedSlot = profile?.tools.find((t) => t.toolNumber === selectedOperation.toolNumber);
+                  if (!assignedSlot) return null;
+                  return (
+                    <div className="rounded-[4px] border border-slate-200 dark:border-white/[0.06] bg-slate-50/70 dark:bg-black/20 px-2 py-1 font-mono text-[9.5px] text-ink-300 flex flex-wrap items-center justify-between gap-1">
+                      <span>Ø{assignedSlot.diameter}mm · S{selectedOperation.spindleRpm} · SafeZ {safeZ}mm</span>
+                      {assignedSlot.holderInfo && <span className="text-ink-400">{assignedSlot.holderInfo}</span>}
+                    </div>
+                  );
+                })()}
 
                 {/* Advanced CAM Operation Controls */}
                 {!basicMode && (
@@ -599,6 +615,11 @@ export function CncRightInspector({
                   <Btn size="sm" className="!px-1.5 !py-0.5 text-[9.5px]" onClick={() => onAddCustomOperation(activePartKey, "pocket")}><Plus size={10} /> Pocket</Btn>
                   <Btn size="sm" className="!px-1.5 !py-0.5 text-[9.5px]" onClick={() => onAddCustomOperation(activePartKey, "groove")}><Plus size={10} /> Groove</Btn>
                   <Btn size="sm" className="!px-1.5 !py-0.5 text-[9.5px]" onClick={() => onAddCustomOperation(activePartKey, "engrave")}><Plus size={10} /> Engrave</Btn>
+                  {onAutoSelectToolsForPart && (
+                    <Btn size="sm" variant="primary" className="!px-1.5 !py-0.5 text-[9.5px]" onClick={() => onAutoSelectToolsForPart(activePartKey)}>
+                      <Wrench size={10} /> Auto-Select ATC Tools
+                    </Btn>
+                  )}
                 </div>
               </div>
             )}

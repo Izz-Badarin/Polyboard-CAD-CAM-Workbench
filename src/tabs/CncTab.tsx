@@ -5,16 +5,19 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  CheckCircle2,
   Cpu,
-  Info,
+  Download,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
+  Play,
   Redo2,
   RotateCcw,
   SlidersHorizontal,
   Undo2,
+  Wand2,
   Wrench,
 } from "lucide-react";
 import type {
@@ -55,7 +58,10 @@ import {
   ATC_CLAMP_HOLE_DEFAULT_DEPTH,
   ATC_CLAMP_HOLE_DIAMETER,
   BUILTIN_MACHINE_PRESETS,
+  optimizeAtcOperationSequence,
+  recommendAtcToolForOperation,
 } from "../lib/atcTools";
+import { toSyntecCrlf } from "../lib/syntecPostProcessor";
 import { toolpathGeometrySignature, type Toolpath, type ToolpathSetup, type WorkOrigin } from "../lib/toolpath";
 import {
   generatePointToPointProgram,
@@ -86,7 +92,7 @@ import { CncRightInspector } from "../components/cnc/CncRightInspector";
 import { CncViewportCanvas } from "../components/cnc/CncViewportCanvas";
 import { CncMachineModal } from "../components/cnc/CncMachineModal";
 import { CncToolLibraryModal } from "../components/cnc/CncToolLibraryModal";
-import { CncValidationDrawer } from "../components/cnc/CncValidationDrawer";
+import { CncBottomPanel } from "../components/cnc/CncBottomPanel";
 
 const EMPTY_NEST_PROGRESS: NestRunProgress = { running: false, phase: "Waiting to nest", done: 0, total: 0, groups: [] };
 const EMPTY_PART_LAYOUT: Record<number, { x: number; y: number }> = {};
@@ -178,7 +184,9 @@ export function CncTab({
   const [rightWidth, setRightWidth] = useState(340);
   const [machineModalOpen, setMachineModalOpen] = useState(false);
   const [toolModalOpen, setToolModalOpen] = useState(false);
-  const [validationOpen, setValidationOpen] = useState(false);
+  const [bottomCollapsed, setBottomCollapsed] = useState(false);
+  const [bottomHeight, setBottomHeight] = useState(156);
+  const [compareK4Requested, setCompareK4Requested] = useState(false);
 
   const workflowMode: CncWorkflowMode = cncState.workflowMode ?? "nesting";
   const basicMode = cncState.basicMode ?? true;
@@ -354,7 +362,7 @@ export function CncTab({
   const [batchExportMessage, setBatchExportMessage] = useState("");
   const [hasSimulated, setHasSimulated] = useState(false);
 
-  // Sync SafeZ & RPM when machine profile changes
+  // Sync SafeZ, Home/Park & RPM when machine profile changes
   const profileId = profile?.id ?? "";
   useEffect(() => {
     if (!profile) return;
@@ -363,8 +371,14 @@ export function CncTab({
     setRpmVerified(Boolean(profile.customConfigured));
     setAcknowledged(false);
     setBatchAcknowledged(false);
+    if (profile.homeX !== undefined) setMachineHomeX(profile.homeX);
+    if (profile.homeY !== undefined) setMachineHomeY(profile.homeY);
+    if (profile.parkZ !== undefined) setMachineParkZ(profile.parkZ);
+    if (profile.defaultWorkOffset) setWorkOffset(profile.defaultWorkOffset);
     const thk = activeSheet?.thickness ?? 18;
-    if ((profile.controller === "syntec-atc" || profile.controller === "artcam-atc") && safeZ <= thk) {
+    if (profile.defaultSafeZ != null) {
+      setSafeZ(Math.max(profile.defaultSafeZ, thk + 10));
+    } else if ((profile.controller === "syntec-atc" || profile.controller === "artcam-atc") && safeZ <= thk) {
       setSafeZ(Math.max(50, thk + 10));
     }
   }, [profileId]);
@@ -610,16 +624,30 @@ export function CncTab({
         activeSheet: placedSheet,
         unplacedCount: activeGroup?.unplaced ?? 0,
         safeZ,
+        machineHomeX,
+        machineHomeY,
+        machineParkZ,
         spindleRpmOverride: spindleRpm,
         sheetGcodeIssues: rawSheetIssues,
         hasGeneratedToolpaths: paths.length > 0,
         hasSimulated,
       }),
-    [workflowMode, configuredProfile, postController, machinableParts, selectedPartKeys, operationsByPart, placedSheet, activeGroup?.unplaced, safeZ, spindleRpm, rawSheetIssues, paths.length, hasSimulated],
+    [workflowMode, configuredProfile, postController, machinableParts, selectedPartKeys, operationsByPart, placedSheet, activeGroup?.unplaced, safeZ, machineHomeX, machineHomeY, machineParkZ, spindleRpm, rawSheetIssues, paths.length, hasSimulated],
+  );
+
+  const activeOperationsForAtc = useMemo(() => {
+    if (workflowMode === "point-to-point") return activePartOps;
+    if (!placedSheet) return [];
+    return placedSheet.placed.flatMap((p) => operationsByPart.get(partCanonicalKey(p.part)) ?? []);
+  }, [workflowMode, activePartOps, placedSheet, operationsByPart]);
+
+  const atcPlan = useMemo(
+    () => optimizeAtcOperationSequence(activeOperationsForAtc, configuredProfile),
+    [activeOperationsForAtc, configuredProfile],
   );
 
   const activeProgram = workflowMode === "point-to-point" ? (ptpProgramOut?.program ?? "") : generatedSheetCnc.program;
-  const activeProgramExt = workflowMode === "point-to-point" ? (ptpProgramOut?.extension ?? ".txt") : cncProgramExtension(postController);
+  const activeProgramExt = workflowMode === "point-to-point" ? (ptpProgramOut?.extension ?? ".TXT") : cncProgramExtension(postController);
   const rawMoves = workflowMode === "point-to-point" ? (ptpProgramOut?.moves ?? []) : (generatedSheetCnc.moves ?? []);
 
   // Simulation Playback State
@@ -742,6 +770,9 @@ export function CncTab({
   const activePassNumber = useSimBackplot ? activeSimState?.activeMove.passNumber ?? 0 : backplot.activePassNumber;
   const totalCutLength = visiblePaths.reduce((s, p) => s + pathLength(p), 0);
   const totalPasses = passCounts.reduce((s, c) => s + c, 0);
+  const totalRapidLengthMm = simMoves
+    .filter((m) => m.kind === "rapid" || m.kind === "retract")
+    .reduce((s, m) => s + m.distanceMm, 0);
 
   const estimatedCutSeconds = useMemo(() => {
     if (workflowMode === "point-to-point" && ptpProgramOut) return ptpProgramOut.estimatedSeconds;
@@ -1015,13 +1046,49 @@ export function CncTab({
     });
   };
 
+  const handleAutoSelectToolsForPart = (targetPartKey?: string) => {
+    if (!profile) return;
+    const keys = targetPartKey ? [targetPartKey] : [...selectedPartKeys];
+    if (!keys.length) return;
+    pushUndo();
+    setAcknowledged(false);
+    updateCncState((prev) => {
+      const nextOverrides = { ...(prev.operationOverrides ?? {}) };
+      const nextCustom = { ...(prev.customOperations ?? {}) };
+      for (const pk of keys) {
+        const ops = operationsByPart.get(pk) ?? [];
+        for (const op of ops) {
+          const recTool = recommendAtcToolForOperation(op.type, op.diameter, profile);
+          if (!recTool) continue;
+          const patch: Partial<CncOperationSpec> = {
+            toolNumber: recTool.toolNumber,
+            ...(recTool.feedRate > 0 ? { feedRate: recTool.feedRate } : {}),
+            ...(recTool.plungeRate > 0 ? { plungeRate: recTool.plungeRate } : {}),
+            ...(recTool.spindleSpeed > 0 ? { spindleRpm: recTool.spindleSpeed } : {}),
+            ...(recTool.maxStepDown > 0 ? { stepDown: recTool.maxStepDown } : {}),
+          };
+          if (op.sourceOrigin === "manual") {
+            nextCustom[pk] = (nextCustom[pk] ?? []).map((c) => (c.id === op.id ? { ...c, ...patch } : c));
+          } else {
+            nextOverrides[op.id] = { ...(nextOverrides[op.id] ?? {}), ...patch };
+          }
+        }
+      }
+      return { ...prev, operationOverrides: nextOverrides, customOperations: nextCustom };
+    });
+    setPlacementMessage(`Auto-selected ATC tools for ${targetPartKey ? "selected part" : `${keys.length} part(s)`}.`);
+  };
+
+  const isSyntecOutput = postController === "syntec-atc" || postController === "artcam-atc";
+
   const handleDownloadCurrent = () => {
     if (!validationReport.canExport || !activeProgram) return;
     const baseName =
       workflowMode === "point-to-point" && activePart
         ? `${activePart.cabName}-${activePart.name}-${postController}`
         : `${placedSheet?.material ?? "sheet"}-${placedSheet?.thickness ?? 18}mm-sheet-${(placedSheet?.index ?? 0) + 1}-${postController}`;
-    downloadRaw(`${baseName.replace(/[^\w.-]+/g, "_")}${activeProgramExt}`, activeProgram, "text/plain");
+    const payload = isSyntecOutput ? toSyntecCrlf(activeProgram) : activeProgram;
+    downloadRaw(`${baseName.replace(/[^\w.-]+/g, "_")}${activeProgramExt}`, payload, "text/plain");
   };
 
   const handleDownloadAllSheets = () => {
@@ -1040,7 +1107,7 @@ export function CncTab({
       }
       files.push({
         name: `${s.material}-${s.thickness}mm-sheet-${s.index + 1}-${postController}${cncProgramExtension(postController)}`.replace(/[^\w.-]+/g, "_"),
-        content: res.program,
+        content: isSyntecOutput ? toSyntecCrlf(res.program) : res.program,
       });
     }
     files.forEach(({ name, content }) => downloadBlob(name, new Blob([content], { type: "text/plain;charset=utf-8" })));
@@ -1159,17 +1226,54 @@ export function CncTab({
 
           {/* Right Quick Actions */}
           <div className="flex flex-wrap items-center gap-1.5">
+            {placedSheet && (
+              <span className="hidden xl:inline font-mono text-[10px] text-ink-400 mr-1">
+                {placedSheet.material.toUpperCase()} {placedSheet.thickness}mm
+              </span>
+            )}
             <Btn size="sm" onClick={() => setMachineModalOpen(true)}>
-              <Cpu size={12} /> {profile?.name ?? "Machine Manager"}
+              <Cpu size={12} /> {profile?.name ?? "Machine Setup"}
             </Btn>
             <Btn size="sm" onClick={() => setToolModalOpen(true)}>
-              <Wrench size={12} /> Tool Library ({profile?.tools.filter((t) => t.enabled).length ?? 0})
+              <Wrench size={12} /> Tools ({profile?.tools.filter((t) => t.enabled).length ?? 0})
+            </Btn>
+            <Btn size="sm" variant="default" onClick={() => handleAutoSelectToolsForPart()} title="Auto-select recommended ATC cutters & drills">
+              <Wand2 size={12} /> Auto-Tools
             </Btn>
             {workflowMode === "nesting" && (
               <Btn size="sm" onClick={() => setRunId((r) => r + 1)} disabled={nestProgress.running}>
                 <RotateCcw size={12} className={nestProgress.running ? "animate-spin" : ""} /> Re-nest
               </Btn>
             )}
+            <Btn
+              size="sm"
+              variant="default"
+              onClick={() => {
+                setStep(5);
+                setViewMode("2d");
+                setHasSimulated(true);
+                setPlaying((v) => !v);
+              }}
+            >
+              <Play size={12} /> {playing ? "Pause" : "Simulate"}
+            </Btn>
+            <Btn
+              size="sm"
+              variant={validationReport.errors.length > 0 ? "warn" : "default"}
+              onClick={() => setBottomCollapsed(false)}
+              title="Run & inspect safety diagnostics"
+            >
+              <CheckCircle2 size={12} /> Validate ({validationReport.errors.length}E)
+            </Btn>
+            <Btn
+              size="sm"
+              variant="ok"
+              disabled={!validationReport.canExport || !acknowledged || !rpmVerified || !activeProgram}
+              onClick={handleDownloadCurrent}
+              title={validationReport.canExport ? "Export NC Program" : "Complete validation & Step 6 sign-off first"}
+            >
+              <Download size={12} /> Export {activeProgramExt}
+            </Btn>
             <Btn size="sm" variant="ghost" onClick={() => setLeftOpen((v) => !v)} title="Toggle Project Tree">
               {leftOpen ? <PanelLeftClose size={13} /> : <PanelLeftOpen size={13} />}
             </Btn>
@@ -1281,6 +1385,18 @@ export function CncTab({
                 onRecalculateNest={() => setRunId((r) => r + 1)}
                 nestingRunning={nestProgress.running}
                 settings={settings}
+                programName={
+                  workflowMode === "point-to-point" && activePart
+                    ? `${activePart.cabName}-${activePart.name}`
+                    : `${placedSheet?.material ?? "sheet"}-S${(placedSheet?.index ?? 0) + 1}`
+                }
+                programLineCount={activeProgram ? activeProgram.split("\n").length : 0}
+                programExtension={activeProgramExt}
+                atcPlan={atcPlan}
+                onOpenNcView={() => {
+                  setCompareK4Requested(true);
+                  setViewMode("gcode");
+                }}
               />
             </div>
             <div
@@ -1401,6 +1517,11 @@ export function CncTab({
           onJumpOperation={jumpToOperation}
           onJumpToCodeLine={jumpToCodeLine}
           program={activeProgram}
+          programExtension={activeProgramExt}
+          postController={postController}
+          workOffset={workOffset}
+          validationReport={validationReport}
+          compareK4Default={compareK4Requested}
           estimatedCutSeconds={estimatedCutSeconds}
           estimateUnavailableReason={estimateUnavailableReason}
           activeOperation={activeOperation}
@@ -1442,6 +1563,7 @@ export function CncTab({
                 onUpdateOperation={handleUpdateOperation}
                 onDeleteCustomOperation={handleDeleteCustomOperation}
                 onAddCustomOperation={(pk, type) => createCustomOperation(pk, type)}
+                onAutoSelectToolsForPart={(pk) => handleAutoSelectToolsForPart(pk)}
                 onRegenerateOutdatedForPart={handleRegenerateOutdatedForPart}
                 isPartLocked={Boolean(activePartKey && cncState.lockedPlacements?.[activePartKey])}
                 onToggleLockPart={handleToggleLockPart}
@@ -1588,60 +1710,33 @@ export function CncTab({
         )}
       </div>
 
-      {/* COLLAPSIBLE VALIDATION DRAWER */}
-      <CncValidationDrawer
-        open={validationOpen}
-        onClose={() => setValidationOpen(false)}
+      {/* RESIZABLE & COLLAPSIBLE BOTTOM DIAGNOSTICS / STATS / NC PANEL */}
+      <CncBottomPanel
         report={validationReport}
+        collapsed={bottomCollapsed}
+        onToggleCollapsed={() => setBottomCollapsed((v) => !v)}
+        heightPx={bottomHeight}
+        onChangeHeightPx={setBottomHeight}
+        onJumpToStep={(s) => setStep(s)}
         onJumpToIssue={handleJumpToIssue}
+        mode={workflowMode}
+        controller={postController}
+        profile={profile}
+        program={activeProgram}
+        programExtension={activeProgramExt}
+        activeLineNumber={activeLineNumber}
+        estimatedSeconds={estimatedCutSeconds}
+        totalCutLengthMm={totalCutLength}
+        totalRapidLengthMm={totalRapidLengthMm}
+        atcPlan={atcPlan}
+        canExport={validationReport.canExport && acknowledged && rpmVerified}
+        exportLabel={`Export ${activeProgramExt}`}
+        onDownloadCurrent={handleDownloadCurrent}
+        onOpenNcCompare={() => {
+          setCompareK4Requested(true);
+          setViewMode("gcode");
+        }}
       />
-
-      {/* BOTTOM STATUS BAR */}
-      <footer className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#08101c] px-3 py-1 font-mono text-[10.5px] tabular-nums text-ink-300">
-        <div className="flex flex-wrap items-center gap-3 min-w-0">
-          <button type="button" onClick={() => setMachineModalOpen(true)} className="hover:text-sky-500 truncate font-sans font-semibold text-ink-100">
-            {profile?.name ?? "No Machine"} · {profile?.controllerModel ?? postController}
-          </button>
-          <span className="text-ink-400">
-            Tool: <strong className="text-ink-100">{activeTool ? `T${activeTool.toolNumber} Ø${activeTool.diameter}mm` : "Auto"}</strong>
-          </span>
-          <span className="text-ink-400">
-            Cycle: <strong className="text-ink-100">{estimatedCutSeconds == null ? estimateUnavailableReason : `${Math.floor(estimatedCutSeconds / 60)}m ${Math.round(estimatedCutSeconds % 60)}s`}</strong>
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setValidationOpen((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded-[3px] border px-2 py-0.5 text-[10px] font-semibold ${
-              validationReport.errors.length
-                ? "border-red-500/40 bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-300"
-                : "border-slate-300 dark:border-white/[0.1] text-ink-300"
-            }`}
-          >
-            <AlertCircle size={11} /> {validationReport.errors.length} Errors
-          </button>
-          <button
-            type="button"
-            onClick={() => setValidationOpen((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded-[3px] border px-2 py-0.5 text-[10px] font-semibold ${
-              validationReport.warnings.length
-                ? "border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300"
-                : "border-slate-300 dark:border-white/[0.1] text-ink-300"
-            }`}
-          >
-            <AlertTriangle size={11} /> {validationReport.warnings.length} Warnings
-          </button>
-          <button
-            type="button"
-            onClick={() => setValidationOpen((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-[3px] border border-slate-300 dark:border-white/[0.1] px-2 py-0.5 text-[10px] text-ink-300"
-          >
-            <Info size={11} /> {validationReport.infos.length} Info
-          </button>
-        </div>
-      </footer>
 
       {/* MACHINE MANAGER & TOOL LIBRARY MODALS */}
       <CncMachineModal

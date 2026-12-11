@@ -98,6 +98,8 @@ const IsoGcodeEmitter: PostEmitter = {
       footerLines: ["M5", "G0 Z50.000", "M30", "%"],
       precisionDigits: 3,
     };
+    const isSyntecDialect =
+      profile.vendor.toLowerCase().includes("syntec") || profile.axisMap.zDatum === "spoilerboard";
     const fmt = (n: number) => n.toFixed(opts.precisionDigits);
     const header = ir.instructions.find((i): i is Extract<IRInstruction, { op: "header" }> => i.op === "header") ?? {
       op: "header",
@@ -108,30 +110,56 @@ const IsoGcodeEmitter: PostEmitter = {
       side: "front",
     };
 
-    const lines: string[] = [
-      ...opts.headerLines,
-      `(${profile.vendor} ${profile.model} - ${header.programName} - SIDE:${header.side.toUpperCase()})`,
-      opts.unitCode,
-      "G90 G17",
-    ];
+    const lines: string[] = isSyntecDialect
+      ? [
+          `(${header.programName})`,
+          `(STOCK) (X=${header.stockW.toFixed(3)}, Y=${header.stockH.toFixed(3)}, Z=${header.stockThk.toFixed(3)})`,
+          "G90 G80 G54",
+        ]
+      : [
+          ...opts.headerLines,
+          `(${profile.vendor} ${profile.model} - ${header.programName} - SIDE:${header.side.toUpperCase()})`,
+          opts.unitCode,
+          "G90 G17",
+        ];
     let lineNo = opts.lineStep;
     const push = (cmd: string) => {
-      lines.push(opts.useLineNumbers ? `N${lineNo} ${cmd}` : cmd);
+      lines.push(opts.useLineNumbers && !isSyntecDialect ? `N${lineNo} ${cmd}` : cmd);
       lineNo += opts.lineStep;
     };
 
     let curX = 0;
     let curY = 0;
+    let isFirstTool = true;
 
     for (const inst of ir.instructions) {
       switch (inst.op) {
         case "tool_change":
-          opts.toolChangeTemplate
-            .replace(/\{slot\}/g, String(inst.slot))
-            .replace(/\{rpm\}/g, String(inst.rpm))
-            .split("\n")
-            .forEach(push);
-          push(`S${inst.rpm} M3`);
+          if (isSyntecDialect) {
+            if (!isFirstTool) {
+              push("G0 Z100.0000");
+              push("M5");
+              push("G49");
+              push(`T${inst.slot}`);
+              push(`G43 H${inst.slot}`);
+              push("G0 X0.0000 Y3060.0000");
+              push(`(TOOL NUMBER:${inst.slot}) (${inst.toolName})`);
+              push(`M3 S${Math.round(inst.rpm)}`);
+            } else {
+              push(`T${inst.slot}`);
+              push(`(TOOL NUMBER:${inst.slot}) (${inst.toolName})`);
+              push(`G43 H${inst.slot}`);
+              push(`G0 X0.0000 Y3060.0000 M3 S${Math.round(inst.rpm)}`);
+              isFirstTool = false;
+            }
+          } else {
+            opts.toolChangeTemplate
+              .replace(/\{slot\}/g, String(inst.slot))
+              .replace(/\{rpm\}/g, String(inst.rpm))
+              .split("\n")
+              .forEach(push);
+            push(`S${inst.rpm} M3`);
+          }
           break;
         case "rapid": {
           const p = mapCoord(inst.x, inst.y, inst.z, header.stockW, header.stockH, header.stockThk, profile.axisMap);
@@ -155,7 +183,7 @@ const IsoGcodeEmitter: PostEmitter = {
         case "drill_bore": {
           const zStart = mapCoord(inst.x, inst.y, header.stockThk + 5, header.stockW, header.stockH, header.stockThk, profile.axisMap);
           const zBottom = mapCoord(inst.x, inst.y, header.stockThk - inst.depthMm, header.stockW, header.stockH, header.stockThk, profile.axisMap);
-          if (opts.supportsCannedDrill) {
+          if (opts.supportsCannedDrill && !isSyntecDialect) {
             push(`G81 X${fmt(zBottom.x)} Y${fmt(zBottom.y)} Z${fmt(zBottom.z)} R${fmt(zStart.z)} F${Math.round(inst.feedMmMin)}`);
             push("G80");
           } else {
@@ -590,6 +618,7 @@ export class PostProcessorRegistry {
           .replace(/[^a-z0-9]+/g, "-")
           .replace(/^-|-$/g, "");
         const ext = model.includes("(.bpp)") ? ".bpp" : group.ext;
+        const isSyntecGroup = group.vendor.includes("Syntec");
         this.profiles.set(slug, {
           id: slug,
           vendor: group.vendor,
@@ -601,20 +630,31 @@ export class PostProcessorRegistry {
             origin: group.origin ?? (group.family === "biesse_cix" ? "top_left" : "bottom_left"),
             invertY: group.family === "biesse_cix",
             zUpPositive: group.family === "iso_gcode" || group.family === "parametric_dxf",
-            zDatum: "top_of_sheet",
+            zDatum: isSyntecGroup ? "spoilerboard" : "top_of_sheet",
           },
           ...(group.family === "iso_gcode"
             ? {
-                gcodeOpts: {
-                  unitCode: "G21",
-                  useLineNumbers: !!group.lineNums,
-                  lineStep: 10,
-                  toolChangeTemplate: "T{slot} M6\nG43 H{slot}",
-                  supportsCannedDrill: !!group.canned,
-                  headerLines: ["%", "G90 G17 G40 G49 G80"],
-                  footerLines: ["M5", "G0 Z60.000", "M30", "%"],
-                  precisionDigits: 3,
-                },
+                gcodeOpts: isSyntecGroup
+                  ? {
+                      unitCode: "G21",
+                      useLineNumbers: false,
+                      lineStep: 10,
+                      toolChangeTemplate: "T{slot}\nG43 H{slot}",
+                      supportsCannedDrill: false,
+                      headerLines: ["G90 G80 G54"],
+                      footerLines: ["G0 Z100.0000", "G0 X0.0000 Y3060.0000", "M5", "M30"],
+                      precisionDigits: 4,
+                    }
+                  : {
+                      unitCode: "G21",
+                      useLineNumbers: !!group.lineNums,
+                      lineStep: 10,
+                      toolChangeTemplate: "T{slot} M6\nG43 H{slot}",
+                      supportsCannedDrill: !!group.canned,
+                      headerLines: ["%", "G90 G17 G40 G49 G80"],
+                      footerLines: ["M5", "G0 Z60.000", "M30", "%"],
+                      precisionDigits: 3,
+                    },
               }
             : {}),
         });

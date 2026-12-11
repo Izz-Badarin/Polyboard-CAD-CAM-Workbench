@@ -75,6 +75,16 @@ function createSyntecAtcProfile(id) {
   return {
     id,
     name: "Syntec ATC \xB7 ATC CNC.tdb",
+    manufacturer: "Syntec",
+    controllerModel: "Syntec E60",
+    machineCategory: "nesting",
+    axisConfig: "3-Axis XYZ \xB7 12-Tool Linear ATC",
+    workAreaX: 2440,
+    workAreaY: 1220,
+    workAreaZ: 160,
+    maxSpindleRpm: 24e3,
+    toolChangerSlots: 12,
+    postDialectId: "syntec-e60-atc",
     controller: "syntec-atc",
     toolLibraryId: ATC_TDB_TOOL_LIBRARY_ID,
     operationToolingId: ATC_OPERATION_TOOLING_RULES_ID,
@@ -560,6 +570,31 @@ function migrateSettings(raw) {
   const savedMachineProfiles = Array.isArray(raw?.machineProfiles) ? raw.machineProfiles : defaultMachineProfiles();
   const defaultAtcProfile = createSyntecAtcProfile("atc-migration-default");
   base.machineProfiles = savedMachineProfiles.filter((profile2) => profile2 && typeof profile2.id === "string").map((profile2) => {
+    if (profile2.customConfigured === true || profile2.toolLibraryId === "custom-cnc-v1") {
+      const fallbackTools = defaultMachineTools();
+      const tools2 = Array.from({ length: 12 }, (_, index) => {
+        const toolNumber = index + 1;
+        const savedTool = Array.isArray(profile2.tools) ? profile2.tools.find((tool) => tool.toolNumber === toolNumber) : void 0;
+        return { ...fallbackTools[index], ...savedTool ?? {}, toolNumber };
+      });
+      const validControllers2 = /* @__PURE__ */ new Set(["grbl", "mach3", "linuxcnc", "syntec-atc", "artcam-atc", "iso-tap"]);
+      const controller = validControllers2.has(profile2.controller) ? profile2.controller : "syntec-atc";
+      const activeCutTool = tools2.find(
+        (tool) => tool.toolNumber === profile2.activeCutToolNumber && tool.enabled && tool.kind === "router"
+      ) ?? tools2.find((tool) => tool.enabled && tool.kind === "router") ?? tools2[0];
+      return {
+        ...profile2,
+        id: profile2.id || uid(),
+        name: typeof profile2.name === "string" && profile2.name.trim() ? profile2.name.trim() : "Custom CNC Machine",
+        customConfigured: true,
+        controller,
+        tools: tools2,
+        activeCutToolNumber: activeCutTool?.toolNumber ?? 1,
+        activeDrillToolNumber: tools2.some(
+          (tool) => tool.toolNumber === profile2.activeDrillToolNumber && tool.enabled && tool.kind === "drill"
+        ) ? profile2.activeDrillToolNumber : 0
+      };
+    }
     if (profile2.toolLibraryId === ARTCAM_TDB_TOOL_LIBRARY_ID) {
       const defaults = defaultMachineTools();
       const tools2 = Array.from({ length: 12 }, (_, index) => {
@@ -715,7 +750,7 @@ function migrateSettings(raw) {
       Object.assign(activeDrillTool, defaultDrill);
       profile2.activeDrillToolNumber = activeDrillTool.toolNumber;
     }
-    const firstTool = profile2.toolLibraryId === ARTCAM_TDB_TOOL_LIBRARY_ID ? profile2.tools.find((tool) => tool.toolNumber === profile2.activeCutToolNumber) : profile2.tools.find((tool) => tool.toolNumber === 1);
+    const firstTool = profile2.toolLibraryId === ARTCAM_TDB_TOOL_LIBRARY_ID || profile2.customConfigured === true || profile2.toolLibraryId === "custom-cnc-v1" ? profile2.tools.find((tool) => tool.toolNumber === profile2.activeCutToolNumber) ?? profile2.tools.find((tool) => tool.enabled && tool.kind === "router") ?? profile2.tools[0] : profile2.tools.find((tool) => tool.toolNumber === 1);
     profile2.toolDiameter = firstTool.diameter;
     profile2.maxStepDown = firstTool.maxStepDown;
     profile2.feedRate = firstTool.feedRate;

@@ -242,12 +242,39 @@ export function CncToolLibraryModal({
                 <label className="text-[10.5px] text-ink-400">Step-Over (%)
                   <input type="number" className="inp mt-1 font-mono" min={5} max={100} step={5} value={activeTool.stepOverPercent} onChange={(e) => updateTool(activeTool.toolNumber, { stepOverPercent: Number(e.target.value) || 40 })} />
                 </label>
+                <label className="text-[10.5px] text-ink-400">Tool Holder / Collet Info
+                  <input className="inp mt-1" placeholder="e.g. ISO30 ER32 Collet" value={activeTool.holderInfo ?? ""} onChange={(e) => updateTool(activeTool.toolNumber, { holderInfo: e.target.value })} />
+                </label>
                 <label className="text-[10.5px] text-ink-400">Rotation Direction
                   <select className="inp mt-1 font-mono" value={activeTool.rotationDir ?? "CW"} onChange={(e) => updateTool(activeTool.toolNumber, { rotationDir: e.target.value === "CCW" ? "CCW" : "CW" })}>
                     <option value="CW">CW (M3 Standard)</option>
                     <option value="CCW">CCW (M4 Reverse)</option>
                   </select>
                 </label>
+                <div className="sm:col-span-3 rounded-[4px] border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-black/25 px-3 py-1.5 font-mono text-[10px] text-ink-300 flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    Syntec PostP emit: <strong className="text-sky-700 dark:text-sky-300">(TOOL NUMBER:{activeTool.toolNumber}) ({(activeTool.name || `Tool T${activeTool.toolNumber}`).replace(/[()]/g, "")})</strong>
+                  </span>
+                  {activeTool.toolNumber === 4 && (
+                    <button
+                      type="button"
+                      className="rounded-[3px] border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[9.5px] font-medium text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
+                      onClick={() => {
+                        updateTool(4, {
+                          name: "4.000 mm dia. slot drill",
+                          diameter: 4,
+                          spindleSpeed: 15000,
+                          feedRate: 3600,
+                          plungeRate: 2400,
+                          enabled: true,
+                        });
+                        setStatusMsg("Applied confirmed K4.TXT T4 feed (3600), plunge (2400), and S15000 parameters.");
+                      }}
+                    >
+                      Load K4.TXT T4 Defaults
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="rounded-[5px] border border-slate-200 dark:border-white/[0.08] p-3">

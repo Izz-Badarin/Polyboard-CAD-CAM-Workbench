@@ -758,13 +758,16 @@ export function generatePointToPointProgram(
       paths: [],
       estimatedSeconds: 0,
       issues: ["No enabled machining operations on this panel."],
-      extension: profile.controller === "syntec-atc" ? ".txt" : ".nc",
+      extension: profile.controller === "syntec-atc" || profile.controller === "artcam-atc" ? ".TXT" : ".nc",
     };
   }
 
-  const workOffset = options.workOffset ?? "G54";
+  const workOffset = options.workOffset ?? profile.defaultWorkOffset ?? "G54";
   const isSyntec = profile.controller === "syntec-atc" || profile.controller === "artcam-atc";
   const safeZ = Math.max(setup.safeZ, isSyntec ? part.thickness + 10 : 5);
+  const homeX = options.machineHomeX ?? profile.homeX ?? 0;
+  const homeY = options.machineHomeY ?? profile.homeY ?? (isSyntec ? 3060 : 0);
+  const parkZ = Math.max(part.thickness + 10, options.machineParkZ ?? profile.parkZ ?? safeZ);
   const rapidRate = profile.rapidRate > 0 ? profile.rapidRate : 10000;
   const drillUnit = profile.extensionDrillUnit;
 
@@ -816,21 +819,40 @@ export function generatePointToPointProgram(
     const my = setup.origin.includes("top") ? part.h - pt[1] : pt[1];
     return [mx, my];
   };
+  const xyFmt = (val: number) => (isSyntec ? val.toFixed(4) : val.toFixed(3));
   const zOut = (topRelZ: number) =>
     isSyntec ? (part.thickness + topRelZ).toFixed(4) : topRelZ.toFixed(3);
+  const cleanComment = (s: string) => s.replace(/[()]/g, "").trim();
 
-  emit(`(POINT-TO-POINT CNC PROGRAM · ${part.cabName} - ${part.name})`);
-  emit(`(MACHINE: ${profile.name} · CONTROLLER: ${profile.controllerModel ?? profile.controller})`);
-  emit(`(PANEL) (X=${part.w.toFixed(2)}, Y=${part.h.toFixed(2)}, Z=${part.thickness.toFixed(2)})`);
-  if (drillUnit?.enabled) {
-    emit(`(EXTENSION DRILL UNIT ACTIVE: ${drillUnit.unitName})`);
+  if (isSyntec) {
+    emit(`(${cleanComment(`${part.cabName} - ${part.name}`)})`);
+    emit(`(STOCK) (X=${part.w.toFixed(3)}, Y=${part.h.toFixed(3)}, Z=${part.thickness.toFixed(3)})`);
+    if (drillUnit?.enabled) {
+      emit(`(EXTENSION DRILL UNIT ACTIVE: ${cleanComment(drillUnit.unitName)})`);
+    }
+    emit(`G90 G80 ${workOffset}`);
+  } else {
+    emit(`(POINT-TO-POINT CNC PROGRAM · ${part.cabName} - ${part.name})`);
+    emit(`(MACHINE: ${profile.name} · CONTROLLER: ${profile.controllerModel ?? profile.controller})`);
+    emit(`(PANEL) (X=${part.w.toFixed(2)}, Y=${part.h.toFixed(2)}, Z=${part.thickness.toFixed(2)})`);
+    if (drillUnit?.enabled) {
+      emit(`(EXTENSION DRILL UNIT ACTIVE: ${drillUnit.unitName})`);
+    }
+    emit(`G21`);
+    emit(`G90 G80 ${workOffset}`);
+    emit(`G0 Z${zOut(safeZ)}`);
   }
-  emit(`G21`);
-  emit(`G90 G80 ${workOffset}`);
-  emit(`G0 Z${zOut(safeZ)}`);
 
-  // Group by tool / drill-spindle selector
+  // Group by tool / drill-spindle selector while keeping inside features before outside contour
   const orderedPaths = [...paths].sort((a, b) => {
+    const opA = pathToOp.get(a.id);
+    const opB = pathToOp.get(b.id);
+    const isOuterA = a.kind === "profile" ? 1 : 0;
+    const isOuterB = b.kind === "profile" ? 1 : 0;
+    if (isOuterA !== isOuterB) return isOuterA - isOuterB;
+    const toolA = opA?.toolNumber ?? a.toolNumber;
+    const toolB = opB?.toolNumber ?? b.toolNumber;
+    if (toolA !== toolB) return toolA - toolB;
     const rank = { hole: 0, groove: 1, cutout: 2, profile: 3 };
     return rank[a.kind] - rank[b.kind];
   });
@@ -845,10 +867,19 @@ export function generatePointToPointProgram(
       ? [...drillUnit.verticalSpindles, ...drillUnit.horizontalSpindles].find((s) => s.id === op.drillSpindleId)
       : undefined;
     const selectorKey = spindle ? spindle.spindleCode : `T${op.toolNumber}`;
+    const slotTool = profile.tools.find((t) => t.toolNumber === op.toolNumber);
+    const toolDesc = cleanComment(slotTool?.name || `Tool T${op.toolNumber}`);
 
     if (selectorKey !== activeSelectorKey) {
-      if (activeSelectorKey) {
-        emit(`M5`);
+      const isFirstSelector = activeSelectorKey === "";
+      if (!isFirstSelector) {
+        if (isSyntec) {
+          emit(`G0 Z${parkZ.toFixed(4)}`);
+          emit(`M5`);
+          emit(`G49`);
+        } else {
+          emit(`M5`);
+        }
         toolChanges += 1;
         totalSeconds += 4.5;
       }
@@ -857,6 +888,18 @@ export function generatePointToPointProgram(
         emit(`(EXTENSION DRILL SPINDLE ${spindle.spindleCode}: ${spindle.label})`);
         emit(`${spindle.spindleCode}`);
         emit(`M3 S${Math.round(drillUnit?.rpm ?? op.spindleRpm)}`);
+      } else if (isSyntec) {
+        emit(`${selectorKey}`);
+        if (isFirstSelector) {
+          emit(`(TOOL NUMBER:${op.toolNumber}) (${toolDesc})`);
+          emit(`G43 H${op.toolNumber}`);
+          emit(`G0 X${xyFmt(homeX)} Y${xyFmt(homeY)} M3 S${Math.round(op.spindleRpm)}`);
+        } else {
+          emit(`G43 H${op.toolNumber}`);
+          emit(`G0 X${xyFmt(homeX)} Y${xyFmt(homeY)}`);
+          emit(`(TOOL NUMBER:${op.toolNumber}) (${toolDesc})`);
+          emit(`M3 S${Math.round(op.spindleRpm)}`);
+        }
       } else {
         emit(`${selectorKey}`);
         emit(`G43 H${op.toolNumber}`);
@@ -877,15 +920,15 @@ export function generatePointToPointProgram(
       const approachYOffset = op.face === "edge-front" ? -15 : op.face === "edge-back" ? 15 : 0;
       const appPt: [number, number] = [path.center[0] + approachOffset, path.center[1] + approachYOffset];
       const [ax, ay] = toMach(appPt);
-      const lApp = emit(`(EDGE BORE ${op.face.toUpperCase()} Ø${op.diameter} x ${depth.toFixed(1)}mm)`);
-      emit(`G0 X${ax.toFixed(3)} Y${ay.toFixed(3)} Z${zOut(halfZ)}`);
+      const lApp = emit(`(EDGE BORE ${op.face.toUpperCase()} D${op.diameter} x ${depth.toFixed(1)}mm)`);
+      emit(`G0 X${xyFmt(ax)} Y${xyFmt(ay)} Z${zOut(halfZ)}`);
       pushMove(lApp + 1, "rapid", "hole", op.id, op.toolNumber, op.diameter, 1, 1, [appPt[0], appPt[1], halfZ], rapidRate);
       const boreTargetX = op.face === "edge-left" ? path.center[0] + depth : op.face === "edge-right" ? path.center[0] - depth : path.center[0];
       const boreTargetY = op.face === "edge-front" ? path.center[1] + depth : op.face === "edge-back" ? path.center[1] - depth : path.center[1];
       const [bx, by] = toMach([boreTargetX, boreTargetY]);
-      const lCut = emit(`G1 X${bx.toFixed(3)} Y${by.toFixed(3)} F${Math.round(op.plungeRate)}`);
+      const lCut = emit(`G1 X${xyFmt(bx)} Y${xyFmt(by)} F${Math.round(op.plungeRate)}`);
       pushMove(lCut, "plunge", "hole", op.id, op.toolNumber, op.diameter, 1, 1, [boreTargetX, boreTargetY, halfZ], op.plungeRate);
-      const lOut = emit(`G0 X${ax.toFixed(3)} Y${ay.toFixed(3)}`);
+      const lOut = emit(`G0 X${xyFmt(ax)} Y${xyFmt(ay)}`);
       pushMove(lOut, "retract", "hole", op.id, op.toolNumber, op.diameter, 1, 1, [appPt[0], appPt[1], halfZ], rapidRate);
       const lUp = emit(`G0 Z${zOut(safeZ)}`);
       pushMove(lUp, "retract", "hole", op.id, op.toolNumber, op.diameter, 1, 1, [appPt[0], appPt[1], safeZ], rapidRate);
@@ -897,13 +940,13 @@ export function generatePointToPointProgram(
       const [mx, my] = toMach(path.center);
       const lClr = emit(`G0 Z${zOut(safeZ)}`);
       pushMove(lClr, "retract", "hole", op.id, op.toolNumber, op.diameter, 1, 1, [cur[0], cur[1], safeZ], rapidRate);
-      const lRap = emit(`G0 X${mx.toFixed(3)} Y${my.toFixed(3)}`);
+      const lRap = emit(`G0 X${xyFmt(mx)} Y${xyFmt(my)}`);
       pushMove(lRap, "rapid", "hole", op.id, op.toolNumber, op.diameter, 1, 1, [path.center[0], path.center[1], safeZ], rapidRate);
-      if (options.useCannedDrill !== false) {
+      if (options.useCannedDrill !== false && !isSyntec) {
         const peck = depth > stepDown;
         const cmd = peck
-          ? `G83 X${mx.toFixed(3)} Y${my.toFixed(3)} Z${zOut(-depth)} R${zOut(2)} Q${stepDown.toFixed(2)} F${Math.round(op.plungeRate)}`
-          : `G81 X${mx.toFixed(3)} Y${my.toFixed(3)} Z${zOut(-depth)} R${zOut(2)} F${Math.round(op.plungeRate)}`;
+          ? `G83 X${xyFmt(mx)} Y${xyFmt(my)} Z${zOut(-depth)} R${zOut(2)} Q${stepDown.toFixed(2)} F${Math.round(op.plungeRate)}`
+          : `G81 X${xyFmt(mx)} Y${xyFmt(my)} Z${zOut(-depth)} R${zOut(2)} F${Math.round(op.plungeRate)}`;
         const lDrill = emit(cmd);
         pushMove(lDrill, "plunge", "hole", op.id, op.toolNumber, op.diameter, 1, 1, [path.center[0], path.center[1], -depth], op.plungeRate);
         emit(`G80`);
@@ -934,14 +977,14 @@ export function generatePointToPointProgram(
       const [sx, sy] = toMach(pts[0]);
       const lClr = emit(`G0 Z${zOut(safeZ)}`);
       pushMove(lClr, "retract", path.kind, op.id, op.toolNumber, path.toolDiameter, passNumber, passes, [cur[0], cur[1], safeZ], rapidRate);
-      const lRap = emit(`G0 X${sx.toFixed(3)} Y${sy.toFixed(3)}`);
+      const lRap = emit(`G0 X${xyFmt(sx)} Y${xyFmt(sy)}`);
       pushMove(lRap, "rapid", path.kind, op.id, op.toolNumber, path.toolDiameter, passNumber, passes, [pts[0][0], pts[0][1], safeZ], rapidRate);
 
       if (op.entryStrategy === "ramp" && pts.length >= 2) {
         const [rx, ry] = toMach(pts[1]);
-        const lDown = emit(`G1 X${rx.toFixed(3)} Y${ry.toFixed(3)} Z${zOut(-passDepth)} F${Math.round(op.feedRate)}`);
+        const lDown = emit(`G1 X${xyFmt(rx)} Y${xyFmt(ry)} Z${zOut(-passDepth)} F${Math.round(op.feedRate)}`);
         pushMove(lDown, "ramp", path.kind, op.id, op.toolNumber, path.toolDiameter, passNumber, passes, [pts[1][0], pts[1][1], -passDepth], op.feedRate);
-        const lBack = emit(`G1 X${sx.toFixed(3)} Y${sy.toFixed(3)} F${Math.round(op.feedRate)}`);
+        const lBack = emit(`G1 X${xyFmt(sx)} Y${xyFmt(sy)} F${Math.round(op.feedRate)}`);
         pushMove(lBack, "cut", path.kind, op.id, op.toolNumber, path.toolDiameter, passNumber, passes, [pts[0][0], pts[0][1], -passDepth], op.feedRate);
       } else {
         const lPlunge = emit(`G1 Z${zOut(-passDepth)} F${Math.round(op.plungeRate)}`);
@@ -950,7 +993,11 @@ export function generatePointToPointProgram(
 
       for (let i = 1; i < pts.length; i++) {
         const [mx, my] = toMach(pts[i]);
-        const lCut = emit(`G1 X${mx.toFixed(3)} Y${my.toFixed(3)} Z${zOut(-passDepth)} F${Math.round(op.feedRate)}`);
+        const lCut = emit(
+          isSyntec && i > 1
+            ? `X${xyFmt(mx)} Y${xyFmt(my)} Z${zOut(-passDepth)}`
+            : `G1 X${xyFmt(mx)} Y${xyFmt(my)} Z${zOut(-passDepth)} F${Math.round(op.feedRate)}`,
+        );
         pushMove(lCut, "cut", path.kind, op.id, op.toolNumber, path.toolDiameter, passNumber, passes, [pts[i][0], pts[i][1], -passDepth], op.feedRate);
       }
     }
@@ -960,11 +1007,16 @@ export function generatePointToPointProgram(
     pushMove(lEndRet, "retract", path.kind, op.id, op.toolNumber, path.toolDiameter, passes, passes, [cur[0], cur[1], safeZ], rapidRate);
   }
 
-  emit(`M5`);
-  const homeX = options.machineHomeX ?? 0;
-  const homeY = options.machineHomeY ?? 0;
-  emit(`G0 X${homeX.toFixed(3)} Y${homeY.toFixed(3)}`);
-  emit(`M30`);
+  if (isSyntec) {
+    emit(`G0 Z${parkZ.toFixed(4)}`);
+    emit(`G0 X${xyFmt(homeX)} Y${xyFmt(homeY)}`);
+    emit(`M5`);
+    emit(`M30`);
+  } else {
+    emit(`M5`);
+    emit(`G0 X${xyFmt(homeX)} Y${xyFmt(homeY)}`);
+    emit(`M30`);
+  }
 
   return {
     program: lines.join("\n"),
@@ -972,6 +1024,6 @@ export function generatePointToPointProgram(
     paths,
     estimatedSeconds: Math.round(totalSeconds + toolChanges * 2),
     issues: [],
-    extension: isSyntec ? ".txt" : ".nc",
+    extension: isSyntec ? ".TXT" : ".nc",
   };
 }

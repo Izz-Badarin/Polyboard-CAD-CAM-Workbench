@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
+  FileCode2,
   Layers,
   Lock,
   Plus,
@@ -16,6 +17,7 @@ import type { CncOperationSpec, CncOperationType, CncWorkflowMode, Part, Setting
 import type { NestGroup, Sheet } from "../../lib/nesting";
 import type { Toolpath } from "../../lib/toolpath";
 import { partCanonicalKey } from "../../lib/camEngine";
+import type { AtcOptimizationPlan } from "../../lib/atcTools";
 import type { CncSelectionTarget } from "./cncTypes";
 import { pathLength } from "./cncTypes";
 import { Btn } from "../ui";
@@ -56,6 +58,11 @@ export function CncLeftTreePanel({
   onJumpToToolpath,
   onRecalculateNest,
   nestingRunning,
+  programName,
+  programLineCount,
+  programExtension,
+  atcPlan,
+  onOpenNcView,
 }: {
   mode: CncWorkflowMode;
   parts: Part[];
@@ -79,6 +86,11 @@ export function CncLeftTreePanel({
   onRecalculateNest: () => void;
   nestingRunning: boolean;
   settings: Settings;
+  programName?: string;
+  programLineCount?: number;
+  programExtension?: string;
+  atcPlan?: AtcOptimizationPlan;
+  onOpenNcView?: () => void;
 }) {
   const [search, setSearch] = useState("");
   const [openSections, setOpenSections] = useState({
@@ -86,6 +98,7 @@ export function CncLeftTreePanel({
     sheets: true,
     ops: true,
     paths: false,
+    programs: true,
   });
   const [collapsedCabs, setCollapsedCabs] = useState<Set<string>>(new Set());
 
@@ -392,6 +405,42 @@ export function CncLeftTreePanel({
                 </button>
               ))}
               {!visiblePaths.length && <p className="px-2 py-2 text-[10px] text-ink-400">No active toolpaths for current filter.</p>}
+            </div>
+          )}
+        </div>
+
+        {/* 5. CNC PROGRAMS & ATC SEQUENCE */}
+        <div>
+          <button type="button" onClick={() => toggleSec("programs")} className="flex w-full items-center justify-between bg-slate-100/80 dark:bg-[#0d1524] px-2.5 py-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-ink-200">
+            <span className="flex items-center gap-1.5">
+              {openSections.programs ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+              <FileCode2 size={12} className="text-sky-600 dark:text-sky-400" />
+              CNC Programs
+            </span>
+            <span className="font-mono text-[10px] text-ink-400 tabular-nums">{programExtension ?? ".TXT"}</span>
+          </button>
+          {openSections.programs && (
+            <div className="p-2 space-y-1.5">
+              <div className="rounded-[4px] border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0b121e] px-2 py-1.5 text-[10px]">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="truncate font-mono font-semibold text-ink-100">{programName || "Syntec_Program"}{programExtension ?? ".TXT"}</span>
+                  <span className="font-mono text-[9.5px] text-sky-700 dark:text-sky-300 shrink-0">{programLineCount ?? 0}L</span>
+                </div>
+                {atcPlan && atcPlan.steps.length > 0 && (
+                  <div className="mt-1 font-mono text-[9px] text-ink-400">
+                    ATC: {atcPlan.steps.map((s) => `T${s.toolNumber}`).join(" → ")} ({atcPlan.toolChangeCount} chg)
+                  </div>
+                )}
+                {onOpenNcView && (
+                  <button
+                    type="button"
+                    onClick={onOpenNcView}
+                    className="mt-1.5 w-full rounded-[3px] border border-sky-500/40 bg-sky-500/10 py-0.5 text-[9.5px] font-medium text-sky-700 dark:text-sky-300 hover:bg-sky-500/20"
+                  >
+                    Inspect NC &amp; Compare K4.TXT
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>

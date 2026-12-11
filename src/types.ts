@@ -526,6 +526,18 @@ export interface ExtensionDrillUnitConfig {
   horizontalSpindles: ExtensionDrillSpindle[];
 }
 
+export type SyntecVerificationLevel = "confirmed" | "configured" | "unverified";
+
+export interface SyntecVerificationMap {
+  controllerFormat?: SyntecVerificationLevel;
+  workAreaTravel?: SyntecVerificationLevel;
+  spindleRpm?: SyntecVerificationLevel;
+  toolChangerSlots?: SyntecVerificationLevel;
+  toolChangeParkCoords?: SyntecVerificationLevel;
+  multiToolSequence?: SyntecVerificationLevel;
+  safeZHeight?: SyntecVerificationLevel;
+}
+
 export interface MachineToolProfile {
   id: string;
   name: string;
@@ -538,6 +550,13 @@ export interface MachineToolProfile {
   workAreaZ?: number;
   maxSpindleRpm?: number;
   toolChangerSlots?: number;
+  homeX?: number;
+  homeY?: number;
+  parkZ?: number;
+  defaultSafeZ?: number;
+  defaultWorkOffset?: CncWorkOffset;
+  verificationMap?: SyntecVerificationMap;
+  machineNotes?: string;
   extensionDrillUnit?: ExtensionDrillUnitConfig;
   supportedOperations?: CncOperationType[];
   postDialectId?: string;
@@ -586,6 +605,7 @@ export interface MachineToolSlot {
   name: string;
   kind: "router" | "drill";
   toolShape?: ExtendedToolType;
+  holderInfo?: string;
   enabled: boolean;
   diameter: number;
   cuttingLength?: number;

@@ -95,6 +95,13 @@ export interface BackplotMove {
   passNumber: number;
 }
 
+export interface CncSimTimeline {
+  startPct: number[];
+  endPct: number[];
+  lineStartPct: Map<number, number>;
+  lineStops: { lineNumber: number; pct: number }[];
+}
+
 export interface BackplotState {
   moves: BackplotMove[];
   completed: BackplotMove[];

@@ -5,7 +5,6 @@ import {
   ChevronRight,
   Crosshair,
   Eye,
-  FileCode2,
   Lock,
   Maximize2,
   Minus,
@@ -14,7 +13,6 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
-  Search,
   SkipBack,
   SkipForward,
   Square,
@@ -23,10 +21,12 @@ import {
   ZoomIn,
 } from "lucide-react";
 import type {
+  CncController,
   CncLockedPlacement,
   CncOperationSpec,
   CncOperationType,
   CncPanelFace,
+  CncWorkOffset,
   CncWorkflowMode,
   MachineToolProfile,
   Part,
@@ -34,8 +34,10 @@ import type {
 import { placedOutline, type Sheet } from "../../lib/nesting";
 import { cncProfileStartNodePoints, cncRestoreProfileStartNodePoints, type CncSimMove } from "../../lib/gcode";
 import type { Toolpath, WorkOrigin } from "../../lib/toolpath";
+import type { CncValidationReport } from "../../lib/cncValidation";
 import { generateOperationToolpaths, partCanonicalKey } from "../../lib/camEngine";
 import { CncCut3DCanvas } from "../CncCut3DCanvas";
+import { CncCodeViewer } from "./CncCodeViewer";
 import { Btn } from "../ui";
 import {
   CUT_SWEEP_COLOR,
@@ -46,6 +48,7 @@ import {
   toolpathPoints,
   type BackplotState,
   type CncSelectionTarget,
+  type CncSimTimeline,
 } from "./cncTypes";
 
 export type PtpPlacementTool = "select" | "drill-blind" | "drill-edge" | "pocket";
@@ -119,6 +122,11 @@ export function CncViewportCanvas({
   onJumpOperation,
   onJumpToCodeLine,
   program,
+  programExtension = ".TXT",
+  postController = "syntec-atc",
+  workOffset = "G54",
+  validationReport,
+  compareK4Default = false,
   estimatedCutSeconds,
   estimateUnavailableReason,
   activeOperation,
@@ -182,12 +190,7 @@ export function CncViewportCanvas({
   tabCount: number;
   simMoves: CncSimMove[];
   threeDMoves: CncSimMove[];
-  simTimeline: {
-    startPct: number[];
-    endPct: number[];
-    lineStartPct: Map<number, number>;
-    lineStops: { lineNumber: number; pct: number }[];
-  };
+  simTimeline: CncSimTimeline;
   activeSimState: { moveIndex: number; frac: number; activeMove: CncSimMove; pos3d: [number, number, number] } | null;
   backplot: BackplotState;
   useSimBackplot: boolean;
@@ -202,6 +205,11 @@ export function CncViewportCanvas({
   onJumpOperation: (idx: number) => void;
   onJumpToCodeLine: (ln: number) => void;
   program: string;
+  programExtension?: string;
+  postController?: CncController;
+  workOffset?: CncWorkOffset;
+  validationReport?: CncValidationReport;
+  compareK4Default?: boolean;
   estimatedCutSeconds: number | null;
   estimateUnavailableReason: string;
   activeOperation: Toolpath | null;
@@ -222,13 +230,9 @@ export function CncViewportCanvas({
   const [fullSheetOpen, setFullSheetOpen] = useState(false);
   const [full3DOpen, setFull3DOpen] = useState(false);
   const [fullSheetZoom, setFullSheetZoom] = useState(1);
-  const [codeSearch, setCodeSearch] = useState("");
-  const [showLineNumbers, setShowLineNumbers] = useState(true);
 
   const sheetSvgRef = useRef<SVGSVGElement>(null);
   const fullSheetRef = useRef<HTMLDivElement>(null);
-  const codePreRef = useRef<HTMLPreElement>(null);
-  const activeLineElRef = useRef<HTMLSpanElement | null>(null);
   const dragState = useRef<{ index: number; pointerId: number; clientX: number; clientY: number; x: number; y: number; moved: boolean } | null>(null);
 
   useEffect(() => {
@@ -241,11 +245,6 @@ export function CncViewportCanvas({
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, [viewMode, mode]);
-
-  useEffect(() => {
-    if (!playing || !activeLineElRef.current || !codePreRef.current) return;
-    activeLineElRef.current.scrollIntoView({ block: "nearest" });
-  }, [playing, activeLineNumber]);
 
   useEffect(() => {
     if (!fullSheetOpen || !sheetSvgRef.current || !fullSheetRef.current) return;
@@ -372,11 +371,6 @@ export function CncViewportCanvas({
         }));
       })
     : [];
-
-  const codeLines = program.split(/\r?\n/);
-  const matchingCodeLines = codeLines
-    .map((text, index) => ({ text, index }))
-    .filter(({ text }) => !codeSearch.trim() || text.toLowerCase().includes(codeSearch.trim().toLowerCase()));
 
   // Point-to-Point 1:1 SVG Coordinate projection
   const ptpW = Math.max(40, activePart?.w ?? 600);
@@ -558,54 +552,17 @@ export function CncViewportCanvas({
         )}
 
         {viewMode === "gcode" ? (
-          <div className="flex h-full w-full flex-col rounded-[4px] border border-slate-300 dark:border-white/[0.1] bg-slate-900 dark:bg-[#05080f] overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-slate-800/80 dark:bg-[#09101a] px-3 py-1.5 text-[10.5px] text-slate-300">
-              <div className="flex items-center gap-2 font-mono">
-                <FileCode2 size={13} className="text-sky-400" />
-                <span>{codeLines.length} lines</span>
-                <span className="text-slate-500">· Click any move line to jump simulation</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <label className="relative flex items-center">
-                  <Search size={11} className="pointer-events-none absolute left-2 text-slate-400" />
-                  <input
-                    type="search"
-                    value={codeSearch}
-                    onChange={(e) => setCodeSearch(e.target.value)}
-                    placeholder="Find in G-code…"
-                    className="rounded-[3px] border border-white/[0.12] bg-black/40 pl-6 pr-2 py-0.5 text-[10.5px] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
-                  />
-                </label>
-                <Btn size="sm" variant="ghost" className="!py-0.5 text-[10px] text-slate-300" onClick={() => setShowLineNumbers((v) => !v)}>
-                  {showLineNumbers ? "Hide #" : "Show #"}
-                </Btn>
-              </div>
-            </div>
-            <pre ref={codePreRef} className="flex-1 overflow-auto p-3 font-mono text-[10.5px] leading-relaxed text-emerald-100">
-              {program ? (
-                matchingCodeLines.map(({ text, index }) => {
-                  const ln = index + 1;
-                  const isCur = activeLineNumber != null && ln === activeLineNumber;
-                  const isJumpable = simTimeline.lineStartPct.has(ln) || simTimeline.lineStops.some((s) => s.lineNumber >= ln);
-                  return (
-                    <span
-                      key={index}
-                      ref={isCur ? (el) => { activeLineElRef.current = el; } : undefined}
-                      onClick={() => isJumpable && onJumpToCodeLine(ln)}
-                      className={`block rounded-[2px] px-1 ${isJumpable ? "cursor-pointer hover:bg-white/[0.08]" : ""} ${
-                        isCur ? "bg-amber-400/25 text-amber-100 font-semibold ring-1 ring-amber-400/60" : ""
-                      }`}
-                    >
-                      {showLineNumbers && <span className="mr-3 inline-block w-9 select-none text-right text-slate-500">{ln}</span>}
-                      {text}
-                    </span>
-                  );
-                })
-              ) : (
-                <span className="text-slate-400">Resolve validation errors to generate valid NC G-code.</span>
-              )}
-            </pre>
-          </div>
+          <CncCodeViewer
+            program={program}
+            extension={programExtension}
+            controller={postController}
+            workOffset={workOffset}
+            simTimeline={simTimeline}
+            activeLineNumber={activeLineNumber}
+            onJumpToCodeLine={onJumpToCodeLine}
+            validationReport={validationReport}
+            initialCompareOpen={compareK4Default}
+          />
         ) : viewMode === "3d" ? (
           effective3DSheet && !full3DOpen ? (
             <CncCut3DCanvas
