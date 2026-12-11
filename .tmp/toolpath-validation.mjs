@@ -2,45 +2,58 @@
 import assert from "node:assert/strict";
 
 // src/lib/atcTools.ts
-var ATC_TDB_TOOL_LIBRARY_ID = "atc-tools-tdb-v1";
-var ATC_OPERATION_TOOLING_RULES_ID = "atc-t3-clear-t4-cut-t5-clamp-drill-v3";
-var ATC_T3_LINEAR_CLEAR_TOOL_NUMBER = 3;
-var ATC_T3_LINEAR_CLEAR_DEPTH = 8;
+var ATC_TDB_TOOL_LIBRARY_ID = "atc-tools-tdb-v2";
+var ATC_OPERATION_TOOLING_RULES_ID = "atc-t5-clear-t4-cut-configurable-clamp-v5";
+var ATC_T5_LINEAR_CLEAR_TOOL_NUMBER = 5;
+var ATC_T5_LINEAR_CLEAR_DEPTH = 8;
 var ATC_T4_CUT_TOOL_NUMBER = 4;
-var ATC_T5_CLAMP_DRILL_TOOL_NUMBER = 5;
+var ATC_T5_TOOL_NUMBER = 5;
 var ATC_SHELF_DRAWER_HOLE_DEPTH = 12;
 var ATC_DRAWER_SLOT_DEPTH = 10;
 var ATC_DEFAULT_STEPOVER_PERCENT = 40;
 var ATC_MM_PER_SECOND_TO_MM_PER_MINUTE = 60;
 var ATC_TOOL_LIBRARY = [
-  { toolNumber: 1, name: "End Mill 3mm", diameter: 3, sourceValue: 13, sourceStepOverMm: 1.2, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 60, sourcePlungeRateMmPerSec: 40, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
-  { toolNumber: 2, name: "End Mill 12.7 mm", diameter: 12.7, sourceValue: 5, sourceStepOverMm: 3.175, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 200, sourcePlungeRateMmPerSec: 70, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
-  { toolNumber: 3, name: "End Mill 6 mm", diameter: 6, sourceValue: 12, sourceStepOverMm: 2.4, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 60, sourcePlungeRateMmPerSec: 40, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
-  { toolNumber: 4, name: "End Mill 4mm", diameter: 4, sourceValue: 13, sourceStepOverMm: 1.6, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 60, sourcePlungeRateMmPerSec: 40, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
-  { toolNumber: 5, name: "End Mill 5. mm", diameter: 5, sourceValue: 13, sourceStepOverMm: 2, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 60, sourcePlungeRateMmPerSec: 40, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
-  { toolNumber: 6, name: "End Mill 6 mm", diameter: 6, sourceValue: 12, sourceStepOverMm: 2.4, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 60, sourcePlungeRateMmPerSec: 40, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
-  { toolNumber: 7, name: "1/2X6X21 R1.6", diameter: 6, sourceValue: 5, sourceStepOverMm: 2.4, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 150, sourcePlungeRateMmPerSec: 70, sourceDescription: "BIT TO MAKE CURVED" },
-  { toolNumber: 8, name: "Roundover 9.525mm", diameter: 9.525, sourceValue: 5, sourceStepOverMm: 0.667, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 80, sourcePlungeRateMmPerSec: 40, sourceDescription: "An example Roundover tool. Edit the parameters to suit the tool you are using." },
-  { toolNumber: 9, name: "Ball Nose 6 mm", diameter: 6, sourceValue: 6, sourceStepOverMm: 0.72, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 60, sourcePlungeRateMmPerSec: 40, sourceDescription: "Ball nosed tools are generally used for 3D Finish Machining, some V-carve applications and occasionally for roughing." },
-  { toolNumber: 10, name: "End Mill 19.05 mm", diameter: 19.05, sourceValue: 6, sourceStepOverMm: 6.668, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 100, sourcePlungeRateMmPerSec: 50, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
-  { toolNumber: 11, name: "V-Bit 32 mm 90 degree", diameter: 32, sourceValue: 7, sourceStepOverMm: 8, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 70, sourcePlungeRateMmPerSec: 40, sourceDescription: "V-Bit tools are generally used for engraving V-style letters and for clearing backgrounds." },
-  { toolNumber: 12, name: "HAND 38", diameter: 38, sourceValue: 25, sourceStepOverMm: 13.3, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 100, sourcePlungeRateMmPerSec: 50 }
+  { toolNumber: 3, name: "T3 End Mill 12.7 mm", diameter: 12.7, toolShape: "end-mill", sourceStepOverMm: 3.175, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 100, sourcePlungeRateMmPerSec: 75, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
+  { toolNumber: 4, name: "T4 End Mill 4mm", diameter: 4, toolShape: "end-mill", sourceStepOverMm: 1.6, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 100, sourcePlungeRateMmPerSec: 75, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
+  { toolNumber: 5, name: "T5 End Mill 5 mm", diameter: 5, toolShape: "end-mill", sourceStepOverMm: 2, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 100, sourcePlungeRateMmPerSec: 75, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
+  { toolNumber: 6, name: "T6 Ball Nose 6 mm", diameter: 6, toolShape: "ball-nose", sourceStepOverMm: 0.72, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 100, sourcePlungeRateMmPerSec: 75, sourceDescription: "Ball nosed tools are generally used for 3D finish machining." },
+  { toolNumber: 9, name: "T9 Roundover 9.525mm", diameter: 9.525, toolShape: "roundover", sourceStepOverMm: 0.667, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 150, sourcePlungeRateMmPerSec: 70, sourceDescription: "An example Roundover tool. Edit the parameters to suit the tool you are using." },
+  { toolNumber: 10, name: "T10 End Mill 19.05 mm", diameter: 19.05, toolShape: "end-mill", sourceStepOverMm: 6.668, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 200, sourcePlungeRateMmPerSec: 100, sourceDescription: "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling" },
+  { toolNumber: 11, name: "T11 V-Bit 32 mm 90 degree", diameter: 32, toolShape: "v-bit", sourceStepOverMm: 7.5, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 100, sourcePlungeRateMmPerSec: 50, sourceDescription: "V-Bit tools are generally used for engraving V-style letters." },
+  { toolNumber: 12, name: "T12 HAND 38", diameter: 38, toolShape: "hand", sourceStepOverMm: 13.3, sourceSpindleSpeedRpm: 15e3, sourceFeedRateMmPerSec: 100, sourcePlungeRateMmPerSec: 50 }
 ];
 function createSyntecAtcProfile(id) {
-  const tools = ATC_TOOL_LIBRARY.map((tool) => ({
-    ...tool,
-    kind: tool.toolNumber === ATC_T5_CLAMP_DRILL_TOOL_NUMBER ? "drill" : "router",
-    enabled: tool.toolNumber === ATC_T3_LINEAR_CLEAR_TOOL_NUMBER || tool.toolNumber === ATC_T4_CUT_TOOL_NUMBER || tool.toolNumber === ATC_T5_CLAMP_DRILL_TOOL_NUMBER,
-    maxStepDown: tool.sourceValue ?? 0,
-    stepOverPercent: tool.sourceStepOverMm != null ? tool.sourceStepOverMm / tool.diameter * 100 : ATC_DEFAULT_STEPOVER_PERCENT,
-    spindleSpeed: tool.sourceSpindleSpeedRpm ?? 0,
-    feedRate: (tool.sourceFeedRateMmPerSec ?? 0) * ATC_MM_PER_SECOND_TO_MM_PER_MINUTE,
-    plungeRate: (tool.sourcePlungeRateMmPerSec ?? 0) * ATC_MM_PER_SECOND_TO_MM_PER_MINUTE
-  }));
+  const tools = Array.from({ length: 12 }, (_, index) => {
+    const toolNumber = index + 1;
+    const source = ATC_TOOL_LIBRARY.find((tool) => tool.toolNumber === toolNumber);
+    if (!source) return {
+      toolNumber,
+      name: "",
+      kind: "router",
+      toolShape: "unknown",
+      enabled: false,
+      diameter: 0,
+      maxStepDown: 0,
+      stepOverPercent: ATC_DEFAULT_STEPOVER_PERCENT,
+      spindleSpeed: 0,
+      feedRate: 0,
+      plungeRate: 0
+    };
+    return {
+      ...source,
+      kind: "router",
+      enabled: toolNumber === ATC_T4_CUT_TOOL_NUMBER || toolNumber === ATC_T5_TOOL_NUMBER,
+      maxStepDown: 0,
+      stepOverPercent: source.sourceStepOverMm != null ? source.sourceStepOverMm / source.diameter * 100 : ATC_DEFAULT_STEPOVER_PERCENT,
+      spindleSpeed: source.sourceSpindleSpeedRpm ?? 0,
+      feedRate: (source.sourceFeedRateMmPerSec ?? 0) * ATC_MM_PER_SECOND_TO_MM_PER_MINUTE,
+      plungeRate: (source.sourcePlungeRateMmPerSec ?? 0) * ATC_MM_PER_SECOND_TO_MM_PER_MINUTE
+    };
+  });
   const firstTool = tools.find((tool) => tool.toolNumber === ATC_T4_CUT_TOOL_NUMBER);
   return {
     id,
-    name: "Syntec ATC \xB7 ATC TOOLS.tdb",
+    name: "Syntec ATC \xB7 ATC CNC.tdb",
     controller: "syntec-atc",
     toolLibraryId: ATC_TDB_TOOL_LIBRARY_ID,
     operationToolingId: ATC_OPERATION_TOOLING_RULES_ID,
@@ -53,9 +66,12 @@ function createSyntecAtcProfile(id) {
     rapidRate: 0,
     tools,
     activeCutToolNumber: ATC_T4_CUT_TOOL_NUMBER,
-    activeDrillToolNumber: ATC_T5_CLAMP_DRILL_TOOL_NUMBER
+    activeDrillToolNumber: 0
   };
 }
+
+// src/lib/artcamTdb.ts
+var ARTCAM_TDB_TOOL_LIBRARY_ID = "artcam-2018-tdb-v1";
 
 // src/lib/polyboard.ts
 var DEFAULT_METHOD_ID = "method-standard-flush";
@@ -319,8 +335,36 @@ function migrateSettings(raw) {
   const savedMachineProfiles = Array.isArray(raw?.machineProfiles) ? raw.machineProfiles : defaultMachineProfiles();
   const defaultAtcProfile = createSyntecAtcProfile("atc-migration-default");
   base.machineProfiles = savedMachineProfiles.filter((profile2) => profile2 && typeof profile2.id === "string").map((profile2) => {
-    const legacySyntecAtcPreset = profile2.controller === "syntec-atc" && profile2.name === "Syntec ATC \xB7 ATC TOOLS.tdb" && !profile2.tools?.some((tool) => typeof tool.sourceDescription === "string" || Number.isFinite(tool.sourceValue));
-    const importedAtcToolLibrary = profile2.toolLibraryId === ATC_TDB_TOOL_LIBRARY_ID || profile2.name === "Syntec ATC \xB7 ATC TOOLS.tdb";
+    if (profile2.toolLibraryId === ARTCAM_TDB_TOOL_LIBRARY_ID) {
+      const defaults = defaultMachineTools();
+      const tools2 = Array.from({ length: 12 }, (_, index) => {
+        const toolNumber = index + 1;
+        const savedTool = Array.isArray(profile2.tools) ? profile2.tools.find((tool) => tool.toolNumber === toolNumber) : void 0;
+        return { ...defaults[index], ...savedTool ?? {}, toolNumber };
+      });
+      const activeCutTool = tools2.find(
+        (tool) => tool.toolNumber === profile2.activeCutToolNumber && tool.enabled && tool.kind === "router"
+      ) ?? tools2.find((tool) => tool.enabled && tool.kind === "router");
+      const hasCabinetToolMap = tools2.some(
+        (tool) => tool.toolNumber === ATC_T4_CUT_TOOL_NUMBER && tool.enabled && tool.toolShape === "end-mill"
+      ) && tools2.some(
+        (tool) => tool.toolNumber === ATC_T5_LINEAR_CLEAR_TOOL_NUMBER && tool.enabled && tool.toolShape === "end-mill"
+      );
+      return {
+        ...profile2,
+        id: profile2.id || uid(),
+        controller: "syntec-atc",
+        operationToolingId: hasCabinetToolMap ? ATC_OPERATION_TOOLING_RULES_ID : "",
+        tools: tools2,
+        activeCutToolNumber: hasCabinetToolMap ? ATC_T4_CUT_TOOL_NUMBER : activeCutTool?.toolNumber ?? 1,
+        activeDrillToolNumber: tools2.some(
+          (tool) => tool.toolNumber === profile2.activeDrillToolNumber && tool.enabled && tool.kind === "drill"
+        ) ? profile2.activeDrillToolNumber : 0,
+        sourceTdbWarnings: Array.isArray(profile2.sourceTdbWarnings) ? profile2.sourceTdbWarnings : []
+      };
+    }
+    const legacySyntecAtcPreset = profile2.controller === "syntec-atc" && (profile2.toolLibraryId === "atc-tools-tdb-v1" || profile2.name === "Syntec ATC \xB7 ATC TOOLS.tdb");
+    const importedAtcToolLibrary = profile2.toolLibraryId === ATC_TDB_TOOL_LIBRARY_ID || profile2.toolLibraryId === "atc-tools-tdb-v1" || profile2.name === "Syntec ATC \xB7 ATC TOOLS.tdb" || profile2.name === "Syntec ATC \xB7 ATC CNC.tdb";
     const migrateToTdbTools = !importedAtcToolLibrary;
     const initializeReferenceToolData = !profile2.tools?.length || profile2.tools.some((tool) => !Number.isFinite(tool.stepOverPercent) || !Number.isFinite(tool.spindleSpeed));
     const initializeAtcTooling = profile2.operationToolingId !== ATC_OPERATION_TOOLING_RULES_ID;
@@ -335,22 +379,21 @@ function migrateSettings(raw) {
         ...!migrateToTdbTools ? savedTool ?? {} : {},
         toolNumber,
         name: sourceTool?.name ?? fallback.name,
-        kind: toolNumber === ATC_T5_CLAMP_DRILL_TOOL_NUMBER ? "drill" : "router",
-        enabled: migrateToTdbTools ? fallback.enabled : initializeAtcTooling && [
-          ATC_T3_LINEAR_CLEAR_TOOL_NUMBER,
+        toolShape: sourceTool?.toolShape ?? fallback.toolShape,
+        kind: !migrateToTdbTools && !(initializeAtcTooling && toolNumber === ATC_T5_TOOL_NUMBER && savedTool?.kind === "drill" && Math.abs((savedTool.diameter ?? 0) - 5) <= 0.1) ? savedTool?.kind === "drill" ? "drill" : fallback.kind : fallback.kind,
+        enabled: legacySyntecAtcPreset ? fallback.enabled : migrateToTdbTools ? fallback.enabled : initializeAtcTooling && [
           ATC_T4_CUT_TOOL_NUMBER,
-          ATC_T5_CLAMP_DRILL_TOOL_NUMBER
+          ATC_T5_LINEAR_CLEAR_TOOL_NUMBER
         ].includes(toolNumber) ? true : typeof savedTool?.enabled === "boolean" ? savedTool.enabled : fallback.enabled,
         diameter: sourceTool?.diameter ?? fallback.diameter,
         sourceDescription: sourceTool?.sourceDescription,
-        sourceValue: sourceTool?.sourceValue,
         sourceStepOverMm: sourceTool?.sourceStepOverMm,
         sourceSpindleSpeedRpm: sourceTool?.sourceSpindleSpeedRpm,
         sourceFeedRateMmPerSec: sourceTool?.sourceFeedRateMmPerSec,
         sourcePlungeRateMmPerSec: sourceTool?.sourcePlungeRateMmPerSec,
         maxStepDown: legacySyntecAtcPreset || migrateToTdbTools || initializeReferenceToolData ? fallback.maxStepDown : savedTool && Number.isFinite(savedTool.maxStepDown) && savedTool.maxStepDown > 0 ? savedTool.maxStepDown : fallback.maxStepDown,
-        stepOverPercent: initializeReferenceToolData || !savedTool || !Number.isFinite(savedTool.stepOverPercent) ? fallback.stepOverPercent : savedTool.stepOverPercent,
-        spindleSpeed: initializeReferenceToolData || !savedTool || !Number.isFinite(savedTool.spindleSpeed) ? fallback.spindleSpeed : savedTool.spindleSpeed,
+        stepOverPercent: legacySyntecAtcPreset || initializeReferenceToolData || !savedTool || !Number.isFinite(savedTool.stepOverPercent) ? fallback.stepOverPercent : savedTool.stepOverPercent,
+        spindleSpeed: legacySyntecAtcPreset || initializeReferenceToolData || !savedTool || !Number.isFinite(savedTool.spindleSpeed) ? fallback.spindleSpeed : savedTool.spindleSpeed,
         feedRate: legacySyntecAtcPreset || migrateToTdbTools || initializeReferenceToolData ? fallback.feedRate : savedTool && Number.isFinite(savedTool.feedRate) && savedTool.feedRate > 0 ? savedTool.feedRate : fallback.feedRate,
         plungeRate: legacySyntecAtcPreset || migrateToTdbTools || initializeReferenceToolData ? fallback.plungeRate : savedTool && Number.isFinite(savedTool.plungeRate) && savedTool.plungeRate > 0 ? savedTool.plungeRate : fallback.plungeRate,
         passDepth: 0
@@ -358,18 +401,18 @@ function migrateSettings(raw) {
     });
     const activeCutToolNumber = tools.find((tool) => tool.toolNumber === ATC_T4_CUT_TOOL_NUMBER)?.toolNumber ?? tools.find((tool) => tool.enabled && tool.kind === "router")?.toolNumber ?? 1;
     const requestedDrillTool = tools.find(
-      (tool) => !initializeAtcTooling && tool.toolNumber === profile2.activeDrillToolNumber && tool.enabled && tool.kind === "drill"
+      (tool) => tool.toolNumber === profile2.activeDrillToolNumber && tool.enabled && tool.kind === "drill"
     );
-    const activeDrillToolNumber = requestedDrillTool?.toolNumber ?? tools.find((tool) => tool.enabled && tool.toolNumber === ATC_T5_CLAMP_DRILL_TOOL_NUMBER)?.toolNumber ?? 0;
+    const activeDrillToolNumber = requestedDrillTool?.toolNumber ?? tools.find((tool) => tool.enabled && tool.kind === "drill")?.toolNumber ?? 0;
     return {
       ...profile2,
       id: profile2.id || uid(),
-      name: migrateToTdbTools && (savedProfileName === "GRBL router" || savedProfileName === "Generic router (estimate only)") ? "Syntec ATC \xB7 ATC TOOLS.tdb" : savedProfileName,
+      name: legacySyntecAtcPreset || savedProfileName === "Syntec ATC \xB7 ATC TOOLS.tdb" ? "Syntec ATC \xB7 ATC CNC.tdb" : migrateToTdbTools && (savedProfileName === "GRBL router" || savedProfileName === "Generic router (estimate only)") ? "Syntec ATC \xB7 ATC CNC.tdb" : savedProfileName,
       controller: "syntec-atc",
       toolLibraryId: ATC_TDB_TOOL_LIBRARY_ID,
       operationToolingId: ATC_OPERATION_TOOLING_RULES_ID,
-      spindleSpeedConfigured: initializeReferenceToolData ? defaultAtcProfile.spindleSpeedConfigured : !migrateToTdbTools && profile2.spindleSpeedConfigured === true,
-      spindleSpeed: initializeReferenceToolData ? defaultAtcProfile.spindleSpeed : !migrateToTdbTools && profile2.spindleSpeedConfigured === true && Number.isFinite(profile2.spindleSpeed) && profile2.spindleSpeed > 0 ? profile2.spindleSpeed : 0,
+      spindleSpeedConfigured: legacySyntecAtcPreset || initializeReferenceToolData ? defaultAtcProfile.spindleSpeedConfigured : !migrateToTdbTools && profile2.spindleSpeedConfigured === true,
+      spindleSpeed: legacySyntecAtcPreset || initializeReferenceToolData ? defaultAtcProfile.spindleSpeed : !migrateToTdbTools && profile2.spindleSpeedConfigured === true && Number.isFinite(profile2.spindleSpeed) && profile2.spindleSpeed > 0 ? profile2.spindleSpeed : 0,
       toolDiameter: defaultAtcProfile.toolDiameter,
       maxStepDown: legacySyntecAtcPreset || migrateToTdbTools ? 0 : Number.isFinite(profile2.maxStepDown) ? profile2.maxStepDown : 0,
       feedRate: legacySyntecAtcPreset || migrateToTdbTools ? 0 : Number.isFinite(profile2.feedRate) ? profile2.feedRate : 0,
@@ -414,10 +457,13 @@ function migrateSettings(raw) {
     holdDownMode: savedCncSimulation?.holdDownMode && validHoldDown.has(savedCncSimulation.holdDownMode) ? savedCncSimulation.holdDownMode : cncDefaults.holdDownMode,
     onionSkinMm: positiveCncValue(savedCncSimulation?.onionSkinMm, cncDefaults.onionSkinMm ?? 0.3),
     useCannedDrill: typeof savedCncSimulation?.useCannedDrill === "boolean" ? savedCncSimulation.useCannedDrill : cncDefaults.useCannedDrill,
-    vacuumControl: typeof savedCncSimulation?.vacuumControl === "boolean" ? savedCncSimulation.vacuumControl : cncDefaults.vacuumControl,
+    vacuumControl: typeof savedCncSimulation?.vacuumControl === "boolean" ? savedCncSimulation.vacuumControl : false,
     parkMode: savedCncSimulation?.parkMode && validPark.has(savedCncSimulation.parkMode) ? savedCncSimulation.parkMode : cncDefaults.parkMode,
     optimizeRapids: typeof savedCncSimulation?.optimizeRapids === "boolean" ? savedCncSimulation.optimizeRapids : cncDefaults.optimizeRapids,
-    viewMode: savedCncSimulation?.viewMode === "3d" ? "3d" : "2d"
+    viewMode: savedCncSimulation?.viewMode === "3d" ? "3d" : "2d",
+    machineHomeX: typeof savedCncSimulation?.machineHomeX === "number" && Number.isFinite(savedCncSimulation.machineHomeX) ? savedCncSimulation.machineHomeX : 0,
+    machineHomeY: typeof savedCncSimulation?.machineHomeY === "number" && Number.isFinite(savedCncSimulation.machineHomeY) ? savedCncSimulation.machineHomeY : 3e3,
+    machineParkZ: positiveCncValue(savedCncSimulation?.machineParkZ, cncDefaults.machineParkZ ?? 100)
   };
   for (const profile2 of base.machineProfiles) {
     let activeCutTool = profile2.tools.find(
@@ -444,7 +490,7 @@ function migrateSettings(raw) {
       Object.assign(activeDrillTool, defaultDrill);
       profile2.activeDrillToolNumber = activeDrillTool.toolNumber;
     }
-    const firstTool = profile2.tools.find((tool) => tool.toolNumber === 1);
+    const firstTool = profile2.toolLibraryId === ARTCAM_TDB_TOOL_LIBRARY_ID ? profile2.tools.find((tool) => tool.toolNumber === profile2.activeCutToolNumber) : profile2.tools.find((tool) => tool.toolNumber === 1);
     profile2.toolDiameter = firstTool.diameter;
     profile2.maxStepDown = firstTool.maxStepDown;
     profile2.feedRate = firstTool.feedRate;
@@ -705,10 +751,13 @@ var DEFAULT_SETTINGS = {
     holdDownMode: "tabs",
     onionSkinMm: 0.3,
     useCannedDrill: false,
-    vacuumControl: true,
+    vacuumControl: false,
     parkMode: "safe-z",
     optimizeRapids: true,
-    viewMode: "2d"
+    viewMode: "2d",
+    machineHomeX: 0,
+    machineHomeY: 3e3,
+    machineParkZ: 100
   },
   toolpathValidationRecords: [],
   manufacturingMethods: defaultManufacturingMethods(),
@@ -939,7 +988,7 @@ function validateSettings(settings) {
   const issues = [];
   const machineProfileIds = /* @__PURE__ */ new Set();
   for (const profile2 of settings.machineProfiles ?? []) {
-    const usesImportedTdb = profile2.toolLibraryId === ATC_TDB_TOOL_LIBRARY_ID;
+    const usesImportedTdb = profile2.toolLibraryId === ATC_TDB_TOOL_LIBRARY_ID || profile2.toolLibraryId === ARTCAM_TDB_TOOL_LIBRARY_ID;
     let hasUnsetTdbMachineData = false;
     if (!profile2.id || machineProfileIds.has(profile2.id)) {
       issues.push({ level: "error", message: "Machine/tool profile ids must be present and unique." });
@@ -1312,7 +1361,7 @@ function generateToolpaths(part, toolInput, drillToolDiameter) {
   const toolDiameter = cutTool.diameter;
   if (!Number.isFinite(toolDiameter) || toolDiameter <= 0 || !Number.isFinite(drillTool.diameter) || drillTool.diameter <= 0) return [];
   const atcTooling = typeof toolInput !== "number" && toolInput.operationToolingId === ATC_OPERATION_TOOLING_RULES_ID;
-  const t3ClearTool = atcTooling ? toolInput.tools.find((tool) => tool.toolNumber === ATC_T3_LINEAR_CLEAR_TOOL_NUMBER) : void 0;
+  const t5ClearTool = atcTooling ? toolInput.tools.find((tool) => tool.toolNumber === ATC_T5_LINEAR_CLEAR_TOOL_NUMBER) : void 0;
   const t4CutTool = atcTooling ? toolInput.tools.find((tool) => tool.toolNumber === ATC_T4_CUT_TOOL_NUMBER) : void 0;
   const radius = toolDiameter / 2;
   const boundary = part.shape === "poly" && part.outline.length >= 3 ? offsetPolygon(part.outline, radius) : rectanglePath(0, 0, part.w, part.h, radius);
@@ -1384,14 +1433,14 @@ function generateToolpaths(part, toolInput, drillToolDiameter) {
     }
   });
   part.grooves.forEach((groove, index) => {
-    const grooveTool = atcTooling ? groove.kind === "slot" ? t4CutTool ?? cutTool : groove.kind === "back-groove" && groove.width < (t3ClearTool?.diameter ?? 6) ? t4CutTool ?? cutTool : t3ClearTool ?? cutTool : cutTool;
+    const grooveTool = atcTooling ? groove.kind === "slot" ? t4CutTool ?? cutTool : groove.kind === "back-groove" && groove.width < (t5ClearTool?.diameter ?? 6) ? t4CutTool ?? cutTool : t5ClearTool ?? cutTool : cutTool;
     const grooveRadius = grooveTool.diameter / 2;
     paths.push(...pathsForGroove(part, index, grooveRadius, stepoverPercent(grooveTool)).map((path) => ({
       ...path,
       toolNumber: grooveTool.toolNumber,
       toolDiameter: grooveTool.diameter,
       ...atcTooling && groove.kind === "slot" ? { depth: ATC_DRAWER_SLOT_DEPTH } : {},
-      ...atcTooling && groove.kind !== "slot" ? { depth: Math.min(part.thickness, ATC_T3_LINEAR_CLEAR_DEPTH) } : {}
+      ...atcTooling && groove.kind !== "slot" ? { depth: Math.min(part.thickness, ATC_T5_LINEAR_CLEAR_DEPTH) } : {}
     })));
   });
   return paths;
@@ -1495,15 +1544,18 @@ function validateToolpathSetup(part, profile2, setup2, paths = generateToolpaths
     }
   }
   const { cutTool, drillTool } = toolAssignments(profile2);
+  const drillToolIsUsed = profile2.activeDrillToolNumber !== 0 && paths.some((path) => path.toolNumber === profile2.activeDrillToolNumber);
   const positiveValues = [
     [`T${cutTool.toolNumber} cutter diameter`, cutTool.diameter],
     [`T${cutTool.toolNumber} maximum step-down`, cutTool.maxStepDown],
     [`T${cutTool.toolNumber} cut feed`, cutTool.feedRate],
     [`T${cutTool.toolNumber} plunge feed`, cutTool.plungeRate],
-    [`T${drillTool.toolNumber} drill diameter`, drillTool.diameter],
-    [`T${drillTool.toolNumber} drill step-down`, drillTool.maxStepDown],
-    [`T${drillTool.toolNumber} drill feed`, drillTool.feedRate],
-    [`T${drillTool.toolNumber} drill plunge feed`, drillTool.plungeRate],
+    ...drillToolIsUsed ? [
+      [`T${drillTool.toolNumber} drill diameter`, drillTool.diameter],
+      [`T${drillTool.toolNumber} drill step-down`, drillTool.maxStepDown],
+      [`T${drillTool.toolNumber} drill feed`, drillTool.feedRate],
+      [`T${drillTool.toolNumber} drill plunge feed`, drillTool.plungeRate]
+    ] : [],
     ["rapid rate", profile2.rapidRate],
     ["stock width", setup2.stockWidth],
     ["stock height", setup2.stockHeight],
@@ -1522,7 +1574,12 @@ function validateToolpathSetup(part, profile2, setup2, paths = generateToolpaths
     }
     if (!tool) continue;
     if (!tool.enabled) issues.push({ level: "error", message: `T${toolNumber} is assigned to a toolpath but is disabled in the machine profile.` });
-    if ([tool.diameter, tool.maxStepDown, tool.feedRate, tool.plungeRate].some((value) => !Number.isFinite(value) || value <= 0)) {
+    const unsupportedImportedShape = Boolean(tool.sourceRecordType) && (tool.toolShape === "unknown" || !["end-mill", "slot-drill", "drill"].includes(tool.toolShape ?? ""));
+    if (unsupportedImportedShape) {
+      issues.push({ level: "error", message: `T${toolNumber} is ${tool.toolShape}; the 2D toolpath simulator only supports round end mills and drills.` });
+    }
+    const processValuesCheckedAbove = toolNumber === cutTool.toolNumber || drillToolIsUsed && toolNumber === drillTool.toolNumber;
+    if (!processValuesCheckedAbove && [tool.diameter, tool.maxStepDown, tool.feedRate, tool.plungeRate].some((value) => !Number.isFinite(value) || value <= 0)) {
       issues.push({ level: "error", message: `T${toolNumber} must have positive finite diameter, step-down, cutting feed, and plunge feed values.` });
     }
     const spindleSpeed = tool.spindleSpeed > 0 ? tool.spindleSpeed : profile2.spindleSpeedConfigured ? profile2.spindleSpeed : 0;
@@ -1711,6 +1768,41 @@ var setup = {
   clamps: []
 };
 assert.ok(!validateToolpathSetup(plainPanel, profile, setup, plainPaths).some((issue) => issue.message.includes("clamp")), "vacuum hold-down does not require or warn about modeled clamps");
+var profileWithNoAssignedDrill = { ...profile, activeDrillToolNumber: 0 };
+assert.ok(
+  !validateToolpathSetup(plainPanel, profileWithNoAssignedDrill, setup, plainPaths).some((issue) => issue.message.includes("drill step-down")),
+  "a profile with no assigned drill does not report a duplicate drill step-down requirement"
+);
+var cutterWithMissingStepDown = {
+  ...profile,
+  tools: profile.tools.map((tool) => tool.toolNumber === 1 ? { ...tool, maxStepDown: 0 } : tool)
+};
+var cutterStepDownIssues = validateToolpathSetup(plainPanel, cutterWithMissingStepDown, setup, plainPaths);
+assert.ok(
+  cutterStepDownIssues.some((issue) => issue.message === "T1 maximum step-down must be a finite value greater than zero."),
+  "the cutter's missing step-down is reported once with an actionable field name"
+);
+assert.ok(
+  !cutterStepDownIssues.some((issue) => issue.message.startsWith("T1 must have positive finite")),
+  "tool-path validation avoids a duplicate generic message for cutter values already listed individually"
+);
+var drillWithMissingStepDown = {
+  ...profile,
+  tools: profile.tools.map((tool) => tool.toolNumber === 2 ? { ...tool, maxStepDown: 0 } : tool)
+};
+var drillStepDownIssues = validateToolpathSetup(
+  fixture({ holes: [{ x: 20, y: 20, dia: 4.9, depth: 8, kind: "shelf" }] }),
+  drillWithMissingStepDown,
+  setup
+);
+assert.ok(
+  drillStepDownIssues.some((issue) => issue.message === "T2 drill step-down must be a finite value greater than zero."),
+  "an assigned drill used by a hole operation still requires a valid step-down"
+);
+assert.ok(
+  !drillStepDownIssues.some((issue) => issue.message.startsWith("T2 must have positive finite")),
+  "an assigned drill's missing step-down is not reported a second time with a generic message"
+);
 assert.ok(
   validateToolpathSetup(plainPanel, profile, { ...setup, clamps: [{ id: "edge", x: 99, y: 20, width: 5, height: 10 }] }, plainPaths).some((issue) => issue.level === "error" && issue.message.includes('hit clamp "edge"')),
   "cutter sweep detects a clamp in its path"
@@ -1722,6 +1814,14 @@ assert.ok(
 assert.ok(
   validateToolpathSetup(plainPanel, profile, { ...setup, stockWidth: 103 }, plainPaths).some((issue) => issue.level === "error" && issue.message.includes("does not fit inside")),
   "tool radius is included in stock-edge clearance"
+);
+var importedRoundoverProfile = {
+  ...profile,
+  tools: profile.tools.map((tool) => tool.toolNumber === 1 ? { ...tool, toolShape: "roundover", sourceRecordType: "tpmDB_RoundoverTool" } : tool)
+};
+assert.ok(
+  validateToolpathSetup(plainPanel, importedRoundoverProfile, setup, plainPaths).some((issue) => issue.level === "error" && issue.message.includes("only supports")),
+  "production validation blocks imported cutter shapes not modeled by the 2D toolpath"
 );
 var signature = toolpathGeometrySignature(opsPanel);
 assert.equal(signature, toolpathGeometrySignature({ ...opsPanel, cabName: "Renamed job", cabId: "another-cab" }), "geometry signature ignores cabinet identity and labels");
@@ -1746,11 +1846,11 @@ assert.deepEqual(migrated.toolpathValidationRecords, [record], "trusted CAM comp
 assert.deepEqual(migrateSettings({ bodyThk: 18 }).toolpathValidationRecords, [], "legacy projects receive an empty comparison history");
 assert.equal(migrated.machineProfiles[0].tools.length, 12, "default profile provides all twelve numbered tool slots");
 assert.equal(migrated.machineProfiles[0].controller, "syntec-atc", "the default CNC post is Syntec ATC only");
-assert.equal(migrated.machineProfiles[0].tools[0].name, "End Mill 3mm", "T1 name comes from the ATC TDB");
-assert.equal(migrated.machineProfiles[0].tools[1].kind, "router", "T2 stays the TDB router tool, not a fabricated drill");
-assert.equal(migrated.machineProfiles[0].tools[1].diameter, 12.7, "T2 diameter comes from the ATC TDB");
-assert.equal(migrated.machineProfiles[0].tools[4].kind, "drill", "T5 has the machine-specific screw-drill role while retaining its source record");
-assert.equal(migrated.machineProfiles[0].activeDrillToolNumber, 5, "T5 is selected for optional sheet hold-down holes");
+assert.equal(migrated.machineProfiles[0].tools[2].name, "T3 End Mill 12.7 mm", "T3 name comes from the supplied ATC TDB");
+assert.equal(migrated.machineProfiles[0].tools[1].kind, "router", "unassigned T2 is not fabricated as a drill");
+assert.equal(migrated.machineProfiles[0].tools[2].diameter, 12.7, "T3 diameter comes from the ATC TDB");
+assert.equal(migrated.machineProfiles[0].tools[4].kind, "router", "the ATC TDB's T5 end mill remains a router");
+assert.equal(migrated.machineProfiles[0].activeDrillToolNumber, 0, "no clamp drill is assumed until a matching physical \xD810mm drill is configured");
 assert.equal(migrated.machineProfiles[0].spindleSpeed, 15e3, "default Syntec profile adopts the spindle speed in the tool-edit reference");
 assert.equal(migrated.machineProfiles[0].spindleSpeedConfigured, true, "reference spindle RPM is available for the Syntec preset");
 var legacyProfile = {
@@ -1764,12 +1864,12 @@ var legacyProfile = {
 };
 var migratedLegacyProfile = migrateSettings({ machineProfiles: [legacyProfile] }).machineProfiles[0];
 assert.deepEqual(
-  [migratedLegacyProfile.tools[0].diameter, migratedLegacyProfile.tools[0].maxStepDown, migratedLegacyProfile.tools[0].feedRate, migratedLegacyProfile.tools[0].plungeRate],
-  [3, 13, 3600, 2400],
-  "legacy profile values are replaced with source TDB geometry and machine rates"
+  [migratedLegacyProfile.tools[2].diameter, migratedLegacyProfile.tools[2].maxStepDown, migratedLegacyProfile.tools[2].feedRate, migratedLegacyProfile.tools[2].plungeRate],
+  [12.7, 0, 6e3, 4500],
+  "legacy profile values are replaced with source TDB geometry and process rates without inventing step-down"
 );
 assert.equal(migratedLegacyProfile.controller, "syntec-atc", "legacy profiles migrate to the only supported output format");
-assert.equal(migratedLegacyProfile.toolLibraryId, "atc-tools-tdb-v1", "migrated profiles use only the ATC TDB tool library");
+assert.equal(migratedLegacyProfile.toolLibraryId, "atc-tools-tdb-v2", "migrated profiles use the corrected ATC TDB tool library");
 var legacyRpmProfile = { ...legacyProfile, spindleSpeed: 18e3 };
 var migratedUnverifiedRpm = migrateSettings({ machineProfiles: [legacyRpmProfile] }).machineProfiles[0];
 assert.equal(migratedUnverifiedRpm.spindleSpeed, 15e3, "legacy estimated RPM is replaced by the spindle speed in the Syntec reference");
@@ -1782,11 +1882,11 @@ var repairedProfileSettings = migrateSettings({
   machineProfiles: [profileWithoutDrill],
   activeMachineProfileId: profileWithoutDrill.id
 });
-assert.equal(repairedProfileSettings.machineProfiles[0].tools[4].kind, "drill", "migration restores T5's machine-specific drill role");
-assert.equal(repairedProfileSettings.machineProfiles[0].tools[1].name, "End Mill 12.7 mm", "saved custom tool names are replaced by the TDB definition");
-assert.equal(repairedProfileSettings.machineProfiles[0].activeDrillToolNumber, 5, "T5 is selected for machine-specific hold-down drilling");
+assert.equal(repairedProfileSettings.machineProfiles[0].tools[4].kind, "router", "migration keeps the T5 end mill in its correct router role");
+assert.equal(repairedProfileSettings.machineProfiles[0].tools[2].name, "T3 End Mill 12.7 mm", "saved custom tool names are replaced by the TDB definition");
+assert.equal(repairedProfileSettings.machineProfiles[0].activeDrillToolNumber, 0, "the default profile has no assumed clamp drill");
 assert.ok(
   !validateSettings(repairedProfileSettings).some((issue) => issue.message.includes("active drill tool must be enabled")),
-  "migrated profiles retain the configured T5 drill role"
+  "migrated profiles retain their valid cutter setup without fabricating a drill"
 );
 console.log("PASS toolpath validation fixtures: rectangle, concave profile, cutouts, holes, grooves, stock/clamp clearance, CAM comparison, migration");

@@ -1,13 +1,14 @@
 import type { Cabinet, CabinetType, ColumnSpec, DrawerSlideProfile, DrawerSpec, DoorSpec, MachineToolProfile, MachineToolSlot, PanelItem, PlywoodMaterial, RowSpec, Settings, ToolpathValidationRecord } from "../types";
 import {
   ATC_OPERATION_TOOLING_RULES_ID,
-  ATC_T3_LINEAR_CLEAR_TOOL_NUMBER,
   ATC_T4_CUT_TOOL_NUMBER,
-  ATC_T5_CLAMP_DRILL_TOOL_NUMBER,
+  ATC_T5_LINEAR_CLEAR_TOOL_NUMBER,
+  ATC_T5_TOOL_NUMBER,
   ATC_TDB_TOOL_LIBRARY_ID,
   ATC_TOOL_LIBRARY,
   createSyntecAtcProfile,
 } from "./atcTools";
+import { ARTCAM_TDB_TOOL_LIBRARY_ID } from "./artcamTdb";
 import { DEFAULT_METHOD_ID, defaultManufacturingMethods, migrateManufacturingMethods } from "./polyboard";
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
@@ -135,10 +136,42 @@ export function migrateSettings(raw: Partial<Settings> | undefined | null): Sett
   base.machineProfiles = savedMachineProfiles
     .filter((profile) => profile && typeof profile.id === "string")
     .map((profile) => {
+      if (profile.toolLibraryId === ARTCAM_TDB_TOOL_LIBRARY_ID) {
+        const defaults = defaultMachineTools();
+        const tools = Array.from({ length: 12 }, (_, index) => {
+          const toolNumber = index + 1;
+          const savedTool = Array.isArray(profile.tools)
+            ? profile.tools.find((tool) => tool.toolNumber === toolNumber)
+            : undefined;
+          return { ...defaults[index]!, ...(savedTool ?? {}), toolNumber };
+        });
+        const activeCutTool = tools.find((tool) =>
+          tool.toolNumber === profile.activeCutToolNumber && tool.enabled && tool.kind === "router",
+        ) ?? tools.find((tool) => tool.enabled && tool.kind === "router");
+        const hasCabinetToolMap = tools.some((tool) =>
+          tool.toolNumber === ATC_T4_CUT_TOOL_NUMBER && tool.enabled && tool.toolShape === "end-mill",
+        ) && tools.some((tool) =>
+          tool.toolNumber === ATC_T5_LINEAR_CLEAR_TOOL_NUMBER && tool.enabled && tool.toolShape === "end-mill",
+        );
+        return {
+          ...profile,
+          id: profile.id || uid(),
+          controller: "syntec-atc" as const,
+          operationToolingId: hasCabinetToolMap ? ATC_OPERATION_TOOLING_RULES_ID : "",
+          tools,
+          activeCutToolNumber: hasCabinetToolMap ? ATC_T4_CUT_TOOL_NUMBER : activeCutTool?.toolNumber ?? 1,
+          activeDrillToolNumber: tools.some((tool) =>
+            tool.toolNumber === profile.activeDrillToolNumber && tool.enabled && tool.kind === "drill",
+          ) ? profile.activeDrillToolNumber : 0,
+          sourceTdbWarnings: Array.isArray(profile.sourceTdbWarnings) ? profile.sourceTdbWarnings : [],
+        };
+      }
       const legacySyntecAtcPreset = profile.controller === "syntec-atc" &&
-        profile.name === "Syntec ATC · ATC TOOLS.tdb" &&
-        !profile.tools?.some((tool) => typeof tool.sourceDescription === "string" || Number.isFinite(tool.sourceValue));
-      const importedAtcToolLibrary = profile.toolLibraryId === ATC_TDB_TOOL_LIBRARY_ID || profile.name === "Syntec ATC · ATC TOOLS.tdb";
+        (profile.toolLibraryId === "atc-tools-tdb-v1" || profile.name === "Syntec ATC · ATC TOOLS.tdb");
+      const importedAtcToolLibrary = profile.toolLibraryId === ATC_TDB_TOOL_LIBRARY_ID ||
+        profile.toolLibraryId === "atc-tools-tdb-v1" ||
+        profile.name === "Syntec ATC · ATC TOOLS.tdb" ||
+        profile.name === "Syntec ATC · ATC CNC.tdb";
       const migrateToTdbTools = !importedAtcToolLibrary;
       const initializeReferenceToolData = !profile.tools?.length ||
         profile.tools.some((tool) => !Number.isFinite(tool.stepOverPercent) || !Number.isFinite(tool.spindleSpeed));
@@ -154,19 +187,24 @@ export function migrateSettings(raw: Partial<Settings> | undefined | null): Sett
           ...(!migrateToTdbTools ? savedTool ?? {} : {}),
           toolNumber,
           name: sourceTool?.name ?? fallback.name,
-          kind: toolNumber === ATC_T5_CLAMP_DRILL_TOOL_NUMBER ? "drill" as const : "router" as const,
-          enabled: migrateToTdbTools
+          toolShape: sourceTool?.toolShape ?? fallback.toolShape,
+          kind: !migrateToTdbTools && !(initializeAtcTooling && toolNumber === ATC_T5_TOOL_NUMBER &&
+            savedTool?.kind === "drill" &&
+            Math.abs((savedTool.diameter ?? 0) - 5) <= 0.1)
+            ? savedTool?.kind === "drill" ? "drill" as const : fallback.kind
+            : fallback.kind,
+          enabled: legacySyntecAtcPreset
+            ? fallback.enabled
+            : migrateToTdbTools
             ? fallback.enabled
             : initializeAtcTooling && [
-              ATC_T3_LINEAR_CLEAR_TOOL_NUMBER,
               ATC_T4_CUT_TOOL_NUMBER,
-              ATC_T5_CLAMP_DRILL_TOOL_NUMBER,
+              ATC_T5_LINEAR_CLEAR_TOOL_NUMBER,
             ].includes(toolNumber)
               ? true
               : typeof savedTool?.enabled === "boolean" ? savedTool.enabled : fallback.enabled,
           diameter: sourceTool?.diameter ?? fallback.diameter,
           sourceDescription: sourceTool?.sourceDescription,
-          sourceValue: sourceTool?.sourceValue,
           sourceStepOverMm: sourceTool?.sourceStepOverMm,
           sourceSpindleSpeedRpm: sourceTool?.sourceSpindleSpeedRpm,
           sourceFeedRateMmPerSec: sourceTool?.sourceFeedRateMmPerSec,
@@ -174,10 +212,10 @@ export function migrateSettings(raw: Partial<Settings> | undefined | null): Sett
           maxStepDown: legacySyntecAtcPreset || migrateToTdbTools || initializeReferenceToolData
             ? fallback.maxStepDown
             : savedTool && Number.isFinite(savedTool.maxStepDown) && savedTool.maxStepDown > 0 ? savedTool.maxStepDown : fallback.maxStepDown,
-          stepOverPercent: initializeReferenceToolData || !savedTool || !Number.isFinite(savedTool.stepOverPercent)
+          stepOverPercent: legacySyntecAtcPreset || initializeReferenceToolData || !savedTool || !Number.isFinite(savedTool.stepOverPercent)
             ? fallback.stepOverPercent
             : savedTool.stepOverPercent,
-          spindleSpeed: initializeReferenceToolData || !savedTool || !Number.isFinite(savedTool.spindleSpeed)
+          spindleSpeed: legacySyntecAtcPreset || initializeReferenceToolData || !savedTool || !Number.isFinite(savedTool.spindleSpeed)
             ? fallback.spindleSpeed
             : savedTool.spindleSpeed,
           feedRate: legacySyntecAtcPreset || migrateToTdbTools || initializeReferenceToolData
@@ -192,23 +230,25 @@ export function migrateSettings(raw: Partial<Settings> | undefined | null): Sett
       const activeCutToolNumber = tools.find((tool) => tool.toolNumber === ATC_T4_CUT_TOOL_NUMBER)?.toolNumber ??
         tools.find((tool) => tool.enabled && tool.kind === "router")?.toolNumber ?? 1;
       const requestedDrillTool = tools.find((tool) =>
-        !initializeAtcTooling && tool.toolNumber === profile.activeDrillToolNumber && tool.enabled && tool.kind === "drill",
+        tool.toolNumber === profile.activeDrillToolNumber && tool.enabled && tool.kind === "drill",
       );
       const activeDrillToolNumber = requestedDrillTool?.toolNumber ??
-        tools.find((tool) => tool.enabled && tool.toolNumber === ATC_T5_CLAMP_DRILL_TOOL_NUMBER)?.toolNumber ?? 0;
+        tools.find((tool) => tool.enabled && tool.kind === "drill")?.toolNumber ?? 0;
       return {
         ...profile,
         id: profile.id || uid(),
-        name: migrateToTdbTools && (savedProfileName === "GRBL router" || savedProfileName === "Generic router (estimate only)")
-          ? "Syntec ATC · ATC TOOLS.tdb"
+        name: legacySyntecAtcPreset || savedProfileName === "Syntec ATC · ATC TOOLS.tdb"
+          ? "Syntec ATC · ATC CNC.tdb"
+          : migrateToTdbTools && (savedProfileName === "GRBL router" || savedProfileName === "Generic router (estimate only)")
+          ? "Syntec ATC · ATC CNC.tdb"
           : savedProfileName,
         controller: "syntec-atc" as const,
         toolLibraryId: ATC_TDB_TOOL_LIBRARY_ID,
         operationToolingId: ATC_OPERATION_TOOLING_RULES_ID,
-        spindleSpeedConfigured: initializeReferenceToolData
+        spindleSpeedConfigured: legacySyntecAtcPreset || initializeReferenceToolData
           ? defaultAtcProfile.spindleSpeedConfigured
           : !migrateToTdbTools && profile.spindleSpeedConfigured === true,
-        spindleSpeed: initializeReferenceToolData
+        spindleSpeed: legacySyntecAtcPreset || initializeReferenceToolData
           ? defaultAtcProfile.spindleSpeed
           : !migrateToTdbTools && profile.spindleSpeedConfigured === true && Number.isFinite(profile.spindleSpeed) && profile.spindleSpeed > 0
             ? profile.spindleSpeed
@@ -261,10 +301,13 @@ export function migrateSettings(raw: Partial<Settings> | undefined | null): Sett
     holdDownMode: savedCncSimulation?.holdDownMode && validHoldDown.has(savedCncSimulation.holdDownMode) ? savedCncSimulation.holdDownMode : cncDefaults.holdDownMode,
     onionSkinMm: positiveCncValue(savedCncSimulation?.onionSkinMm, cncDefaults.onionSkinMm ?? 0.3),
     useCannedDrill: typeof savedCncSimulation?.useCannedDrill === "boolean" ? savedCncSimulation.useCannedDrill : cncDefaults.useCannedDrill,
-    vacuumControl: typeof savedCncSimulation?.vacuumControl === "boolean" ? savedCncSimulation.vacuumControl : cncDefaults.vacuumControl,
+    vacuumControl: typeof savedCncSimulation?.vacuumControl === "boolean" ? savedCncSimulation.vacuumControl : false,
     parkMode: savedCncSimulation?.parkMode && validPark.has(savedCncSimulation.parkMode) ? savedCncSimulation.parkMode : cncDefaults.parkMode,
     optimizeRapids: typeof savedCncSimulation?.optimizeRapids === "boolean" ? savedCncSimulation.optimizeRapids : cncDefaults.optimizeRapids,
     viewMode: savedCncSimulation?.viewMode === "3d" ? "3d" : "2d",
+    machineHomeX: typeof savedCncSimulation?.machineHomeX === "number" && Number.isFinite(savedCncSimulation.machineHomeX) ? savedCncSimulation.machineHomeX : 0,
+    machineHomeY: typeof savedCncSimulation?.machineHomeY === "number" && Number.isFinite(savedCncSimulation.machineHomeY) ? savedCncSimulation.machineHomeY : 3000,
+    machineParkZ: positiveCncValue(savedCncSimulation?.machineParkZ, cncDefaults.machineParkZ ?? 100),
   };
   for (const profile of base.machineProfiles) {
     let activeCutTool = profile.tools.find((tool) =>
@@ -293,7 +336,9 @@ export function migrateSettings(raw: Partial<Settings> | undefined | null): Sett
       profile.activeDrillToolNumber = activeDrillTool.toolNumber;
     }
 
-    const firstTool = profile.tools.find((tool) => tool.toolNumber === 1)!;
+    const firstTool = profile.toolLibraryId === ARTCAM_TDB_TOOL_LIBRARY_ID
+      ? profile.tools.find((tool) => tool.toolNumber === profile.activeCutToolNumber)!
+      : profile.tools.find((tool) => tool.toolNumber === 1)!;
     profile.toolDiameter = firstTool.diameter;
     profile.maxStepDown = firstTool.maxStepDown;
     profile.feedRate = firstTool.feedRate;
@@ -578,10 +623,13 @@ export const DEFAULT_SETTINGS: Settings = {
     holdDownMode: "tabs",
     onionSkinMm: 0.3,
     useCannedDrill: false,
-    vacuumControl: true,
+    vacuumControl: false,
     parkMode: "safe-z",
     optimizeRapids: true,
     viewMode: "2d",
+    machineHomeX: 0,
+    machineHomeY: 3000,
+    machineParkZ: 100,
   },
   toolpathValidationRecords: [],
   manufacturingMethods: defaultManufacturingMethods(),
@@ -1459,7 +1507,8 @@ export function validateSettings(settings: Settings): SettingsIssue[] {
   const issues: SettingsIssue[] = [];
   const machineProfileIds = new Set<string>();
   for (const profile of settings.machineProfiles ?? []) {
-    const usesImportedTdb = profile.toolLibraryId === ATC_TDB_TOOL_LIBRARY_ID;
+    const usesImportedTdb = profile.toolLibraryId === ATC_TDB_TOOL_LIBRARY_ID ||
+      profile.toolLibraryId === ARTCAM_TDB_TOOL_LIBRARY_ID;
     let hasUnsetTdbMachineData = false;
     if (!profile.id || machineProfileIds.has(profile.id)) {
       issues.push({ level: "error", message: "Machine/tool profile ids must be present and unique." });

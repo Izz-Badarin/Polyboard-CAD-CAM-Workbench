@@ -1,4 +1,5 @@
-/* CNC Cabinet Designer Pro — offline service worker v18
+/* CNC Cabinet Designer Pro — offline service worker v20
+   v20: refreshes cached application code for corrected ArtCAM TDB profiles and T4/T5 routing.
    v18: keeps the application tab row visible while the project toolbar auto-hides.
    v12: small nesting groups explore remnant-focused randomized layouts.
    v11: Nesting candidates include the largest verified rectangular remnant.
@@ -14,7 +15,7 @@
    Robust offline for plane mode: cache-first, navigation fallback, background sync safe.
    Works when served via http(s) — file:// can't use SW, but single-file build works there without SW.
 */
-const CACHE = "cnc-cabinet-designer-v18";
+const CACHE = "cnc-cabinet-designer-v20";
 const PRECACHE = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", (event) => {

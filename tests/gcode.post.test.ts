@@ -4,11 +4,11 @@ import {
   ATC_DRAWER_SLOT_DEPTH,
   ATC_SHELF_DRAWER_HOLE_DEPTH,
   ATC_OPERATION_TOOLING_RULES_ID,
-  ATC_T3_LINEAR_CLEAR_DEPTH,
-  ATC_T3_LINEAR_CLEAR_TOOL_NUMBER,
-  ATC_T5_CLAMP_HOLE_DEPTH,
+  ATC_CLAMP_HOLE_DIAMETER,
+  ATC_T5_LINEAR_CLEAR_DEPTH,
+  ATC_T5_LINEAR_CLEAR_TOOL_NUMBER,
+  ATC_CLAMP_HOLE_DEFAULT_DEPTH,
   createSyntecAtcProfile,
-  ATC_TDB_CATALOG_GROUPS,
   ATC_TOOL_LIBRARY,
   ATC_TDB_GROUP_NOTES,
 } from "../src/lib/atcTools";
@@ -171,13 +171,22 @@ const midpointStart = generateCncSheetToolpaths(cncSheet, profile, 10, options.g
 assert.deepEqual(midpointStart?.[0], baselineStart?.[1], "the selected profile start can be at an edge midpoint");
 assert.deepEqual(cncSheetPartOrder(cncSheet), [2, 1, 0], "default order cuts farthest from the sheet origin first and ends with the nearest part");
 assert.deepEqual(cncSheetDefaultStartNodes(cncSheet, profile, 10, [2, 1, 0]), {
-  0: 6,
-  1: 6,
-  2: 2,
-}, "last part and parts near Y0 start at the lower-right corner, with rotated boards mapped to the matching sheet corner");
+  0: 1,
+  1: 1,
+  2: 3,
+}, "default starts use the midpoint of each part's bottom-most edge, including rotated parts");
 const finalPartProfile = generateCncSheetToolpaths(cncSheet, profile, 10, options.grooveDepth, [2, 1, 0], { 0: 0 })
   .find((path) => path.id === "part-1-part-profile");
-assert.deepEqual(finalPartProfile?.points?.[0], [8, 62], "last part ignores an incompatible saved start and begins at the X0-side corner farthest from Y0");
+assert.deepEqual(finalPartProfile?.points?.[0], baselineStart?.[0], "the last-cut part honors the user's selected start node");
+const numberedSheet = {
+  ...cncSheet,
+  placed: [
+    { ...cncSheet.placed[0], part: { ...part, partNumber: 20 } },
+    { ...cncSheet.placed[1], part: { ...part, partNumber: 1 } },
+    { ...cncSheet.placed[2], part: { ...part, partNumber: 10 } },
+  ],
+};
+assert.deepEqual(cncSheetPartOrder(numberedSheet), [1, 2, 0], "printed piece numbers take precedence over spatial cut order");
 const clampOrderSheet: Sheet = {
   ...cncSheet,
   placed: [
@@ -238,16 +247,23 @@ assert.equal(nestedBottom, Math.max(DEFAULT_SETTINGS.sheetMargin, NEST_OTHER_EDG
 const clampLocations = cncSheetClampHoleLocations(
   nestedClampSheet,
   DEFAULT_SETTINGS.sheetMargin,
-  5,
+  ATC_CLAMP_HOLE_DIAMETER,
   Math.max(5, DEFAULT_SETTINGS.partClearance),
   "bottom-left",
   "X",
 );
 assert.ok(clampLocations.length >= 3, "at least three clamping holes are placed along the selected X0 edge");
-assert.ok(clampLocations.every(([x, y]) => x >= 12.5 && x <= nestedClampSheet.sheetW - 12.5 && y >= 12.5 && y <= nestedClampSheet.sheetH - 12.5), "clamping holes keep the 10mm tool-edge clearance from sheet boundaries");
-assert.ok(clampLocations.every(([x]) => x === 12.5), "clamping holes use only the selected X0 edge");
-const yEdgeClampLocations = cncSheetClampHoleLocations(nestedClampSheet, DEFAULT_SETTINGS.sheetMargin, 5, Math.max(5, DEFAULT_SETTINGS.partClearance), "bottom-left", "Y");
-assert.ok(yEdgeClampLocations.every(([, y]) => y === 12.5), "Y-axis nesting puts all clamp holes on the single Y0 edge");
+assert.ok(clampLocations.every(([x, y]) => x >= 15 && x <= nestedClampSheet.sheetW - 15 && y >= 15 && y <= nestedClampSheet.sheetH - 15), "Ø10 clamp holes keep the tool-edge clearance from sheet boundaries");
+assert.ok(clampLocations.every(([x]) => x === 15), "clamping holes use only the selected X0 edge");
+assert.ok(clampLocations.every(([x, y]) => nestedClampSheet.placed.every((placed) => {
+  const left = placed.x + DEFAULT_SETTINGS.sheetMargin;
+  const bottom = placed.y + DEFAULT_SETTINGS.sheetMargin;
+  const dx = Math.max(left - x, 0, x - left - placed.w);
+  const dy = Math.max(bottom - y, 0, y - bottom - placed.h);
+  return Math.hypot(dx, dy) >= ATC_CLAMP_HOLE_DIAMETER / 2 + DEFAULT_SETTINGS.partClearance;
+})), "Ø10 clamp holes stay outside every cabinet piece with the configured part clearance");
+const yEdgeClampLocations = cncSheetClampHoleLocations(nestedClampSheet, DEFAULT_SETTINGS.sheetMargin, ATC_CLAMP_HOLE_DIAMETER, Math.max(5, DEFAULT_SETTINGS.partClearance), "bottom-left", "Y");
+assert.ok(yEdgeClampLocations.every(([, y]) => y === 15), "Y-axis nesting puts all Ø10 clamp holes on the single Y0 edge");
 const noClampSpace = {
   ...nestedClampSheet,
   sheetW: 120,
@@ -256,7 +272,7 @@ const noClampSpace = {
 };
 assert.equal(cncSheetClampHoleLocations(noClampSpace, 0).length, 0, "no clamp holes are proposed if the sheet has no origin-side clearance");
 const screwHoles = [
-  ...clampLocations.map(([x, y]) => ({ x, y, diameter: 5, depth: ATC_T5_CLAMP_HOLE_DEPTH, toolNumber: 5 })),
+  ...clampLocations.map(([x, y]) => ({ x, y, diameter: ATC_CLAMP_HOLE_DIAMETER, depth: ATC_CLAMP_HOLE_DEFAULT_DEPTH, toolNumber: 10 })),
 ];
 const screwHolePaths = generateCncSheetToolpaths(
   nestedClampSheet,
@@ -273,16 +289,17 @@ assert.deepEqual(screwHolePaths.slice(0, 4).map((path) => path.id), [
 assert.deepEqual(screwHolePaths[0].center, clampLocations[0], "clamping-hole preview uses the generated edge-space coordinate");
 const verifiedScrewProfile = {
   ...profile,
-  tools: profile.tools.map((tool) => tool.toolNumber === 5
-    ? { ...tool, enabled: true, kind: "drill" as const, diameter: 5, maxStepDown: 3, feedRate: 500, plungeRate: 150 }
+  activeDrillToolNumber: 10,
+  tools: profile.tools.map((tool) => tool.toolNumber === 10
+    ? { ...tool, enabled: true, kind: "drill" as const, diameter: ATC_CLAMP_HOLE_DIAMETER, maxStepDown: 3, feedRate: 500, plungeRate: 150 }
     : tool),
 };
 const screwSheet: Sheet = {
   ...cncSheet,
   placed: [{ part: { ...part, holes: [], grooves: [] }, x: 25, y: 25, w: part.w, h: part.h, rotated: false }],
 };
-const localScrewHoles = cncSheetClampHoleLocations(screwSheet, 20, 5, 5, "bottom-left")
-  .map(([x, y]) => ({ x, y, diameter: 5, depth: ATC_T5_CLAMP_HOLE_DEPTH, toolNumber: 5 }));
+const localScrewHoles = cncSheetClampHoleLocations(screwSheet, 20, ATC_CLAMP_HOLE_DIAMETER, 5, "bottom-left")
+  .map(([x, y]) => ({ x, y, diameter: ATC_CLAMP_HOLE_DIAMETER, depth: ATC_CLAMP_HOLE_DEFAULT_DEPTH, toolNumber: 10 }));
 const screwProgram = generateCncSheetProgram(
   screwSheet,
   verifiedScrewProfile,
@@ -295,28 +312,29 @@ const screwProgram = generateCncSheetProgram(
     screwHolePartClearance: 5,
   },
 );
-assert.deepEqual(screwProgram.issues, [], "verified T5 Ø5mm screw drilling does not require clamp zones");
+assert.deepEqual(screwProgram.issues, [], "verified Ø10mm clamp drilling does not require clamp zones");
 assert.equal((screwProgram.program.match(/\(hole: sheet-screw-hole-/g) ?? []).length, localScrewHoles.length, "Syntec/GRBL sheet program includes every available clamp hole");
-assert.ok(screwProgram.program.includes("Z-6"), "T5 clamping holes cut to the fixed 6mm depth");
-assert.ok(generateCncSheetProgram(screwSheet, verifiedScrewProfile, { ...sheetSetup, clamps: [] }, {
+assert.ok(screwProgram.program.includes("M0 (Install T10") && screwProgram.program.includes("Z-6"), "Ø10 clamp holes use the explicitly configured drill and shallow 6mm depth");
+const deeperClampProgram = generateCncSheetProgram(screwSheet, verifiedScrewProfile, { ...sheetSetup, clamps: [] }, {
   ...options, sheetMargin: 20, screwHoles: localScrewHoles.map((hole) => ({ ...hole, depth: 7 })),
-}).issues.some((issue) => issue.includes("must be 6mm deep")), "T5 clamping-hole export rejects any depth other than 6mm");
+});
+assert.deepEqual(deeperClampProgram.issues, [], "a user-configured shallow depth is allowed when it stays within stock thickness");
 assert.ok(generateCncSheetProgram(screwSheet, verifiedScrewProfile, { ...sheetSetup, clamps: [] }, {
   ...options, sheetMargin: 20, screwHoles: localScrewHoles.slice(0, 2), requireClampHoles: true,
 }).issues.some((issue) => issue.includes("At least 3 clamp holes")), "clamp export requires at least three holes when clamping is enabled");
 assert.ok(generateCncSheetProgram({ ...screwSheet, thickness: 6 }, verifiedScrewProfile, { ...sheetSetup, stockThickness: 6, clamps: [] }, {
   ...options, sheetMargin: 20, screwHoles: localScrewHoles,
-}).issues.some((issue) => issue.includes("must not pass through")), "T5 clamp drilling is prevented from breaking through a 6mm sheet");
+}).issues.some((issue) => issue.includes("must not pass through")), "Ø10 clamp drilling is prevented from breaking through a 6mm sheet");
 const unverifiedScrewProfile = {
   ...profile,
-  tools: profile.tools.map((tool) => tool.toolNumber === 5 ? { ...tool, enabled: false } : tool),
+  tools: profile.tools.map((tool) => tool.toolNumber === 10 ? { ...tool, enabled: false } : tool),
 };
 assert.ok(generateCncSheetProgram(
   screwSheet,
   unverifiedScrewProfile,
   { ...sheetSetup, clamps: [] },
   { ...options, sheetMargin: 20, screwHoles: localScrewHoles },
-).issues.some((issue) => issue.includes("requires an enabled T5 drill")), "screw-hole output blocks unless T5 is an enabled Ø5mm drill");
+).issues.some((issue) => issue.includes("requires an enabled T10 drill")), "clamp-hole output blocks unless the selected matching drill is enabled");
 assert.equal(canMoveCncPart(cncSheet, 0, 15, 15, 10, 4), true, "part rearrangement accepts a clear in-bounds placement respecting the origin-side margin");
 assert.equal(canMoveCncPart(cncSheet, 0, 15, 0, 10, 4), true, "rearrangement does not impose a 25mm reserve on the non-clamp Y0 edge");
 assert.equal(canMoveCncPart(cncSheet, 0, 10, 15, 10, 4), false, "rearrangement preserves the 25mm clearance on the selected X0 clamp edge");
@@ -334,7 +352,9 @@ assert.deepEqual(cutoutOrder, ["hole", "groove", "groove", "groove", "groove", "
 const sheetProgram = generateCncSheetProgram(cncSheet, profile, sheetSetup, { ...options, sheetMargin: 10 });
 assert.deepEqual(sheetProgram.issues, [], "valid setup generates G-code for the complete nested sheet");
 assert.ok(["part-1-part-profile", "part-2-part-profile", "part-3-part-profile"].every((id) => sheetProgram.program.includes(id)), "sheet G-code includes profile toolpaths for every placed board");
-assert.ok(sheetProgram.program.includes("G0 X8 Y62") && sheetProgram.program.includes("G0 X158 Y62") && sheetProgram.program.includes("G0 X258 Y43"), "sheet G-code uses origin-aware start corners for normal and rotated boards");
+assert.ok(sheetToolpaths.filter((path) => path.kind === "profile").every((path) =>
+  path.points?.length && sheetProgram.program.includes(`G0 X${path.points[0][0]} Y${path.points[0][1]}`),
+), "sheet G-code begins each normal and rotated profile at its selected bottom-edge start point");
 assert.equal((sheetProgram.program.match(/\(profile: part-/g) ?? []).length, 3, "sheet G-code cuts only the placed board profiles, not an outer sheet profile");
 const reorderedProgram = generateCncSheetProgram(cncSheet, profile, sheetSetup, { ...options, sheetMargin: 10, partOrder: [2, 0, 1] });
 assert.deepEqual(reorderedProgram.issues, [], "custom part order retains the same sheet export validations");
@@ -351,7 +371,10 @@ const artcamSheet = generateCncSheetProgram(
   { ...options, sheetMargin: 10, partOrder: [2, 0, 1], toolNumber: 1 },
 );
 assert.deepEqual(artcamSheet.issues, [], "ArtCAM-reference sheet export validates a single selected tool");
-assert.ok(artcamSheet.program.includes("(profile: part-3-part-profile)") && artcamSheet.program.includes("G0 X258.0000 Y43.0000"), "single-tool sheet output applies the origin-aware rotated start corner");
+const rotatedStart = sheetToolpaths.find((path) => path.id === "part-3-part-profile")?.points?.[0];
+assert.ok(rotatedStart && artcamSheet.program.includes("(profile: part-3-part-profile)") &&
+  artcamSheet.program.includes(`G0 X${rotatedStart[0].toFixed(4)} Y${rotatedStart[1].toFixed(4)}`),
+"single-tool sheet output preserves the selected start point on the rotated part");
 assert.ok(!artcamSheet.program.includes("(hole: part-") && !artcamSheet.program.includes("T2"), "single-tool sheet output excludes operations assigned to other tools");
 assert.ok(generateCncSheetProgram(cncSheet, { ...profile, controller: "artcam-atc" }, { ...sheetSetup, safeZ: 5 }, { ...options, sheetMargin: 10, toolNumber: 1 }).issues.some((issue) => issue.includes("safe Z must be above")), "ArtCAM-reference sheet export blocks an unsafe clearance height");
 assert.ok(generateCncSheetProgram(cncSheet, { ...profile, controller: "artcam-atc" }, { ...sheetSetup, safeZ: 20, stockThickness: 10 }, { ...options, sheetMargin: 10, toolNumber: 1 }).issues.some((issue) => issue.includes("stock thickness must match")), "ArtCAM-reference sheet export blocks inconsistent bottom-Z stock thickness");
@@ -393,20 +416,16 @@ const mach3 = generateCncProgram(part, { ...profile, controller: "mach3" }, setu
 assert.ok(mach3.program.startsWith("(CNC-PRO Mach3 program)"), "Mach3 post is selected");
 assert.ok(mach3.program.includes("T2 M6"), "Mach3 uses its tool-change syntax");
 
-assert.deepEqual(ATC_TOOL_LIBRARY.map(({ toolNumber, name, diameter, sourceValue }) => [toolNumber, name, diameter, sourceValue]), [
-  [1, "End Mill 3mm", 3, 13],
-  [2, "End Mill 12.7 mm", 12.7, 5],
-  [3, "End Mill 6 mm", 6, 12],
-  [4, "End Mill 4mm", 4, 13],
-  [5, "End Mill 5. mm", 5, 13],
-  [6, "End Mill 6 mm", 6, 12],
-  [7, "1/2X6X21 R1.6", 6, 5],
-  [8, "Roundover 9.525mm", 9.525, 5],
-  [9, "Ball Nose 6 mm", 6, 6],
-  [10, "End Mill 19.05 mm", 19.05, 6],
-  [11, "V-Bit 32 mm 90 degree", 32, 7],
-  [12, "HAND 38", 38, 25],
-], "the ATC tool preset imports all twelve source names, diameters and source step-down values");
+assert.deepEqual(ATC_TOOL_LIBRARY.map(({ toolNumber, name, diameter, toolShape }) => [toolNumber, name, diameter, toolShape]), [
+  [3, "T3 End Mill 12.7 mm", 12.7, "end-mill"],
+  [4, "T4 End Mill 4mm", 4, "end-mill"],
+  [5, "T5 End Mill 5 mm", 5, "end-mill"],
+  [6, "T6 Ball Nose 6 mm", 6, "ball-nose"],
+  [9, "T9 Roundover 9.525mm", 9.525, "roundover"],
+  [10, "T10 End Mill 19.05 mm", 19.05, "end-mill"],
+  [11, "T11 V-Bit 32 mm 90 degree", 32, "v-bit"],
+  [12, "T12 HAND 38", 38, "hand"],
+], "the ATC tool preset matches the assigned tools and shapes in the supplied TDB");
 assert.deepEqual(
   ATC_TOOL_LIBRARY.map((tool) => [
     tool.toolNumber,
@@ -416,46 +435,67 @@ assert.deepEqual(
     tool.sourcePlungeRateMmPerSec,
   ]),
   [
-    [1, 1.2, 15000, 60, 40],
-    [2, 3.175, 15000, 200, 70],
-    [3, 2.4, 15000, 60, 40],
-    [4, 1.6, 15000, 60, 40],
-    [5, 2, 15000, 60, 40],
-    [6, 2.4, 15000, 60, 40],
-    [7, 2.4, 15000, 150, 70],
-    [8, 0.667, 15000, 80, 40],
-    [9, 0.72, 15000, 60, 40],
-    [10, 6.668, 15000, 100, 50],
-    [11, 8, 15000, 70, 40],
+    [3, 3.175, 15000, 100, 75],
+    [4, 1.6, 15000, 100, 75],
+    [5, 2, 15000, 100, 75],
+    [6, 0.72, 15000, 100, 75],
+    [9, 0.667, 15000, 150, 70],
+    [10, 6.668, 15000, 200, 100],
+    [11, 7.5, 15000, 100, 50],
     [12, 13.3, 15000, 100, 50],
   ],
   "all twelve tool slots load stepover, spindle, feed and plunge values from the TDB",
 );
-assert.ok(ATC_TOOL_LIBRARY.every((tool) => tool.sourceDescription || tool.toolNumber === 12), "TDB tool descriptions are imported where the source provides them");
+assert.ok(ATC_TOOL_LIBRARY.every((tool) => tool.sourceDescription || tool.toolNumber === 12), "TDB descriptions are retained where present");
 assert.equal(ATC_TDB_GROUP_NOTES, "No notes", "the ATC group's note field is imported");
-assert.deepEqual(ATC_TDB_CATALOG_GROUPS, ["Metric Tools", "Inch Tools", "Jewellery Tools"], "the other top-level TDB catalog groups are recorded");
 
-const syntecProfile = createSyntecAtcProfile("syntec-test");
-assert.equal(syntecProfile.tools[0].feedRate, 3600, "TDB feed in mm/sec is converted to internal mm/min");
-assert.equal(syntecProfile.tools[0].maxStepDown, 13, "the TDB numeric field is used as the maximum step-down");
+const unconfiguredAtcProfile = createSyntecAtcProfile("syntec-default");
+assert.equal(unconfiguredAtcProfile.tools[3].maxStepDown, 0, "the TDB does not provide a maximum step-down");
+assert.equal(unconfiguredAtcProfile.tools[3].feedRate, 6000, "TDB feed in mm/sec is converted to internal mm/min");
+const syntecProfile = {
+  ...unconfiguredAtcProfile,
+  tools: unconfiguredAtcProfile.tools.map((tool) => tool.enabled ? { ...tool, maxStepDown: 3 } : tool),
+};
+const numberedSyntecSheet: Sheet = {
+  ...numberedSheet,
+  thickness: 16.5,
+  placed: numberedSheet.placed.map((placed) => ({
+    ...placed,
+    part: { ...placed.part, thickness: 16.5 },
+  })),
+};
+const numberedSyntecProgram = generateCncSheetProgram(
+  numberedSyntecSheet,
+  { ...syntecProfile, rapidRate: 3000 },
+  { ...sheetSetup, stockThickness: 16.5, safeZ: 50 },
+  { ...options, sheetMargin: 10, partOrder: cncSheetPartOrder(numberedSyntecSheet), optimizeRapids: true },
+);
+assert.deepEqual(numberedSyntecProgram.issues, [], "numbered Syntec sheet exports validate before sequencing");
+const numberedProfileSequence = numberedSyntecProgram.program.split("\n").flatMap((line, index, lines) => {
+  if (!line.startsWith("(profile: part-")) return [];
+  const pieceNumber = lines[index + 1]?.match(/^\(PIECE NUMBER: (\d+)\)$/)?.[1];
+  return pieceNumber ? [Number(pieceNumber)] : [];
+});
+assert.deepEqual(numberedProfileSequence, [1, 10, 20], "Syntec preserves printed piece-number order even when rapid optimization is requested");
 assert.deepEqual(
   [syntecProfile.tools[3].maxStepDown, syntecProfile.tools[3].stepOverPercent, syntecProfile.tools[3].feedRate, syntecProfile.tools[3].plungeRate],
-  [13, 40, 3600, 2400],
-  "T4 matches the reference screenshot: 13 mm step-down, 40% stepover, and converted 60/40 mm/sec feed rates",
+  [3, 40, 6000, 4500],
+  "T4 retains its TDB stepover and 100/75 mm/sec process values; step-down is set separately",
 );
 assert.deepEqual(
   [syntecProfile.tools[4].maxStepDown, syntecProfile.tools[4].stepOverPercent, syntecProfile.tools[4].feedRate, syntecProfile.tools[4].plungeRate],
-  [13, 40, 3600, 2400],
-  "T5 matches the reference screenshot while retaining the fixed 6 mm clamp-hole depth",
+  [3, 40, 6000, 4500],
+  "T5 process values are retained without assigning it a Ø10mm clamp-hole size",
 );
 assert.deepEqual([syntecProfile.spindleSpeed, syntecProfile.spindleSpeedConfigured], [15000, true], "the reference spindle speed is loaded into the Syntec preset");
 assert.equal(syntecProfile.rapidRate, 0, "the source file does not invent a rapid rate");
 assert.equal(syntecProfile.operationToolingId, ATC_OPERATION_TOOLING_RULES_ID, "the imported ATC preset enables the Syntec operation-tooling map");
-assert.equal(syntecProfile.tools[2].enabled, true, "T3 is enabled for linear-clear grooves");
+assert.equal(syntecProfile.tools[2].enabled, false, "T3 at 12.7mm is not enabled for 5.7mm grooves");
 assert.equal(syntecProfile.tools[3].enabled, true, "T4 is enabled for its explicit area-clear operations");
-assert.equal(syntecProfile.tools[4].enabled && syntecProfile.tools[4].kind, "drill", "T5 is assigned as the machine-specific screw drill");
+assert.equal(syntecProfile.tools[4].enabled && syntecProfile.tools[4].kind, "router", "the T5 end mill remains a router and cannot be mistaken for an Ø10 clamp drill");
+assert.equal(syntecProfile.activeDrillToolNumber, 0, "the default profile does not invent a clamp drill assignment");
 assert.equal(syntecProfile.tools[3].spindleSpeed, 15000, "T4 spindle RPM is loaded from the tool database");
-assert.ok(Math.abs(syntecProfile.tools[7].stepOverPercent - (0.667 / 9.525) * 100) < 1e-8, "T8 stepover percent is derived from the exact TDB lane spacing");
+assert.ok(Math.abs(syntecProfile.tools[8].stepOverPercent - (0.667 / 9.525) * 100) < 1e-8, "T9 stepover percent is derived from the exact TDB lane spacing");
 const drawerSide: Part = {
   ...part,
   name: "Drawer side R1 #1",
@@ -472,20 +512,22 @@ const drawerSideSheet: Sheet = {
   sheetH: 500,
   placed: [{ part: drawerSide, x: 0, y: 0, w: drawerSide.w, h: drawerSide.h, rotated: false }],
 };
-assert.equal(generateToolpaths(drawerSide, syntecProfile).filter((path) => path.kind === "groove").length, 0,
-  "part-level machining is unchanged; drawer-specific groove extension is confined to CNC sheet simulation");
+const drawerPartGrooves = generateToolpaths(drawerSide, syntecProfile).filter((path) => path.kind === "groove");
+assert.equal(drawerPartGrooves.length, 2, "the 5mm T5 cutter fits the 5.7mm drawer groove at part level");
+assert.ok(drawerPartGrooves.every((path) => path.toolNumber === 5 && (path.points?.[0][0] ?? 0) > drawerSide.grooves[0].x1),
+  "part-level paths use T5 without extending the modeled groove beyond the part");
 const drawerSheetPaths = generateCncSheetToolpaths(drawerSideSheet, syntecProfile, 10, options.grooveDepth);
 const drawerSheetGroove = drawerSheetPaths.find((path) => path.id === "part-1-groove-0-pass-1");
-assert.deepEqual(drawerSheetGroove?.points, [[9.5, 24.85], [303.5, 24.85]],
+assert.deepEqual(drawerSheetGroove?.points, [[9, 21], [304, 21]],
   "CNC sheet simulation uses the full selected 300mm slide length along its modeled slide axis");
 assert.deepEqual([
   Math.abs(drawerSheetGroove!.points![1][0] - drawerSheetGroove!.points![0][0]) + drawerSheetGroove!.toolDiameter,
   (drawerSheetGroove!.points![0][0] + drawerSheetGroove!.points![1][0]) / 2 - 10,
 ], [300, 146.5], "the cutter envelope matches the selected slide length and remains centered");
-assert.ok(Math.abs(drawerSheetGroove!.points![0][1] - 10 - 14.85) < 1e-8,
+assert.ok(Math.abs(drawerSheetGroove!.points![0][1] - 10 - 11) < 1e-8,
   "the groove remains centered at the modeled across-axis position");
-assert.deepEqual([drawerSheetGroove?.toolNumber, drawerSheetGroove?.depth], [ATC_T3_LINEAR_CLEAR_TOOL_NUMBER, ATC_T3_LINEAR_CLEAR_DEPTH],
-  "drawer-side grooves use the enabled T3 linear-clear setup and its configured depth");
+assert.deepEqual([drawerSheetGroove?.toolNumber, drawerSheetGroove?.depth], [ATC_T5_LINEAR_CLEAR_TOOL_NUMBER, ATC_T5_LINEAR_CLEAR_DEPTH],
+  "drawer-side grooves use the enabled 5mm T5 cutter and its configured depth");
 assert.deepEqual(drawerSide.grooves, [{ x1: 10, y1: 12, x2: 283, y2: 17.7, width: 5.7 }],
   "CNC-only groove adjustments do not change the stored part, Nesting, or DXF geometry");
 assert.equal(mergePieces([drawerSide, { ...drawerSide, drawerSlideLengthMm: 310 }]).length, 2,
@@ -497,7 +539,7 @@ const rotatedDrawerSheet = {
 assert.deepEqual(
   generateCncSheetToolpaths(rotatedDrawerSheet, syntecProfile, 10, options.grooveDepth)
     .find((path) => path.id === "part-1-groove-0-pass-1")?.points,
-  [[74.85, 363.5], [74.85, 69.5]],
+  [[71, 364], [71, 69]],
   "rotated drawer sides keep the full selected slide groove on its original axis",
 );
 const depthFixByLength = Object.fromEntries(AVAILABLE_DRAWER_DEPTHS.map((length, index) => [String(length), 4 + index * 2]));
@@ -575,15 +617,20 @@ const unconfiguredSyntec = generateCncProgram(part, syntecProfile, setup, option
 assert.equal(unconfiguredSyntec.program, "", "the imported preset cannot emit a program before its rapid rate is configured");
 const sourceRatePart = { ...part, thickness: 18 };
 const sourceRateSetup = { ...setup, stockThickness: 18 };
-const sourceRateProgram = generateCncProgram(sourceRatePart, { ...createSyntecAtcProfile("source-rates"), rapidRate: 6000 }, { ...sourceRateSetup, safeZ: 50 }, options);
-assert.deepEqual(sourceRateProgram.issues, [], "TDB rates are sufficient for a checked program when the missing rapid rate is set");
+const sourceRateBase = createSyntecAtcProfile("source-rates");
+const sourceRateProfile = {
+  ...sourceRateBase,
+  rapidRate: 6000,
+  tools: sourceRateBase.tools.map((tool) => tool.enabled ? { ...tool, maxStepDown: 3 } : tool),
+};
+const sourceRateProgram = generateCncProgram(sourceRatePart, sourceRateProfile, { ...sourceRateSetup, safeZ: 50 }, options);
+assert.deepEqual(sourceRateProgram.issues, [], "TDB rates and an explicit step-down/rapid setup allow a checked program");
 assert.ok(sourceRateProgram.program.includes("M3 S15000"), "tool start uses the selected T4 spindle RPM from the TDB");
-assert.ok(sourceRateProgram.program.includes("F3600") && sourceRateProgram.program.includes("F2400"), "Syntec G-code emits mm/min-converted feed and plunge values for G94");
+assert.ok(sourceRateProgram.program.includes("F6000") && sourceRateProgram.program.includes("F4500"), "Syntec G-code emits mm/min-converted feed and plunge values for G94");
 syntecProfile.spindleSpeed = 12000;
 syntecProfile.spindleSpeedConfigured = true;
 syntecProfile.rapidRate = 6000;
 syntecProfile.tools[0] = { ...syntecProfile.tools[0], maxStepDown: 3, feedRate: 900, plungeRate: 250 };
-syntecProfile.tools[2] = { ...syntecProfile.tools[2], maxStepDown: 2, feedRate: 350, plungeRate: 200 };
 syntecProfile.tools[3] = { ...syntecProfile.tools[3], maxStepDown: 2, feedRate: 700, plungeRate: 200 };
 syntecProfile.tools[4] = { ...syntecProfile.tools[4], maxStepDown: 3, feedRate: 500, plungeRate: 150 };
 syntecProfile.maxStepDown = 3;
@@ -593,7 +640,7 @@ assert.deepEqual(
   validateSettings({ ...DEFAULT_SETTINGS, machineProfiles: [syntecProfile], activeMachineProfileId: syntecProfile.id })
     .filter((issue) => issue.message.startsWith(syntecProfile.name)),
   [],
-  "a Syntec profile with its configured machine drill is valid for holes and router-milled area-clear paths",
+  "a Syntec profile without a configured clamp drill is valid for routed part features",
 );
 const migratedSyntec = migrateSettings({
   ...DEFAULT_SETTINGS,
@@ -615,13 +662,13 @@ const migratedArtcam = migrateSettings({
   activeMachineProfileId: "artcam-migration",
 });
 assert.equal(migratedArtcam.machineProfiles[0].controller, "syntec-atc", "legacy post profiles migrate to the only supported Syntec output");
-assert.equal(migratedArtcam.machineProfiles[0].tools[0].name, "End Mill 3mm", "migrated profiles use only names from the ATC TDB");
-assert.equal(migratedArtcam.machineProfiles[0].tools[1].kind, "router", "migrated profiles do not fabricate a non-TDB drill slot");
-assert.equal(migratedArtcam.machineProfiles[0].tools[1].feedRate, 12000, "legacy tool feed loads from its TDB record");
-assert.equal(migratedSyntec.machineProfiles[0].toolLibraryId, "atc-tools-tdb-v1", "migration marks the Syntec profile as sourced from the TDB library");
-assert.equal(migratedSyntec.machineProfiles[0].activeDrillToolNumber, 5, "migration assigns the machine-specific T5 clamp drill");
+assert.equal(migratedArtcam.machineProfiles[0].tools[2].name, "T3 End Mill 12.7 mm", "migrated profiles use the supplied ATC TDB slot names");
+assert.equal(migratedArtcam.machineProfiles[0].tools[3].kind, "router", "migrated profiles do not fabricate a non-TDB drill slot");
+assert.equal(migratedArtcam.machineProfiles[0].tools[3].feedRate, 6000, "legacy tool feed loads from its TDB record");
+assert.equal(migratedSyntec.machineProfiles[0].toolLibraryId, "atc-tools-tdb-v2", "migration marks the Syntec profile as sourced from the corrected TDB library");
+assert.equal(migratedSyntec.machineProfiles[0].activeDrillToolNumber, 0, "migration does not assign the T5 5mm end mill as an Ø10 clamp drill");
 assert.equal(migratedSyntec.machineProfiles[0].operationToolingId, ATC_OPERATION_TOOLING_RULES_ID, "migration records the current operation-tooling map");
-assert.equal(migratedSyntec.machineProfiles[0].tools[8].sourceDescription, ATC_TOOL_LIBRARY[8].sourceDescription, "migration adds missing source descriptions to a saved ATC profile");
+assert.equal(migratedSyntec.machineProfiles[0].tools[8].sourceDescription, ATC_TOOL_LIBRARY.find((tool) => tool.toolNumber === 9)?.sourceDescription, "migration adds the T9 source description to a saved ATC profile");
 const migratedLegacyTooling = migrateSettings({
   ...DEFAULT_SETTINGS,
   machineProfiles: [{
@@ -639,12 +686,31 @@ assert.equal(migratedLegacyTooling.operationToolingId, ATC_OPERATION_TOOLING_RUL
 assert.equal(migratedLegacyTooling.activeCutToolNumber, 4, "migration pins the active cutting tool to T4");
 assert.deepEqual(
   migratedLegacyTooling.tools.slice(2, 5).map((tool) => [tool.enabled, tool.kind]),
-  [[true, "router"], [true, "router"], [true, "drill"]],
-  "migration enables T3/T4 and applies the machine-specific T5 drill role",
+  [[false, "router"], [true, "router"], [true, "router"]],
+  "migration enables only the mapped T4/T5 cutters and preserves T3's disabled state",
 );
-assert.equal(migratedLegacyTooling.activeDrillToolNumber, 5, "legacy profiles select T5 for sheet hold-down drilling");
+assert.equal(migratedLegacyTooling.activeDrillToolNumber, 0, "legacy profiles require an explicitly configured Ø10mm drill for sheet hold-down");
+const migratedPhysicalDrill = migrateSettings({
+  ...DEFAULT_SETTINGS,
+  machineProfiles: [{
+    ...syntecProfile,
+    operationToolingId: "atc-t3-clear-t4-cut-t5-clamp-drill-v3",
+    activeDrillToolNumber: 5,
+    tools: syntecProfile.tools.map((tool) => tool.toolNumber === 5
+      ? { ...tool, kind: "drill" as const, diameter: 5 }
+      : tool.toolNumber === 10
+        ? { ...tool, kind: "drill" as const, enabled: true, diameter: ATC_CLAMP_HOLE_DIAMETER }
+        : tool),
+  }],
+  activeMachineProfileId: syntecProfile.id,
+}).machineProfiles[0];
+assert.equal(migratedPhysicalDrill.tools[4].kind, "router", "migration corrects the legacy T5 5mm end-mill classification");
+assert.equal(migratedPhysicalDrill.tools[9].kind, "drill", "migration preserves a separately configured physical clamp drill");
+assert.equal(migratedPhysicalDrill.activeDrillToolNumber, 10, "migration selects the real enabled Ø10mm drill instead of legacy T5");
 const legacyAtcProfile = {
   ...syntecProfile,
+  name: "Syntec ATC · ATC TOOLS.tdb",
+  toolLibraryId: "atc-tools-tdb-v1",
   spindleSpeed: 0,
   spindleSpeedConfigured: false,
   rapidRate: 6000,
@@ -660,14 +726,14 @@ const repairedAtcProfile = migrateSettings({
   machineProfiles: [legacyAtcProfile],
   activeMachineProfileId: legacyAtcProfile.id,
 }).machineProfiles[0];
-assert.equal(repairedAtcProfile.tools[8].sourceValue, 6, "migration restores other source numeric values to an existing ATC profile");
-assert.equal(repairedAtcProfile.tools[0].feedRate, 3600, "migration loads T1 feed from the TDB for an older saved preset");
-assert.equal(repairedAtcProfile.tools[3].maxStepDown, 13, "migration replaces stale T4 step-down with the tool-edit reference value");
-assert.equal(repairedAtcProfile.tools[3].feedRate, 3600, "migration applies the reference T4 feed to older tool profiles");
-assert.equal(repairedAtcProfile.tools[3].plungeRate, 2400, "migration applies the reference T4 plunge to older tool profiles");
-assert.equal(repairedAtcProfile.tools[3].stepOverPercent, 40, "migration initializes missing stepover settings from the reference");
+assert.equal(repairedAtcProfile.tools[8].sourceStepOverMm, 0.667, "migration restores T9's source stepover from the supplied TDB");
+assert.equal(repairedAtcProfile.tools[0].feedRate, 0, "unassigned tool slots remain empty rather than acquiring guessed TDB values");
+assert.equal(repairedAtcProfile.tools[3].maxStepDown, 0, "migration does not retain an unsupported step-down value");
+assert.equal(repairedAtcProfile.tools[3].feedRate, 6000, "migration applies the exact T4 feed from the source TDB");
+assert.equal(repairedAtcProfile.tools[3].plungeRate, 4500, "migration applies the exact T4 plunge from the source TDB");
+assert.equal(repairedAtcProfile.tools[3].stepOverPercent, 40, "migration initializes T4 stepover from its source value");
 assert.equal(repairedAtcProfile.spindleSpeed, 15000, "migration applies the reference spindle speed to older tool profiles");
-assert.equal(repairedAtcProfile.tools[6].feedRate, 9000, "migration loads T7 feed from the TDB for an older saved preset");
+assert.equal(repairedAtcProfile.tools[6].feedRate, 0, "unassigned T7 is not populated from another cutter's values");
 assert.equal(repairedAtcProfile.rapidRate, 0, "migration clears the guessed rapid rate from an older generated ATC preset");
 assert.equal(repairedAtcProfile.tools[3].enabled, true, "migration enables T4 once for the imported ATC operation map");
 const syntecPart: Part = {
@@ -694,31 +760,33 @@ assert.deepEqual(
   [true, true, true],
   "T4 concentric area-clear lanes use 40% of its 4 mm diameter as the maximum stepover",
 );
-assert.ok(syntecPaths.filter((path) => path.kind === "hole").every((path) => path.toolNumber === 4), "T5 is reserved for sheet clamping and never machines part holes");
+assert.ok(syntecPaths.filter((path) => path.kind === "hole").every((path) => path.toolNumber === 4), "part holes use T4 independently of the configurable sheet-clamp drill");
 assert.ok(syntecPaths.some((path) => path.id.startsWith("groove-0-") && path.toolNumber === 4 && path.depth === ATC_DRAWER_SLOT_DEPTH), "T4 cuts drawer slots to the configured 10 mm depth");
-assert.ok(syntecPaths.some((path) => path.id.startsWith("groove-1-") && path.toolNumber === ATC_T3_LINEAR_CLEAR_TOOL_NUMBER && path.depth === ATC_T3_LINEAR_CLEAR_DEPTH), "T3 linear-clears non-slot grooves to 8 mm");
+assert.ok(syntecPaths.some((path) => path.id.startsWith("groove-1-") && path.toolNumber === ATC_T5_LINEAR_CLEAR_TOOL_NUMBER && path.depth === ATC_T5_LINEAR_CLEAR_DEPTH), "T5 clears non-slot grooves to 8 mm");
 assert.ok(
   generateToolpaths(syntecPart, { ...syntecProfile, activeCutToolNumber: 3 })
     .find((path) => path.kind === "profile")?.toolNumber === 4,
   "Syntec outside profiles stay assigned to T4 even if a legacy profile selected another active cutter",
 );
 const normalAtcEstimate = estimatePartToolpath(syntecPart, syntecProfile);
-const slowerT3Estimate = estimatePartToolpath(syntecPart, {
+const slowerT5Estimate = estimatePartToolpath(syntecPart, {
   ...syntecProfile,
-  tools: syntecProfile.tools.map((tool) => tool.toolNumber === 3 ? { ...tool, feedRate: 100 } : tool),
+  tools: syntecProfile.tools.map((tool) => tool.toolNumber === 5 ? { ...tool, feedRate: 100 } : tool),
 });
-assert.ok(slowerT3Estimate.estimatedSeconds > normalAtcEstimate.estimatedSeconds, "toolpath estimates use T3's own configured feed for linear clearing");
+assert.ok(slowerT5Estimate.estimatedSeconds > normalAtcEstimate.estimatedSeconds, "toolpath estimates use T5's own configured feed for linear clearing");
 assert.ok(generateCncProgram(part, syntecProfile, setup, options).issues.some((issue) => issue.includes("no deeper than the part thickness")), "12 mm holes and 10 mm slots are blocked when the panel is too thin");
 const syntec = generateCncProgram(syntecPart, syntecProfile, syntecSetup, options);
 assert.deepEqual(syntec.issues, [], "Syntec ATC profile can mill holes with the configured end mill and valid setup");
 assert.ok(syntec.program.startsWith("(Panel)\n(STOCK) (X=150.000, Y=100.000, Z=16.500)"), "Syntec output declares stock and matches the supplied post header");
-assert.ok(syntec.program.includes("G90 G80 G54\nT4\n(TOOL NUMBER:4) (End Mill 4mm)\nG43 H4"), "Syntec tool start matches the supplied T/G43 post sequence");
-assert.ok(syntec.program.includes("G0 Z50.0000\nM5\nG49\nT3\n(TOOL NUMBER:3) (End Mill 6 mm)\nG43 H3"), "Syntec tool changes retract, stop the spindle, cancel the offset and select the next tool");
+assert.ok(syntec.program.includes("G90 G80 G54\nT4\n(TOOL NUMBER:4) (T4 End Mill 4mm)\nG43 H4"), "Syntec tool start matches the supplied T/G43 post sequence");
+assert.ok(syntec.program.includes("G0 Z100.0000\nM5\nG49\nT5\n(TOOL NUMBER:5) (T5 End Mill 5 mm)\nG43 H5\nG0 X0.0000 Y3000.0000\nM3 S15000"), "Syntec tool changes follow the supplied post's retract, stop, offset, tool, home, and spindle sequence");
 assert.ok(syntec.program.includes("Z4.5000") && syntec.program.includes("Z6.5000"), "Syntec output uses positive bottom-referenced depth coordinates");
 assert.ok(!syntec.program.includes("T4 M6") && !syntec.program.includes("T0 M6") && !syntec.program.includes("T2 M6"), "Syntec output never emits unsupported M6 or invented tool changes");
 assert.ok(syntec.program.includes("G3 X") && syntec.program.includes(" I") && syntec.program.includes(" J"), "Syntec post emits circular paths as I/J arcs");
-assert.ok(!syntec.program.includes("G21") && !syntec.program.endsWith("%") && syntec.program.endsWith("G0 Z50.0000\nM5\nM30"), "Syntec output follows the post's unit/header and ending conventions");
+assert.ok(!syntec.program.includes("G21") && !syntec.program.endsWith("%") && syntec.program.endsWith("G0 Z100.0000\nG0 X0.0000 Y3000.0000\nM5\nM30"), "Syntec output follows the post's unit/header and configured park/home ending");
 assert.ok(generateCncProgram(syntecPart, syntecProfile, { ...syntecSetup, safeZ: 10 }, options).issues.some((issue) => issue.includes("safe Z must be above")), "Syntec output blocks a clearance below the stock top");
+assert.ok(generateCncProgram(syntecPart, syntecProfile, syntecSetup, { ...options, machineParkZ: 16.5 }).issues.some((issue) => issue.includes("park Z must be a finite value above the stock thickness")), "Syntec output blocks a park height that does not clear the stock");
+assert.ok(generateCncProgram(syntecPart, syntecProfile, syntecSetup, { ...options, machineHomeX: Number.NaN }).issues.some((issue) => issue.includes("home X and Y coordinates must be finite")), "Syntec output rejects invalid machine-home coordinates");
 const mirroredSyntec = generateCncProgram(syntecPart, syntecProfile, { ...syntecSetup, origin: "top-left" }, options);
 assert.ok(mirroredSyntec.program.includes("G3 X"), "internal arcs keep the conventional counter-clockwise direction with mirrored work origins");
 assert.ok(mirroredSyntec.program.includes("(Cut direction: conventional; external profiles CW, internal contours CCW)"), "program documents its conventional milling direction");
@@ -809,7 +877,7 @@ assert.ok(isoTapProgram.program.includes("M8") && isoTapProgram.program.includes
 assert.ok(isoTapProgram.program.includes("G91 G28 Z0"), "parkMode g28 homes spindle cleanly");
 assert.ok(isoTapProgram.program.endsWith("M30\n%"), "ISO .tap finishes with M30 and %");
 
-// 2. Metric G21 opt-in on Syntec & ArtCAM, plus G53 Z0 park
+// 2. Metric G21 opt-in on ArtCAM-reference only; Syntec follows its supplied post.
 const syntecMetric = generateCncProgram(
   syntecPart,
   syntecProfile,
@@ -817,9 +885,9 @@ const syntecMetric = generateCncProgram(
   { ...options, emitMetricG21: true, workOffset: "G56", vacuumControl: true, parkMode: "g53-z0" },
 );
 assert.deepEqual(syntecMetric.issues, [], "metric Syntec G21 option produces valid G-code");
-assert.ok(syntecMetric.program.includes("G21") && syntecMetric.program.includes("G56"), "Syntec G21 & G56 appear when enabled");
-assert.ok(syntecMetric.program.includes("M8") && syntecMetric.program.includes("M9"), "Syntec emits M8/M9 vacuum control");
-assert.ok(syntecMetric.program.includes("G53 G0 Z0"), "Syntec parkMode g53-z0 emits G53 G0 Z0");
+assert.ok(!syntecMetric.program.includes("G21") && syntecMetric.program.includes("G56"), "Syntec retains the supplied unit convention while applying its work offset");
+assert.ok(!syntecMetric.program.includes("M8") && !syntecMetric.program.includes("M9"), "Syntec output leaves manual vacuum control untouched");
+assert.ok(syntecMetric.program.includes("G0 Z100.0000") && syntecMetric.program.includes("G0 X0.0000 Y3000.0000"), "Syntec retracts to the configured Z park and home XY coordinates");
 
 const artcamMetric = generateCncProgram(
   syntecPart,

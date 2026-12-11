@@ -1,5 +1,5 @@
 import { Plus, RotateCcw, Save, Settings2, Palette, Trash2, MoveVertical, Sparkles, HardDrive, ShieldCheck, WifiOff, Download, Trash, Upload, Users as UsersIcon, UserRound, Search, X, ChevronDown, CircleCheck, CircleAlert, Wrench, Check, Pencil } from "lucide-react";
-import { useState, useEffect, useRef, type FormEvent } from "react";
+import { useState, useEffect, useRef, type ChangeEvent, type FormEvent } from "react";
 import type { CncController, MachineToolProfile, MachineToolSlot, PlywoodMaterial, Settings, User } from "../types";
 import { DEFAULT_SETTINGS, AVAILABLE_DRAWER_DEPTHS, SETTINGS_META, plyMaterialsOf, uid, SETTINGS_VERSION, updateSlideHolePattern, validateSettings } from "../lib/defaults";
 import { Btn, Chip, Field, Num } from "../components/ui";
@@ -7,7 +7,8 @@ import { storageInfo, listBackups, loadRaw, saveRaw, safeParse, rotateBackups } 
 import { userStorageKey } from "../lib/users";
 import { UserSelectModal } from "../components/UserSelectModal";
 import { DrawerHardwareCard } from "../components/DrawerHardwareCard";
-import { ATC_MM_PER_SECOND_TO_MM_PER_MINUTE, ATC_OPERATION_TOOLING_RULES_ID, ATC_T4_CUT_TOOL_NUMBER, ATC_TDB_CATALOG_GROUPS, ATC_TDB_GROUP_NOTES, ATC_TDB_TOOL_LIBRARY_ID, createSyntecAtcProfile } from "../lib/atcTools";
+import { ATC_MM_PER_SECOND_TO_MM_PER_MINUTE, ATC_OPERATION_TOOLING_RULES_ID, ATC_T4_CUT_TOOL_NUMBER, ATC_TDB_GROUP_NOTES, ATC_TDB_TOOL_LIBRARY_ID, createSyntecAtcProfile } from "../lib/atcTools";
+import { ARTCAM_TDB_TOOL_LIBRARY_ID, createArtcamTdbProfile, parseArtcamTdb, type ArtcamTdbGroup } from "../lib/artcamTdb";
 import { cncProgramFormatLabel } from "../lib/gcode";
 
 const MATERIALS: { color: keyof Settings; opacity: keyof Settings; label: string }[] = [
@@ -16,6 +17,13 @@ const MATERIALS: { color: keyof Settings; opacity: keyof Settings; label: string
   { color: "colorBack", opacity: "opacityBack", label: "Back panel" },
   { color: "colorKick", opacity: "opacityKick", label: "Toe kick" },
 ];
+
+function flattenTdbGroups(groups: ArtcamTdbGroup[], prefix = ""): { path: string; group: ArtcamTdbGroup }[] {
+  return groups.flatMap((group, index) => {
+    const path = prefix ? `${prefix}.${index}` : String(index);
+    return [{ path, group }, ...flattenTdbGroups(group.groups, path)];
+  });
+}
 
 export function SettingsTab({
   settings,
@@ -46,6 +54,10 @@ export function SettingsTab({
   const [saveResult, setSaveResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [resetGroupArmed, setResetGroupArmed] = useState<string | null>(null);
   const [resetAllArmed, setResetAllArmed] = useState(false);
+  const [tdbGroups, setTdbGroups] = useState<ArtcamTdbGroup[]>([]);
+  const [selectedTdbGroup, setSelectedTdbGroup] = useState("");
+  const [tdbFileName, setTdbFileName] = useState("");
+  const [tdbImportMessage, setTdbImportMessage] = useState("");
   const groups = [...new Set(SETTINGS_META.map((m) => m.group))];
   const activeUser = users?.find((user) => user.id === activeUserId);
   const settingsIssues = validateSettings(settings);
@@ -151,6 +163,50 @@ export function SettingsTab({
   const addSyntecAtcProfile = () => {
     const profile = createSyntecAtcProfile(uid());
     setSettings({ ...settings, machineProfiles: [...settings.machineProfiles, profile], activeMachineProfileId: profile.id });
+  };
+  const tdbGroupOptions = flattenTdbGroups(tdbGroups);
+  const readArtcamTdb = async (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      const groups = parseArtcamTdb(await file.arrayBuffer());
+      const options = flattenTdbGroups(groups);
+      if (!options.length) throw new Error("No tool groups were found in this ArtCAM database.");
+      const preferred = options.find(({ group }) => group.name.trim().toUpperCase() === "ATC TOOLS" && group.tools.length) ??
+        options.find(({ group }) => group.tools.length) ?? options[0];
+      setTdbGroups(groups);
+      setSelectedTdbGroup(preferred.path);
+      setTdbFileName(file.name);
+      setTdbImportMessage(`Read ${file.name}. Select a group to preview its slot assignments before importing.`);
+    } catch (error) {
+      setTdbGroups([]);
+      setSelectedTdbGroup("");
+      setTdbFileName("");
+      setTdbImportMessage(`TDB import failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      input.value = "";
+    }
+  };
+  const importArtcamTdbGroup = () => {
+    const selected = tdbGroupOptions.find(({ path }) => path === selectedTdbGroup);
+    if (!selected) {
+      setTdbImportMessage("Select a readable ArtCAM tool group first.");
+      return;
+    }
+    try {
+      const profile = createArtcamTdbProfile(selected.group, uid(), tdbFileName);
+      setSettings({
+        ...settings,
+        machineProfiles: [...settings.machineProfiles, profile],
+        activeMachineProfileId: profile.id,
+      });
+      setTdbImportMessage(`Imported ${profile.name}. Confirm physical slots and complete all CNC cutting values before export.`);
+      setTdbGroups([]);
+      setSelectedTdbGroup("");
+    } catch (error) {
+      setTdbImportMessage(`TDB import failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
   };
   const removeMachineProfile = (id: string) => {
     const profiles = settings.machineProfiles.filter((profile) => profile.id !== id);
@@ -692,10 +748,42 @@ export function SettingsTab({
           <span className="flex items-center gap-1.5 font-display text-[12.5px] font-semibold text-ink-100">
             <Wrench size={15} className="text-sky-600 dark:text-sky-400" /> CNC tool profiles
           </span>
-          <Btn size="sm" onClick={addSyntecAtcProfile}><Plus size={12} /> Add Syntec ATC profile</Btn>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex cursor-pointer items-center gap-1.5 rounded border border-violet-300 bg-violet-50 px-2 py-1 text-[10px] font-semibold text-violet-800 hover:bg-violet-100 dark:border-violet-400/30 dark:bg-violet-400/10 dark:text-violet-200">
+              <Upload size={12} /> Import ArtCAM 2018 TDB
+              <input className="sr-only" type="file" accept=".tdb" aria-label="Import ArtCAM 2018 TDB file" onChange={readArtcamTdb} />
+            </label>
+            <Btn size="sm" onClick={addSyntecAtcProfile}><Plus size={12} /> Add Syntec ATC profile</Btn>
+          </div>
         </div>
         <div className="p-4">
         <p className="hint">Used only for the visual toolpath preview and rough time estimate. These values do not configure or certify a CNC controller.</p>
+        {tdbGroups.length > 0 && (
+          <div className="mt-3 rounded border border-violet-300 bg-violet-50 p-3 dark:border-violet-400/25 dark:bg-violet-400/[0.07]">
+            <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+              <label className="text-[10px] font-semibold text-violet-900 dark:text-violet-100">
+                ArtCAM group from {tdbFileName}
+                <select className="inp mt-1 !py-1.5 text-[11px]" value={selectedTdbGroup} onChange={(event) => setSelectedTdbGroup(event.target.value)}>
+                  {tdbGroupOptions.map(({ path, group }) => (
+                    <option key={path} value={path}>{group.name} · {group.tools.length} tools</option>
+                  ))}
+                </select>
+              </label>
+              <Btn size="sm" variant="primary" onClick={importArtcamTdbGroup}>Import selected group</Btn>
+            </div>
+            {(() => {
+              const selected = tdbGroupOptions.find(({ path }) => path === selectedTdbGroup)?.group;
+              return selected ? (
+                <div className="mt-2 text-[9.5px] text-violet-900 dark:text-violet-100/85">
+                  <p>{selected.notes || "No group notes."}</p>
+                  <p className="mt-1">Tool records: {selected.tools.map((tool) => `${tool.slotNumber == null ? "No slot" : `T${tool.slotNumber}`} ${tool.name} · Ø${tool.diameter ?? "?"}mm · ${tool.stepOverMm ?? "?"}mm stepover`).join(" · ") || "none detected"}</p>
+                  <p className="mt-1 text-amber-800 dark:text-amber-200">Slot, cutter shape, stepover, spindle, feed and plunge are read from the TDB. Confirm the physical tools; set safe step-down and machine rapid rate separately.</p>
+                </div>
+              ) : null;
+            })()}
+          </div>
+        )}
+        {tdbImportMessage && <p role="status" className="mt-2 text-[10px] text-violet-800 dark:text-violet-200">{tdbImportMessage}</p>}
         <label className="mt-3 block max-w-sm text-[11px] text-ink-400">
           Active preview profile
           <select className="inp mt-1 !py-1.5" value={settings.activeMachineProfileId} onChange={(event) => setSettings({ ...settings, activeMachineProfileId: event.target.value })}>
@@ -710,7 +798,7 @@ export function SettingsTab({
                 <Btn size="sm" variant="danger" disabled={settings.machineProfiles.length <= 1} onClick={() => removeMachineProfile(profile.id)} title="Remove profile"><Trash2 size={12} /></Btn>
               </div>
               <div className="mt-2 grid gap-2 sm:grid-cols-4">
-                <label className="text-[10px] text-ink-400">Default G-code post-processor (mm / G21)
+                <label className="text-[10px] text-ink-400">Default G-code post-processor (metric units)
                   <select
                     className="inp mt-1 !py-1.5 text-[11px]"
                     aria-label="CNC controller post-processor"
@@ -732,7 +820,7 @@ export function SettingsTab({
                   )}
                 </label>
                 <label className="text-[10px] text-ink-400">Hole operations
-                  <input className="inp mt-1 !py-1.5 text-[11px]" value={profile.operationToolingId === ATC_OPERATION_TOOLING_RULES_ID ? "T4 for parts · T5 clamp-only" : "Route with active TDB cutter"} readOnly />
+                  <input className="inp mt-1 !py-1.5 text-[11px]" value={profile.operationToolingId === ATC_OPERATION_TOOLING_RULES_ID ? "T4 for features · T5 for grooves · verified Ø10 drill for clamps" : "Route with active TDB cutter"} readOnly />
                 </label>
                 <label className="text-[10px] text-ink-400">Rapid rate (mm/min)
                   <input className="inp mt-1 !py-1.5 text-[11px]" type="number" min="0.1" step="0.1" value={profile.rapidRate} onChange={(event) => patchMachineProfile(profile.id, { rapidRate: event.target.value === "" ? 0 : Number(event.target.value) })} />
@@ -748,13 +836,19 @@ export function SettingsTab({
               <div className="mt-3 overflow-x-auto">
                 {profile.toolLibraryId === ATC_TDB_TOOL_LIBRARY_ID && (
                   <p className="mb-2 text-[10px] text-ink-400">
-                    Source group: <b>ATC TOOLS</b> · group notes: {ATC_TDB_GROUP_NOTES}. Other library groups in the same file: {ATC_TDB_CATALOG_GROUPS.join(", ")}.
-                    The TDB tool records contain per-tool step-down, stepover, spindle, feed and plunge values; rates below are displayed in mm/sec.
+                    Source group: <b>ATC TOOLS</b> · group notes: {ATC_TDB_GROUP_NOTES}. Tool shapes and machining values are read from the supplied local profile.
+                    The TDB records contain per-tool stepover, spindle, feed and plunge values; maximum step-down and rapid rate are not stored in these tool records.
                   </p>
+                )}
+                {profile.toolLibraryId === ARTCAM_TDB_TOOL_LIBRARY_ID && (
+                  <div className="mb-2 rounded border border-amber-300 bg-amber-50 px-2 py-1.5 text-[10px] text-amber-900 dark:border-amber-400/20 dark:bg-amber-400/[0.07] dark:text-amber-100">
+                    Imported group: <b>{profile.sourceTdbGroup ?? "unknown"}</b>. ArtCAM slot, shape, stepover, spindle, feed and plunge values are retained. Verify the physical ATC slots; set a safe step-down and machine rapid rate before export.
+                    {profile.sourceTdbWarnings?.length ? <span className="block mt-1">{profile.sourceTdbWarnings.join(" ")}</span> : null}
+                  </div>
                 )}
                 <table className="tbl w-full min-w-[1020px] text-left text-[10px]">
                   <thead className="text-[9px] uppercase tracking-wide text-ink-500">
-                    <tr><th className="py-1.5">Tool</th><th>Use</th><th>Name</th><th>TDB description</th><th>Path type</th><th>Ø mm</th><th>TDB step-down*</th><th>Step-down mm</th><th>Step-over % / mm</th><th>Spindle RPM</th><th>Feed mm/sec</th><th>Plunge mm/sec</th></tr>
+                    <tr><th className="py-1.5">Tool</th><th>Use</th><th>Name</th><th>ArtCAM shape</th><th>TDB description</th><th>Path type</th><th>Ø mm</th><th>TDB stepover mm</th><th>Step-down mm</th><th>Step-over % / mm</th><th>Spindle RPM</th><th>Feed mm/sec</th><th>Plunge mm/sec</th></tr>
                   </thead>
                   <tbody>
                     {profile.tools.map((tool) => (
@@ -762,10 +856,23 @@ export function SettingsTab({
                         <td className="py-1.5 font-mono font-semibold text-sky-700 dark:text-sky-300">T{tool.toolNumber}</td>
                         <td><input type="checkbox" className="chk !h-3 !w-3" checked={tool.enabled} aria-label={`Enable tool T${tool.toolNumber}`} onChange={(event) => patchMachineTool(profile.id, tool.toolNumber, { enabled: event.target.checked })} /></td>
                         <td><input className="inp !py-1 text-[10px]" aria-label={`T${tool.toolNumber} name`} value={tool.name} readOnly /></td>
+                        <td className="whitespace-nowrap capitalize" title={tool.sourceRecordType}>{tool.toolShape?.replace(/-/g, " ") ?? "—"}{tool.sourceFluteCount ? ` · ${tool.sourceFluteCount} flutes` : ""}</td>
                         <td className="max-w-64 text-[9px] text-ink-400" title={tool.sourceDescription}>{tool.sourceDescription ?? "—"}</td>
-                        <td>{tool.kind === "drill" ? "Drill path" : "Router path"}</td>
-                        <td className="font-mono text-ink-400">{tool.diameter}</td>
-                        <td className="font-mono text-ink-400">{tool.sourceValue ?? "—"}</td>
+                        <td>
+                          <select className="inp !py-1 text-[10px]" aria-label={`T${tool.toolNumber} path type`} value={tool.kind}
+                            onChange={(event) => patchMachineTool(profile.id, tool.toolNumber, { kind: event.target.value as MachineToolSlot["kind"] })}>
+                            <option value="router">Router</option>
+                            <option value="drill">Drill</option>
+                          </select>
+                        </td>
+                        <td>
+                          <input className="inp w-20 !py-1 text-[10px] font-mono" aria-label={`T${tool.toolNumber} diameter (mm)`}
+                            type="number" min="0.1" step="0.1" value={tool.diameter}
+                            onChange={(event) => patchMachineTool(profile.id, tool.toolNumber, { diameter: event.target.value === "" ? 0 : Number(event.target.value) })} />
+                        </td>
+                        <td className="font-mono text-ink-400">
+                          {tool.sourceStepOverMm ?? "—"}
+                        </td>
                         {([
                           ["maxStepDown", tool.maxStepDown],
                           ["stepOverPercent", tool.stepOverPercent],
@@ -800,16 +907,14 @@ export function SettingsTab({
                     ))}
                   </tbody>
                 </table>
-                {profile.toolLibraryId === ATC_TDB_TOOL_LIBRARY_ID && (
-                  <p className="mt-1 text-[9px] text-ink-500">
-                    *TDB source step-down is read-only metadata; step-over is configurable as a percentage of cutter diameter.
-                  </p>
-                )}
+                <p className="mt-1 text-[9px] text-ink-500">
+                  TDB stepover is read-only source data; step-down is machine-specific and must be configured before export.
+                </p>
               </div>
             </div>
           ))}
         </div>
-        <p className="hint mt-3">Only the 12 slots in ATC TOOLS.tdb are available. Source name, diameter, step-down, stepover, spindle RPM, feed and plunge settings are loaded for each tool; step-down, stepover, RPM, feed and plunge can be edited. Feed and plunge are shown in mm/sec like the Syntec tool editor; generated G-code converts them to mm/min for G94. T4 is 4 mm with 13 mm step-down, 40% stepover (1.6 mm), 15,000 RPM and 60/40 mm/sec feed/plunge. T5 is 5 mm with 13 mm step-down, 40% (2 mm), 15,000 RPM and 60/40 mm/sec; it remains reserved only for Ø5 mm sheet-clamping holes at a fixed 6 mm depth and is never assigned to part holes. T3 linear-clears non-slot grooves to 8 mm; T4 cuts profiles, drawer slots (10 mm), and shelf/drawer holes (12 mm). Special tool shapes such as roundover, ball-nose, and V-bit are not modeled as shaped geometry in the simulator. The app preserves the source values from ATC TOOLS.tdb; verify all settings against the physical tools/machine and backplot/air-run before cutting.</p>
+        <p className="hint mt-3">Imported ArtCAM records retain their assigned slots, cutter shapes, stepover, spindle, feed and plunge values. Feed and plunge are shown in mm/sec; generated G-code converts them to mm/min. Maximum step-down and machine rapid rate are not inferred. Special shapes such as roundover, ball-nose and V-bit are identified for reference; verify their use and physical dimensions in the Syntec preview and dry-run before cutting.</p>
         </div>
       </div>
       {/* ---- hanging rail heights (suits / dresses) ---- */}

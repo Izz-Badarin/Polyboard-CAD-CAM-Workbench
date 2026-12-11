@@ -604,7 +604,7 @@ export function CncCut3DCanvas({
       requestSceneRedrawRef.current = null;
       applyPresetRef.current = null;
     };
-  }, [sheet.index, sheet.sheetW, sheet.sheetH, sheet.thickness, sheet.material, sheet.placed.length, margin, originCorner, activeToolDiameter, theme]);
+  }, [sheet.index, sheet.sheetW, sheet.sheetH, sheet.thickness, sheet.material, sheet.placed, margin, moves.length, originCorner, activeToolDiameter, theme]);
 
   useEffect(() => {
     requestSceneRedrawRef.current?.();
@@ -617,6 +617,11 @@ export function CncCut3DCanvas({
   return (
     <div className="relative h-full w-full min-h-[300px] overflow-hidden rounded-[4px] border border-slate-200 dark:border-white/[0.08] bg-slate-100 dark:bg-[#060a10]">
       <div ref={hostRef} className="h-full w-full" aria-label={`3D CNC cut preview for sheet ${sheet.index + 1}`} />
+      {!moves.length && (
+        <div className="pointer-events-none absolute inset-x-3 top-1/2 -translate-y-1/2 text-center text-xs text-ink-500" role="status">
+          No visible toolpath moves. Check the operation and tool filters.
+        </div>
+      )}
       <div className="absolute right-2.5 top-2.5 z-10 flex items-center gap-1 rounded-[4px] border border-slate-300 dark:border-white/[0.12] bg-white/95 dark:bg-[#09101a]/95 p-1 shadow-sm">
         {(["iso", "top", "front", "side"] as const).map((preset) => (
           <Btn

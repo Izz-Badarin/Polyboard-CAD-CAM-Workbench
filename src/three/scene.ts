@@ -115,6 +115,20 @@ const DEFAULT_SETTINGS_FALLBACK: Settings = {
   toolpathValidationRecords: [],
   bomWastePct: 10,
 };
+
+function cabinetDisplaySettings(cabinet: Cabinet, settings: Settings): Settings {
+  const color = cabinet.roomFinishColor ?? cabinet.plan?.finishColor;
+  if (!color || !/^#[0-9a-f]{6}$/i.test(color)) return settings;
+  return {
+    ...settings,
+    colorPlywood: color,
+    colorMdf: color,
+    colorBack: color,
+    colorKick: color,
+    plyMaterials: settings.plyMaterials.map((material) => ({ ...material, color, solid: true })),
+  };
+}
+
 /** per-material opacity 0..1 — below 1 the panels become see-through */
 const clampOp = (v: number | undefined) => Math.min(1, Math.max(0.05, v ?? 1));
 const trans = (v: number | undefined) => {
@@ -1286,6 +1300,8 @@ export class CabinetViewer {
   private renderBusy = false;
   private renderDirty = false;
   private isSoftwareGl: boolean;
+  private quality: "default" | "light";
+  private pixelRatio = 1;
   private lastTickTs = 0;
   private container: HTMLElement;
   private built: BuiltCabinet[] = [];
@@ -1353,28 +1369,28 @@ export class CabinetViewer {
   constructor(container: HTMLElement, quality: "default" | "light" = "default", onContextLost?: (lost: boolean) => void) {
     this.container = container;
     this.onContextLostCb = onContextLost;
+    this.quality = quality;
     this.isSoftwareGl = detectSoftwareGl();
+    this.pixelRatio = this.getRenderPixelRatio();
     const w = container.clientWidth || 800;
     const h = container.clientHeight || 500;
     this.lastW = w;
     this.lastH = h;
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
+      antialias: true,
       alpha: false,
       powerPreference: "high-performance",
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, quality === "light" ? 1.25 : 2),
-    );
+    this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(w, h, false);
     this.renderer.domElement.style.width = "100%";
     this.renderer.domElement.style.height = "100%";
     this.renderer.domElement.style.display = "block";
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 0.98;
     this.renderer.domElement.addEventListener("webglcontextlost", this.handleContextLost);
     this.renderer.domElement.addEventListener("webglcontextrestored", this.handleContextRestored);
     container.appendChild(this.renderer.domElement);
@@ -1383,8 +1399,8 @@ export class CabinetViewer {
     const isDark = this.theme === "dark";
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(isDark ? "#080d16" : "#eef2f7");
-    this.scene.fog = new THREE.Fog(isDark ? "#080d16" : "#eef2f7", 26, 70);
+    this.scene.background = new THREE.Color(isDark ? "#080d16" : "#c0ccda");
+    this.scene.fog = new THREE.Fog(isDark ? "#080d16" : "#c0ccda", 26, 70);
 
     try {
       const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -1435,7 +1451,7 @@ export class CabinetViewer {
 
     this.groundMesh = new THREE.Mesh(
       new THREE.CircleGeometry(45, 64),
-      new THREE.MeshStandardMaterial({ color: isDark ? "#0b121e" : "#e3e9f0", roughness: 0.96, metalness: 0.02 }),
+      new THREE.MeshStandardMaterial({ color: isDark ? "#0b121e" : "#d0d9e4", roughness: 0.96, metalness: 0.02 }),
     );
     this.groundMesh.rotation.x = -Math.PI / 2;
     this.groundMesh.receiveShadow = true;
@@ -1492,8 +1508,8 @@ export class CabinetViewer {
     activeViewerTheme = theme;
     const isDark = theme === "dark";
 
-    this.scene.background = new THREE.Color(isDark ? "#080d16" : "#eef2f7");
-    this.scene.fog = new THREE.Fog(isDark ? "#080d16" : "#eef2f7", 26, 70);
+    this.scene.background = new THREE.Color(isDark ? "#080d16" : "#c0ccda");
+    this.scene.fog = new THREE.Fog(isDark ? "#080d16" : "#c0ccda", 26, 70);
     this.hemiLight.color.set(isDark ? "#dbe7ff" : "#ffffff");
     this.hemiLight.groundColor.set(isDark ? "#1a130b" : "#d6cbbd");
     this.hemiLight.intensity = isDark ? 0.95 : 1.08;
@@ -1501,7 +1517,7 @@ export class CabinetViewer {
     this.dirLight.intensity = isDark ? 2.0 : 1.75;
     this.fillLight.color.set(isDark ? "#95b4ff" : "#dbeafe");
     this.fillLight.intensity = isDark ? 0.55 : 0.48;
-    (this.groundMesh.material as THREE.MeshStandardMaterial).color.set(isDark ? "#0b121e" : "#e3e9f0");
+    (this.groundMesh.material as THREE.MeshStandardMaterial).color.set(isDark ? "#0b121e" : "#d0d9e4");
     (this.contactShadow.material as THREE.MeshBasicMaterial).opacity = isDark ? 0.48 : 0.24;
     this.gridLight.visible = !isDark;
     this.gridDark.visible = isDark;
@@ -1623,13 +1639,24 @@ export class CabinetViewer {
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
     if (w < 1 || h < 1) return;
-    if (w === this.lastW && h === this.lastH) return;
+    const pixelRatio = this.getRenderPixelRatio();
+    if (w === this.lastW && h === this.lastH && pixelRatio === this.pixelRatio) return;
     this.lastW = w;
     this.lastH = h;
+    if (pixelRatio !== this.pixelRatio) {
+      this.pixelRatio = pixelRatio;
+      this.renderer.setPixelRatio(pixelRatio);
+    }
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
     this.requestRender();
+  }
+
+  private getRenderPixelRatio() {
+    const minPixelRatio = 2;
+    const maxPixelRatio = this.isSoftwareGl ? 2 : this.quality === "light" ? 2.5 : 3;
+    return Math.min(Math.max(window.devicePixelRatio || 1, minPixelRatio), maxPixelRatio);
   }
 
   setData(cabs: Cabinet[], S: Settings, opts: ViewerOptions) {
@@ -1661,7 +1688,7 @@ export class CabinetViewer {
     cabs.forEach((cab) => {
       const q = Math.max(1, cab.qty || 1);
       for (let i = 0; i < q; i++) {
-        const bc = buildCabinetGroup(cab, S);
+        const bc = buildCabinetGroup(cab, cabinetDisplaySettings(cab, S));
         bc.group.scale.setScalar(0.001);
         if (laid(cab)) {
           bc.group.position.x = (cab.layout!.x + i * (cab.width + spacing)) / 1000;
@@ -1712,6 +1739,10 @@ export class CabinetViewer {
     }
 
     const bbox = _tmpBox.setFromObject(this.builtWrap);
+    if (opts.room) {
+      const roomBounds = new THREE.Box3().setFromObject(this.roomGroup);
+      if (!roomBounds.isEmpty()) bbox.union(roomBounds);
+    }
     if (!bbox.isEmpty()) {
       bbox.getCenter(this.center);
       const size = bbox.getSize(_tmpVec);
@@ -1972,6 +2003,28 @@ export class CabinetViewer {
 function buildRoom3D(room: RoomConfig, cabs: Cabinet[], S: Settings, root: THREE.Group, theme: "light" | "dark") {
   const grp = new THREE.Group();
   grp.scale.setScalar(0.001);
+  const walls = room.walls ?? [];
+  const wallXs = walls.flatMap((wall) => [wall.x1, wall.x2]);
+  const wallZs = walls.flatMap((wall) => [wall.y1, wall.y2]);
+  const minX = wallXs.length ? Math.min(0, ...wallXs) : 0;
+  const minZ = wallZs.length ? Math.min(0, ...wallZs) : 0;
+  const wallWidth = wallXs.length ? Math.max(...wallXs) - minX : 0;
+  const wallDepth = wallZs.length ? Math.max(...wallZs) - minZ : 0;
+  const floorWidth = wallWidth >= 500 ? wallWidth : 3600;
+  const floorDepth = wallDepth >= 500 ? wallDepth : 3000;
+  const floorMaxX = wallWidth >= 500 ? Math.max(...wallXs) : minX + floorWidth;
+  const floorMaxZ = wallDepth >= 500 ? Math.max(...wallZs) : minZ + floorDepth;
+  const floor = new THREE.Mesh(
+    new THREE.BoxGeometry(floorWidth, 8, floorDepth),
+    new THREE.MeshStandardMaterial({
+      color: theme === "light" ? "#ccd6e2" : "#182335",
+      roughness: 0.94,
+      metalness: 0.01,
+    }),
+  );
+  floor.position.set((minX + floorMaxX) / 2, -4, (minZ + floorMaxZ) / 2);
+  floor.receiveShadow = true;
+  grp.add(floor);
 
   if (room.showWallsIn3D) {
     const wallMat = new THREE.MeshStandardMaterial({
@@ -1979,9 +2032,9 @@ function buildRoom3D(room: RoomConfig, cabs: Cabinet[], S: Settings, root: THREE
       roughness: 0.9,
       metalness: 0.02,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.24,
     });
-    for (const w of room.walls ?? []) {
+    for (const w of walls) {
       const dx = w.x2 - w.x1;
       const dy = w.y2 - w.y1;
       const len = Math.hypot(dx, dy);

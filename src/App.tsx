@@ -94,11 +94,13 @@ import { DxfTab } from "./tabs/DxfTab";
 import { SettingsTab } from "./tabs/SettingsTab";
 import { BomTab } from "./tabs/BomTab";
 import { PlanTab } from "./tabs/PlanTab";
+import { RoomPlannerTab } from "./tabs/RoomPlannerTab";
+import { findRoomPlacement } from "./lib/roomPlanner";
 
-type LegacyTabId = "project" | "edit" | "view3d" | "view2d" | "plan" | "cut" | "nest" | "drill" | "cnc" | "dxf" | "bom" | "settings";
+type LegacyTabId = "project" | "edit" | "view3d" | "view2d" | "plan" | "room3d" | "cut" | "nest" | "drill" | "cnc" | "dxf" | "bom" | "settings";
 type StageId = "design" | "layout" | "nest" | "cam";
 type DesignView = "studio" | "project" | "settings";
-type LayoutView = "view3d" | "view2d" | "plan";
+type LayoutView = "view3d" | "view2d" | "plan" | "room3d";
 type NestView = "cut" | "nest" | "bom";
 type CamView = "drill" | "cnc" | "dxf";
 
@@ -137,8 +139,8 @@ function getCabinetMetrics(cab: Cabinet, S: Settings): CachedCabMetrics {
 const STAGES: { id: StageId; label: string; icon: React.ReactNode }[] = [
   { id: "design", label: "Design", icon: <PencilRuler size={13} /> },
   { id: "layout", label: "Layout", icon: <Move3d size={13} /> },
-  { id: "nest", label: "Nest & Cut", icon: <Package size={13} /> },
-  { id: "cam", label: "CAM & Output", icon: <Cpu size={13} /> },
+  { id: "nest", label: "Production", icon: <Package size={13} /> },
+  { id: "cam", label: "CNC", icon: <Cpu size={13} /> },
 ];
 
 type DocTabDef = {
@@ -154,6 +156,7 @@ const DOC_TABS: DocTabDef[] = [
   { id: "view3d", stage: "layout", sub: "view3d", label: "3D Run", icon: <Move3d size={12} /> },
   { id: "view2d", stage: "layout", sub: "view2d", label: "2D Elevation", icon: <Layers2 size={12} /> },
   { id: "plan", stage: "layout", sub: "plan", label: "Floor Plan", icon: <LayoutGrid size={12} /> },
+  { id: "room3d", stage: "layout", sub: "room3d", label: "Room Planner", icon: <Box size={12} /> },
   { id: "cut", stage: "nest", sub: "cut", label: "Cut List", icon: <LayoutList size={12} /> },
   { id: "nest", stage: "nest", sub: "nest", label: "Sheet Nesting", icon: <Package size={12} /> },
   { id: "bom", stage: "nest", sub: "bom", label: "BOM & Costing", icon: <FolderKanban size={12} /> },
@@ -368,20 +371,6 @@ export default function App() {
   const lastFileRef = useRef<string | null>(null);
   const [clipboard, setClipboard] = useState<{ kind: "column"; col: ColumnSpec } | null>(null);
   const dirtyRef = useRef(false);
-
-  const handleStageKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, currentStage: StageId) => {
-    const currentIndex = STAGES.findIndex((item) => item.id === currentStage);
-    let nextIndex = currentIndex;
-    if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % STAGES.length;
-    else if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + STAGES.length) % STAGES.length;
-    else if (event.key === "Home") nextIndex = 0;
-    else if (event.key === "End") nextIndex = STAGES.length - 1;
-    else return;
-    event.preventDefault();
-    const nextStage = STAGES[nextIndex].id;
-    setStage(nextStage);
-    document.getElementById(`app-stage-${nextStage}`)?.focus();
-  };
 
   useEffect(() => {
     const handler = (e: any) => {
@@ -691,7 +680,7 @@ export default function App() {
     } else if (target === "settings") {
       setStage("design");
       setDesignView("settings");
-    } else if (target === "view3d" || target === "view2d" || target === "plan") {
+    } else if (target === "view3d" || target === "view2d" || target === "plan" || target === "room3d") {
       setStage("layout");
       setLayoutView(target);
     } else if (target === "cut" || target === "nest" || target === "bom") {
@@ -772,9 +761,26 @@ export default function App() {
   );
 
   const addCabinetFromCatalog = useCallback(
-    (payload: CatalogDragPayload, opts?: { openStudio?: boolean; placeInLayout?: boolean }) => {
+    (payload: CatalogDragPayload, opts?: { openStudio?: boolean; placeInLayout?: boolean; placeInRoom?: boolean }) => {
       const cab = buildFromCatalogPreset(payload.presetId, payload, cabinets, settings);
       if (!cab) return;
+      if (opts?.placeInRoom) {
+        const placement = findRoomPlacement(cab, cabinets, migrateRoomConfig(project.room));
+        if (!placement.fits) {
+          showToast(`Could not add ${cab.name}: no clear placement fits in the room. Increase the room size or move existing cabinets.`, "warn");
+          return;
+        }
+        cab.plan = { x: placement.x, z: placement.z };
+        cab.layout = { x: placement.x, y: 0 };
+        setCabinetsState((current) => [...current, cab]);
+        setSelectedId(cab.id);
+        setSelectedZone(null);
+        showToast(
+          `Added ${cab.name} to the room at X ${placement.x}, Z ${placement.z} mm`,
+          "ok",
+        );
+        return;
+      }
       const snapFlush = payload.snapFlush !== false;
       const anyLayout = cabinets.some((c) => c.layout);
       const anyPlan = cabinets.some((c) => c.plan);
@@ -809,7 +815,7 @@ export default function App() {
       }
       showToast(`Added ${cab.name} (${cab.width}×${cab.height}×${cab.depth} mm)`, "ok");
     },
-    [cabinets, settings, showToast],
+    [cabinets, project.room, settings, showToast],
   );
 
   const handleWizardCreate = useCallback(
@@ -1039,9 +1045,6 @@ export default function App() {
     }
     return `${activeCab.name} (${TYPE_META[activeCab.type].label})`;
   })();
-
-  void handleStageKeyDown;
-  void STAGES;
 
   return (
     <div
@@ -1644,30 +1647,49 @@ export default function App() {
           </div>
         </div>
 
-        {/* BAND 3: Unified Polyboard Workspace Document Tabs */}
+        {/* BAND 3: Grouped workspaces and contextual views */}
         <nav
-          role="tablist"
-          aria-label="Workbench views"
-          className="flex items-center overflow-x-auto border-b border-slate-200 dark:border-white/[0.08] bg-slate-100/90 dark:bg-[#09111e]"
+          aria-label="Workbench navigation"
+          className="flex items-center gap-1 overflow-x-auto border-b border-slate-200 dark:border-white/[0.08] bg-slate-100/90 px-2 py-1 dark:bg-[#09111e]"
           style={{ scrollbarWidth: "none" }}
         >
-          {DOC_TABS.map((tab) => {
-            const active = activeDocId === tab.id;
-            return (
-              <button
-                key={tab.id}
-                id={`app-doc-${tab.id}`}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => navigateToLegacyTab(tab.id)}
-                className={`cad-doctab ${active ? "active" : ""}`}
-              >
-                {tab.icon}
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
+          <div role="group" aria-label="Workspaces" className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-slate-200/70 p-0.5 dark:bg-white/[0.05]">
+            {STAGES.map((workspace) => {
+              const active = stage === workspace.id;
+              return (
+                <button
+                  key={workspace.id}
+                  id={`app-stage-${workspace.id}`}
+                  type="button"
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => setStage(workspace.id)}
+                  className={`cad-workspace-tab ${active ? "active" : ""}`}
+                >
+                  {workspace.icon}
+                  <span>{workspace.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-slate-300 dark:bg-white/[0.12]" />
+          <div className="flex min-w-0 items-center">
+            {DOC_TABS.filter((tab) => tab.stage === stage).map((tab) => {
+              const active = activeDocId === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  id={`app-doc-${tab.id}`}
+                  type="button"
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => navigateToLegacyTab(tab.id)}
+                  className={`cad-doctab ${active ? "active" : ""}`}
+                >
+                  {tab.icon}
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </nav>
       </header>
 
@@ -1738,11 +1760,12 @@ export default function App() {
             onDeleteCabinet={handleDeleteCabinet}
             onOpenProjectManager={() => navigateToLegacyTab("project")}
             onOpenSettings={() => navigateToLegacyTab("settings")}
-            onOpenRoom={() => navigateToLegacyTab("plan")}
+            onOpenRoom={() => navigateToLegacyTab("room3d")}
             onAddFromCatalog={(payload) =>
               addCabinetFromCatalog(payload, {
                 openStudio: stage === "design",
-                placeInLayout: stage === "layout",
+                placeInRoom: stage === "layout" && layoutView === "room3d",
+                placeInLayout: stage === "layout" && layoutView !== "room3d",
               })
             }
             onOpenWizard={() => setWizardOpen(true)}
@@ -1920,6 +1943,28 @@ export default function App() {
               project={project}
               setProject={setProjectState}
               onDropCatalogPreset={(payload) => addCabinetFromCatalog(payload, { placeInLayout: true })}
+            />
+          )}
+
+          {stage === "layout" && layoutView === "room3d" && (
+            <RoomPlannerTab
+              cabinets={cabinets}
+              settings={settings}
+              project={project}
+              setProject={setProjectState}
+              setCabinets={setCabinets}
+              selectedId={selectedId}
+              onSelectCabinet={(id) => {
+                setSelectedId(id);
+                setSelectedZone(null);
+              }}
+              onEditCabinet={(id) => {
+                setSelectedId(id);
+                setSelectedZone(null);
+                setStage("design");
+                setDesignView("studio");
+              }}
+              onDropCatalogPreset={(payload) => addCabinetFromCatalog(payload, { placeInRoom: true })}
             />
           )}
 

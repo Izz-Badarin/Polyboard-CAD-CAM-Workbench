@@ -9,9 +9,8 @@ import type {
 import { nestSheetEdgeMargins, type Sheet, type PlacedPart } from "./nesting";
 import { generateToolpaths, validateToolpathSetup, type Toolpath, type ToolpathSetup } from "./toolpath";
 import {
+  ATC_CLAMP_HOLE_DIAMETER,
   ATC_OPERATION_TOOLING_RULES_ID,
-  ATC_T5_CLAMP_DRILL_TOOL_NUMBER,
-  ATC_T5_CLAMP_HOLE_DEPTH,
 } from "./atcTools";
 
 const CNC_CLAMP_HOLE_EDGE_CLEARANCE = 10;
@@ -49,6 +48,10 @@ export interface CncProgramOptions {
   vacuumControl?: boolean;
   parkMode?: CncParkMode;
   optimizeRapids?: boolean;
+  machineHomeX?: number;
+  machineHomeY?: number;
+  machineParkZ?: number;
+  pieceNumbersByPartIndex?: Record<number, number | null>;
 }
 
 export interface CncProgramResult {
@@ -56,6 +59,17 @@ export interface CncProgramResult {
   issues: string[];
   moves?: CncSimMove[];
   extension?: ".nc" | ".TXT" | ".tap";
+}
+
+function validateSyntecMachineCoordinates(options: CncProgramOptions, stockThickness: number): string[] {
+  if (options.machineHomeX != null && !Number.isFinite(options.machineHomeX) ||
+    options.machineHomeY != null && !Number.isFinite(options.machineHomeY)) {
+    return ["Syntec home X and Y coordinates must be finite values."];
+  }
+  const parkZ = options.machineParkZ ?? 100;
+  return !Number.isFinite(parkZ) || parkZ <= stockThickness
+    ? [`Syntec park Z must be a finite value above the stock thickness (${number(stockThickness)}mm).`]
+    : [];
 }
 
 export interface CncSheetOptions extends CncProgramOptions {
@@ -286,6 +300,9 @@ export function generateCncProgram(
   if (profile.controller === "syntec-atc" && setup.safeZ <= setup.stockThickness) {
     issues.push("Syntec safe Z must be above the sheet top surface (stock thickness) because this post uses bottom-referenced Z.");
   }
+  if (profile.controller === "syntec-atc") {
+    issues.push(...validateSyntecMachineCoordinates(options, setup.stockThickness));
+  }
   if (usesTabs) {
     for (const path of paths.filter((candidate) => candidate.closed && candidate.kind !== "hole")) {
       const length = pathLength(contourPoints(path));
@@ -342,11 +359,21 @@ export function cncSheetPartOrder(
   if (!sheet.placed.length) return [];
   const parts = sheet.placed.map((placed, index) => ({
     index,
+    partNumber: placed.part.partNumber,
     originDistance: Math.hypot(placed.x + margin, placed.y + margin),
     area: placed.w * placed.h,
     x: placed.x,
     y: placed.y,
   }));
+  if (parts.some((part) => Number.isFinite(part.partNumber))) {
+    return parts
+      .sort((a, b) => {
+        const aNumber = Number.isFinite(a.partNumber) ? a.partNumber! : Number.POSITIVE_INFINITY;
+        const bNumber = Number.isFinite(b.partNumber) ? b.partNumber! : Number.POSITIVE_INFINITY;
+        return aNumber - bNumber || a.index - b.index;
+      })
+      .map((placed) => placed.index);
+  }
   return parts
     .sort((a, b) =>
       b.originDistance - a.originDistance ||
@@ -362,26 +389,24 @@ export function cncSheetDefaultStartNodes(
   margin: number,
   partOrder: number[],
 ): Record<number, number> {
-  const minY0Distance = Math.min(...sheet.placed.map((placed) => placed.y + margin));
-  const y0Band = Math.max(25, Math.min(50, sheet.sheetH * 0.02));
-  const lastPartIndex = partOrder.at(-1);
+  void partOrder;
   return Object.fromEntries(sheet.placed.flatMap((placed, index) => {
     const profilePath = generateToolpaths(placed.part, profile)
       .find((path) => path.kind === "profile" && path.closed && path.points?.length);
     if (!profilePath?.points) return [];
     const nodes = cncProfileStartNodePoints(profilePath.points);
     const placedNodes = nodes.map((point) => placedPoint(placed, margin, point));
-    const minX = Math.min(...placedNodes.map(([x]) => x));
     const minY = Math.min(...placedNodes.map(([, y]) => y));
-    const maxY = Math.max(...placedNodes.map(([, y]) => y));
-    const useLowerRight = index === lastPartIndex || placed.y + margin <= minY0Distance + y0Band;
-    const target: [number, number] = [minX, useLowerRight ? maxY : minY];
-    let nodeIndex = 0;
-    for (let node = 1; node < placedNodes.length; node++) {
-      const currentDistance = Math.hypot(placedNodes[node][0] - target[0], placedNodes[node][1] - target[1]);
-      const selectedDistance = Math.hypot(placedNodes[nodeIndex][0] - target[0], placedNodes[nodeIndex][1] - target[1]);
-      if (currentDistance < selectedDistance) nodeIndex = node;
-    }
+    const centerX = (Math.min(...placedNodes.map(([x]) => x)) + Math.max(...placedNodes.map(([x]) => x))) / 2;
+    const bottomEdgeMidpoints = placedNodes
+      .map((point, node) => ({ point, node }))
+      .filter(({ node, point }) => node % 2 === 1 && point[1] <= minY + 1e-5);
+    const candidates = bottomEdgeMidpoints.length
+      ? bottomEdgeMidpoints
+      : placedNodes.map((point, node) => ({ point, node })).filter(({ node }) => node % 2 === 1);
+    const nodeIndex = candidates.sort((a, b) =>
+      Math.abs(a.point[0] - centerX) - Math.abs(b.point[0] - centerX) || a.node - b.node,
+    )[0]?.node ?? 0;
     return [[index, nodeIndex]];
   }));
 }
@@ -400,7 +425,6 @@ export function generateCncSheetToolpaths(
   const orderIndexes = [...new Set(requestedOrder.filter((index) => Number.isInteger(index) && index >= 0 && index < indexes.length))];
   const orderedIndexes = [...orderIndexes, ...indexes.filter((index) => !orderIndexes.includes(index))];
   const defaultStartNodes = cncSheetDefaultStartNodes(sheet, profile, margin, orderedIndexes);
-  const lastPartIndex = orderedIndexes.at(-1);
   const partRanks = new Map(orderedIndexes.map((index, rank) => [index, rank]));
   const operationPriority: Record<Toolpath["kind"], number> = { hole: 0, groove: 1, cutout: 2, profile: 3 };
   const partPaths = orderedIndexes.flatMap((index) => {
@@ -409,9 +433,7 @@ export function generateCncSheetToolpaths(
     return generateToolpaths(cncPart, profile)
       .map((path, operationIndex) => ({ path, operationIndex }))
       .map(({ path, operationIndex }) => {
-        const requestedNode = index === lastPartIndex
-          ? defaultStartNodes[index] ?? 0
-          : startNodesByPart[index] ?? defaultStartNodes[index] ?? 0;
+        const requestedNode = startNodesByPart[index] ?? defaultStartNodes[index] ?? 0;
         const profilePoints = path.kind === "profile" && path.closed && path.points?.length
           ? cncProfileStartNodePoints(path.points)
           : path.points;
@@ -498,7 +520,7 @@ function drawerSlideGrooveForCnc(part: Part, profile: MachineToolProfile): Part 
 export function cncSheetClampHoleLocations(
   sheet: Sheet,
   margin: number,
-  diameter = 5,
+  diameter = ATC_CLAMP_HOLE_DIAMETER,
   partClearance = 5,
   origin: ToolpathSetup["origin"] = "bottom-left",
   clampAxis: "X" | "Y" = "X",
@@ -628,6 +650,9 @@ export function generateCncSheetProgram(
   if (profile.controller === "syntec-atc" && setup.safeZ <= sheet.thickness) {
     issues.push("Syntec safe Z must be above the sheet top surface (stock thickness) because this post uses bottom-referenced Z.");
   }
+  if (profile.controller === "syntec-atc") {
+    issues.push(...validateSyntecMachineCoordinates(options, sheet.thickness));
+  }
   if (issues.length) return { program: "", issues: [...new Set(issues)], moves: [] };
 
   const paths = generateCncSheetToolpaths(
@@ -665,17 +690,11 @@ export function generateCncSheetProgram(
       issues.push(`Screw hole ${index + 1} must have finite coordinates and a positive depth no greater than the sheet thickness.`);
       continue;
     }
-    if (hole.toolNumber !== ATC_T5_CLAMP_DRILL_TOOL_NUMBER) {
-      issues.push(`Sheet clamping hole ${index + 1} must use T${ATC_T5_CLAMP_DRILL_TOOL_NUMBER}; T5 is reserved for clamping holes.`);
-    }
-    if (Math.abs(hole.depth - ATC_T5_CLAMP_HOLE_DEPTH) > 0.001) {
-      issues.push(`T5 sheet clamping hole ${index + 1} must be ${ATC_T5_CLAMP_HOLE_DEPTH}mm deep.`);
-    }
     if (hole.depth >= sheet.thickness) {
-      issues.push(`T5 sheet clamping hole ${index + 1} must not pass through the sheet.`);
+      issues.push(`Sheet clamping hole ${index + 1} must not pass through the sheet.`);
     }
-    if (Math.abs(hole.diameter - 5) > 0.1) {
-      issues.push(`T5 sheet clamping hole ${index + 1} must be Ø5mm.`);
+    if (Math.abs(hole.diameter - ATC_CLAMP_HOLE_DIAMETER) > 0.1) {
+      issues.push(`Sheet clamping hole ${index + 1} must be Ø${ATC_CLAMP_HOLE_DIAMETER}mm.`);
     }
     const holeRadius = hole.diameter / 2;
     if (hole.x < holeRadius + CNC_CLAMP_HOLE_EDGE_CLEARANCE ||
@@ -753,13 +772,24 @@ export function generateCncSheetProgram(
   let outputPaths = profile.controller === "artcam-atc"
     ? paths.filter((path) => path.toolNumber === options.toolNumber)
     : paths;
-  if (options.optimizeRapids) {
+  if (options.optimizeRapids && profile.controller !== "syntec-atc") {
     const requestedOrder = options.partOrder ?? cncSheetPartOrder(sheet);
     const lastPartIdx = requestedOrder.at(-1);
     const lastProfileId = lastPartIdx != null ? `part-${lastPartIdx + 1}-part-profile` : undefined;
     outputPaths = optimizeSheetPathOrder(outputPaths, setup.origin, lastProfileId);
   }
-  return renderProgram(sheetPart, profile, setup, options, outputPaths, 0, 0);
+  const pieceNumbersByPartIndex = Object.fromEntries(
+    sheet.placed.map((placed, index) => [index, Number.isFinite(placed.part.partNumber) ? placed.part.partNumber! : null]),
+  );
+  return renderProgram(
+    sheetPart,
+    profile,
+    setup,
+    { ...options, pieceNumbersByPartIndex },
+    outputPaths,
+    0,
+    0,
+  );
 }
 
 function pathAnchorPoints(path: Toolpath, origin: ToolpathSetup["origin"]): { start: [number, number]; end: [number, number] } {
@@ -931,13 +961,16 @@ function renderProgram(
   const isBottomReferenced = isArtcamReference || isSyntec;
   const workOffset: CncWorkOffset = options.workOffset ?? "G54";
   const parkMode: CncParkMode = options.parkMode ?? "safe-z";
-  const vacuumControl = options.vacuumControl === true;
+  const vacuumControl = options.vacuumControl === true && !isSyntec;
   const emitMetricG21 = options.emitMetricG21 === true;
   const useCannedDrill = options.useCannedDrill === true;
   const rampEnabled = options.rampEnabled === true;
   const rampLengthMm = Math.max(2, Math.min(80, options.rampLengthMm ?? 20));
   const useArcForAllPosts = true;
   const clearanceTopRel = isBottomReferenced ? setup.safeZ - setup.stockThickness : setup.safeZ;
+  const machineHomeX = options.machineHomeX ?? 0;
+  const machineHomeY = options.machineHomeY ?? 3000;
+  const machineParkZ = options.machineParkZ ?? 100;
 
   const firstTool = toolRuns[0] && profile.tools.find((candidate) => candidate.toolNumber === toolRuns[0].toolNumber);
   if (isArtcamReference && (!options.toolNumber || toolRuns.length !== 1 || !firstTool)) {
@@ -1049,8 +1082,6 @@ function renderProgram(
   } else if (isSyntec) {
     emitLine(`(${safeComment(part.name)})`);
     emitLine(`(STOCK) (X=${setup.stockWidth.toFixed(3)}, Y=${setup.stockHeight.toFixed(3)}, Z=${setup.stockThickness.toFixed(3)})`);
-    emitLine("(XY machine-home moves omitted: verified home coordinates are not configured)");
-    if (emitMetricG21) emitLine("G21");
     emitLine(`G90 G80 ${workOffset}`);
   } else {
     emitLine(`(CNC-PRO ${controllerName(profile.controller)} program)`);
@@ -1075,8 +1106,7 @@ function renderProgram(
       if (toolNumber !== options.toolNumber) return { program: "", issues: ["ArtCAM-reference output cannot mix tools in one file."], moves: [] };
     } else if (isSyntec) {
       if (runIndex > 0) {
-        if (vacuumControl) emitLine("M9");
-        const rLine = emitLine(`G0 Z${artcamNumber(setup.safeZ)}`);
+        const rLine = emitLine(`G0 Z${artcamNumber(machineParkZ)}`);
         recordMove(rLine, {
           kind: "retract",
           operationKind: "system",
@@ -1085,7 +1115,7 @@ function renderProgram(
           toolDiameter: tool.diameter,
           passNumber: 1,
           totalPasses: 1,
-          to: [curPos[0], curPos[1], clearanceTopRel],
+          to: [curPos[0], curPos[1], machineParkZ],
           feedRate: rapidRate,
         });
         emitLine("M5");
@@ -1094,9 +1124,23 @@ function renderProgram(
       emitLine(`T${toolNumber}`);
       emitLine(`(TOOL NUMBER:${toolNumber}) (${safeComment(tool.name)})`);
       emitLine(`G43 H${toolNumber}`);
-      emitLine(`G0 Z${artcamNumber(setup.safeZ)}`);
-      emitLine(`M3 S${Math.round(spindleSpeed)}`);
-      if (vacuumControl) emitLine("M8");
+      if (runIndex === 0) {
+        emitLine(`G0 X${artcamNumber(machineHomeX)} Y${artcamNumber(machineHomeY)} M3 S${Math.round(spindleSpeed)}`);
+      } else {
+        const homeLine = emitLine(`G0 X${artcamNumber(machineHomeX)} Y${artcamNumber(machineHomeY)}`);
+        recordMove(homeLine, {
+          kind: "rapid",
+          operationKind: "system",
+          operationId: `tool-change-home-${toolNumber}`,
+          toolNumber,
+          toolDiameter: tool.diameter,
+          passNumber: 1,
+          totalPasses: 1,
+          to: [machineHomeX, machineHomeY, machineParkZ],
+          feedRate: rapidRate,
+        });
+        emitLine(`M3 S${Math.round(spindleSpeed)}`);
+      }
     } else {
       emitLine("");
       emitLine(`(Tool T${toolNumber}: ${safeComment(tool.name)} dia ${number(tool.diameter)} mm)`);
@@ -1133,6 +1177,9 @@ function renderProgram(
       }
       emitLine("");
       emitLine(`(${safeComment(path.kind)}: ${safeComment(path.id)})`);
+      const ownerNumber = Number(path.id.match(/^part-(\d+)-/)?.[1]);
+      const pieceNumber = ownerNumber > 0 ? options.pieceNumbersByPartIndex?.[ownerNumber - 1] : null;
+      if (pieceNumber != null && Number.isFinite(pieceNumber)) emitLine(`(PIECE NUMBER: ${pieceNumber})`);
 
       const isDirectDrill = path.kind === "hole" && path.radius === 0;
       if (isDirectDrill && useCannedDrill) {
@@ -1465,24 +1512,30 @@ function renderProgram(
   }
 
   emitLine("");
-  if (vacuumControl) emitLine("M9");
   if (isSyntec) {
-    const lEndZ = emitLine(`G0 Z${artcamNumber(setup.safeZ)}`);
+    const lEndZ = emitLine(`G0 Z${artcamNumber(machineParkZ)}`);
     recordMove(lEndZ, {
       kind: "retract", operationKind: "system", operationId: "program-end",
       toolNumber: activeCutTool.toolNumber, toolDiameter: activeCutTool.diameter,
-      passNumber: 1, totalPasses: 1, to: [curPos[0], curPos[1], clearanceTopRel],
+      passNumber: 1, totalPasses: 1,       to: [curPos[0], curPos[1], machineParkZ],
+      feedRate: profile.rapidRate > 0 ? profile.rapidRate : 6000,
+    });
+    const lEndHome = emitLine(`G0 X${artcamNumber(machineHomeX)} Y${artcamNumber(machineHomeY)}`);
+    recordMove(lEndHome, {
+      kind: "rapid",
+      operationKind: "system",
+      operationId: "program-end-home",
+      toolNumber: activeCutTool.toolNumber,
+      toolDiameter: activeCutTool.diameter,
+      passNumber: 1,
+      totalPasses: 1,
+      to: [machineHomeX, machineHomeY, machineParkZ],
       feedRate: profile.rapidRate > 0 ? profile.rapidRate : 6000,
     });
     emitLine("M5");
-    if (parkMode === "g28") {
-      emitLine("G91 G28 Z0");
-      emitLine("G90");
-    } else if (parkMode === "g53-z0") {
-      emitLine("G53 G0 Z0");
-    }
     emitLine("M30");
   } else {
+    if (vacuumControl) emitLine("M9");
     emitLine("M5");
     const lEndZ = emitLine(`G0 Z${isArtcamReference ? artcamNumber(setup.safeZ) : number(setup.safeZ)}`);
     recordMove(lEndZ, {

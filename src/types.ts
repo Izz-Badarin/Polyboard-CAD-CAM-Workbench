@@ -339,7 +339,9 @@ export interface Cabinet {
    * line). null = derived from the 2D layout x, or auto side-by-side.
    * Display-only — cut list / nesting / DXF are unaffected.
    */
-  plan?: { x: number; z: number; rotDeg?: number; wallId?: string } | null;
+  plan?: { x: number; z: number; rotDeg?: number; wallId?: string; finishColor?: string } | null;
+  /** Visual-only room-planner finish; does not affect manufacturing material IDs. */
+  roomFinishColor?: string;
   /**
    * Linear slot cut into the side panels (e.g. for a glass panel / track):
    * 18mm wide × full carcass height, `Settings.slotFromFront` mm back from the
@@ -509,6 +511,8 @@ export interface MachineToolProfile {
   rapidRate: number;
   tools: MachineToolSlot[];
   activeCutToolNumber: number;
+  sourceTdbGroup?: string;
+  sourceTdbWarnings?: string[];
   /** 0 means no dedicated drill is assigned; holes are routed with the active cutter. */
   activeDrillToolNumber: number;
 }
@@ -519,11 +523,14 @@ export interface MachineToolSlot {
   toolNumber: number;
   name: string;
   kind: "router" | "drill";
+  toolShape?: "end-mill" | "slot-drill" | "ball-nose" | "roundover" | "v-bit" | "hand" | "conical" | "moulding" | "drill" | "unknown";
   enabled: boolean;
   diameter: number;
   /** Original tool-library prose, retained for imported TDB entries. */
   sourceDescription?: string;
-  /** TDB maximum step-down in mm. */
+  sourceRecordType?: string;
+  sourceFluteCount?: number;
+  /** Legacy library-specific numeric metadata; not assumed to be a maximum step-down. */
   sourceValue?: number;
   sourceStepOverMm?: number;
   sourceSpindleSpeedRpm?: number;
@@ -889,6 +896,9 @@ export interface CncSimulationSettings {
   parkMode?: CncParkMode;
   optimizeRapids?: boolean;
   viewMode?: "2d" | "3d";
+  machineHomeX?: number;
+  machineHomeY?: number;
+  machineParkZ?: number;
 }
 
 export type WorkOriginSetting = "bottom-left" | "bottom-right" | "top-left" | "top-right";

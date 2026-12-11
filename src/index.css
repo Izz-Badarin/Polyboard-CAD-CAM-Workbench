@@ -8,35 +8,39 @@
   --font-mono: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, "Roboto Mono", ui-monospace, monospace;
 
   /* Crisp Architectural Drafting Steel & Blueprint Cobalt Palette (Light default) */
+  --color-sky-600: #0369a1;
+  --color-slate-200: #cbd5e1;
+  --color-slate-300: #94a3b8;
+  --color-slate-400: #64748b;
   --color-ink-950: #f1f5f9;
   --color-ink-900: #ffffff;
   --color-ink-850: #f8fafc;
   --color-ink-800: #eef2f6;
   --color-ink-700: #e2e8f0;
   --color-ink-600: #cbd5e1;
-  --color-ink-500: #94a3b8;
-  --color-ink-400: #64748b;
-  --color-ink-300: #475569;
-  --color-ink-200: #334155;
+  --color-ink-500: #64748b;
+  --color-ink-400: #475569;
+  --color-ink-300: #334155;
+  --color-ink-200: #1e293b;
   --color-ink-100: #0f172a;
 
-  --color-amber-glow: #0284c7;
-  --color-cad-accent: #0284c7;
+  --color-amber-glow: #0369a1;
+  --color-cad-accent: #0369a1;
   --color-cad-teal: #0f766e;
   --color-cad-copper: #c2590b;
 }
 
 :root {
   color-scheme: light;
-  --ui-border: rgba(15, 23, 42, 0.11);
-  --ui-border-soft: rgba(15, 23, 42, 0.06);
-  --ui-hover: rgba(2, 132, 199, 0.06);
+  --ui-border: rgba(15, 23, 42, 0.15);
+  --ui-border-soft: rgba(15, 23, 42, 0.09);
+  --ui-hover: rgba(2, 132, 199, 0.1);
   --ui-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
-  --ui-scroll-thumb: #cbd5e1;
-  --ui-scroll-track: #f1f5f9;
-  --ui-inp-border: #cbd5e1;
-  --ui-inp-hover: #94a3b8;
-  --ui-placeholder: #94a3b8;
+  --ui-scroll-thumb: #94a3b8;
+  --ui-scroll-track: #e2e8f0;
+  --ui-inp-border: #94a3b8;
+  --ui-inp-hover: #64748b;
+  --ui-placeholder: #64748b;
   --ui-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
@@ -48,25 +52,25 @@
   --color-ink-800: #142033;
   --color-ink-700: #1a2940;
   --color-ink-600: #253854;
-  --color-ink-500: #364d6d;
-  --color-ink-400: #556b88;
-  --color-ink-300: #8397b2;
-  --color-ink-200: #b6c4d8;
+  --color-ink-500: #526985;
+  --color-ink-400: #7186a3;
+  --color-ink-300: #9aacc3;
+  --color-ink-200: #cbd5e1;
   --color-ink-100: #e2e8f0;
   --color-amber-glow: #38bdf8;
   --color-cad-accent: #38bdf8;
   --color-cad-teal: #2dd4bf;
   --color-cad-copper: #fb923c;
 
-  --ui-border: rgba(148, 163, 184, 0.13);
-  --ui-border-soft: rgba(148, 163, 184, 0.06);
-  --ui-hover: rgba(56, 189, 248, 0.07);
+  --ui-border: rgba(148, 163, 184, 0.2);
+  --ui-border-soft: rgba(148, 163, 184, 0.1);
+  --ui-hover: rgba(56, 189, 248, 0.12);
   --ui-card-shadow: none;
-  --ui-scroll-thumb: #243652;
+  --ui-scroll-thumb: #3a506e;
   --ui-scroll-track: #080d16;
-  --ui-inp-border: rgba(54, 77, 109, 0.72);
-  --ui-inp-hover: #49668e;
-  --ui-placeholder: #506480;
+  --ui-inp-border: rgba(131, 151, 178, 0.45);
+  --ui-inp-hover: #7186a3;
+  --ui-placeholder: #8494aa;
   --ui-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238397b2' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
@@ -214,19 +218,25 @@ input[type="radio"].chk {
   @apply flex flex-wrap items-center gap-1.5 border-b border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#0b1322] px-2.5 py-1.5;
 }
 
+.cad-workspace-tab {
+  @apply inline-flex shrink-0 items-center gap-1.5 rounded px-2.5 py-1 text-[11.5px] font-semibold text-ink-300 transition-colors duration-100 hover:text-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70;
+}
+.cad-workspace-tab.active {
+  @apply bg-sky-700 text-white shadow-sm dark:bg-sky-400 dark:text-slate-950;
+}
+
 .cad-doctab {
-  @apply relative inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 border-r border-slate-200 dark:border-white/[0.07] px-3 py-1.5 text-[11.5px] font-medium text-ink-300 transition-colors duration-100 hover:bg-slate-100/80 dark:hover:bg-white/[0.04] hover:text-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-500/70;
+  @apply relative inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded px-2.5 py-1.5 text-[11.5px] font-medium text-ink-300 transition-colors duration-100 hover:bg-white/70 dark:hover:bg-white/[0.04] hover:text-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-500/70;
 }
 .cad-doctab.active {
-  @apply bg-white dark:bg-[#0b121e] text-sky-700 dark:text-sky-300 font-semibold;
-  box-shadow: inset 0 2px 0 0 var(--color-cad-accent);
+  @apply bg-sky-100 text-sky-900 font-semibold dark:bg-sky-400/20 dark:text-sky-100;
 }
 
 .cad-toolbtn {
   @apply inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-[4px] border border-transparent px-2 py-1 text-[11.5px] font-medium text-ink-200 transition-colors duration-100 hover:border-slate-300 dark:hover:border-white/[0.12] hover:bg-white dark:hover:bg-white/[0.06] hover:text-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70 disabled:opacity-40 disabled:pointer-events-none;
 }
 .cad-toolbtn.active {
-  @apply border-sky-500/45 bg-sky-50 dark:border-sky-400/40 dark:bg-sky-400/15 text-sky-800 dark:text-sky-200 font-semibold;
+  @apply border-sky-600/55 bg-sky-100 dark:border-sky-300/45 dark:bg-sky-400/20 text-sky-900 dark:text-sky-100 font-semibold;
 }
 
 .cad-prop-section {
@@ -277,7 +287,7 @@ input[type="radio"].chk {
   background: var(--ui-hover);
 }
 .subview-btn.active {
-  @apply bg-sky-50 dark:bg-sky-400/15 text-sky-800 dark:text-sky-200 font-semibold border border-sky-500/35;
+  @apply bg-sky-100 dark:bg-sky-400/20 text-sky-900 dark:text-sky-100 font-semibold border border-sky-600/45 dark:border-sky-300/40;
 }
 
 .tab-btn {

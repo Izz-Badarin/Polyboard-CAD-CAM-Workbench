@@ -4,8 +4,8 @@ import {
   ATC_OPERATION_TOOLING_RULES_ID,
   ATC_DRAWER_SLOT_DEPTH,
   ATC_SHELF_DRAWER_HOLE_DEPTH,
-  ATC_T3_LINEAR_CLEAR_DEPTH,
-  ATC_T3_LINEAR_CLEAR_TOOL_NUMBER,
+  ATC_T5_LINEAR_CLEAR_DEPTH,
+  ATC_T5_LINEAR_CLEAR_TOOL_NUMBER,
   ATC_T4_CUT_TOOL_NUMBER,
 } from "./atcTools";
 
@@ -212,8 +212,8 @@ export function generateToolpaths(part: Part, toolInput: number | MachineToolPro
   const toolDiameter = cutTool.diameter;
   if (!Number.isFinite(toolDiameter) || toolDiameter <= 0 || !Number.isFinite(drillTool.diameter) || drillTool.diameter <= 0) return [];
   const atcTooling = typeof toolInput !== "number" && toolInput.operationToolingId === ATC_OPERATION_TOOLING_RULES_ID;
-  const t3ClearTool = atcTooling
-    ? toolInput.tools.find((tool) => tool.toolNumber === ATC_T3_LINEAR_CLEAR_TOOL_NUMBER)
+  const t5ClearTool = atcTooling
+    ? toolInput.tools.find((tool) => tool.toolNumber === ATC_T5_LINEAR_CLEAR_TOOL_NUMBER)
     : undefined;
   const t4CutTool = atcTooling
     ? toolInput.tools.find((tool) => tool.toolNumber === ATC_T4_CUT_TOOL_NUMBER)
@@ -301,9 +301,9 @@ export function generateToolpaths(part: Part, toolInput: number | MachineToolPro
     const grooveTool = atcTooling
       ? groove.kind === "slot"
         ? t4CutTool ?? cutTool
-        : groove.kind === "back-groove" && groove.width < (t3ClearTool?.diameter ?? 6)
+        : groove.kind === "back-groove" && groove.width < (t5ClearTool?.diameter ?? 6)
           ? t4CutTool ?? cutTool
-          : t3ClearTool ?? cutTool
+          : t5ClearTool ?? cutTool
       : cutTool;
     const grooveRadius = grooveTool.diameter / 2;
     paths.push(...pathsForGroove(part, index, grooveRadius, stepoverPercent(grooveTool)).map((path) => ({
@@ -311,7 +311,7 @@ export function generateToolpaths(part: Part, toolInput: number | MachineToolPro
       toolNumber: grooveTool.toolNumber,
       toolDiameter: grooveTool.diameter,
       ...(atcTooling && groove.kind === "slot" ? { depth: ATC_DRAWER_SLOT_DEPTH } : {}),
-      ...(atcTooling && groove.kind !== "slot" ? { depth: Math.min(part.thickness, ATC_T3_LINEAR_CLEAR_DEPTH) } : {}),
+      ...(atcTooling && groove.kind !== "slot" ? { depth: Math.min(part.thickness, ATC_T5_LINEAR_CLEAR_DEPTH) } : {}),
     })));
   });
   return paths;
@@ -427,15 +427,19 @@ export function validateToolpathSetup(part: Part, profile: MachineToolProfile, s
     }
   }
   const { cutTool, drillTool } = toolAssignments(profile);
+  const drillToolIsUsed = profile.activeDrillToolNumber !== 0 &&
+    paths.some((path) => path.toolNumber === profile.activeDrillToolNumber);
   const positiveValues = [
     [`T${cutTool.toolNumber} cutter diameter`, cutTool.diameter],
     [`T${cutTool.toolNumber} maximum step-down`, cutTool.maxStepDown],
     [`T${cutTool.toolNumber} cut feed`, cutTool.feedRate],
     [`T${cutTool.toolNumber} plunge feed`, cutTool.plungeRate],
-    [`T${drillTool.toolNumber} drill diameter`, drillTool.diameter],
-    [`T${drillTool.toolNumber} drill step-down`, drillTool.maxStepDown],
-    [`T${drillTool.toolNumber} drill feed`, drillTool.feedRate],
-    [`T${drillTool.toolNumber} drill plunge feed`, drillTool.plungeRate],
+    ...(drillToolIsUsed ? [
+      [`T${drillTool.toolNumber} drill diameter`, drillTool.diameter],
+      [`T${drillTool.toolNumber} drill step-down`, drillTool.maxStepDown],
+      [`T${drillTool.toolNumber} drill feed`, drillTool.feedRate],
+      [`T${drillTool.toolNumber} drill plunge feed`, drillTool.plungeRate],
+    ] as const : []),
     ["rapid rate", profile.rapidRate],
     ["stock width", setup.stockWidth],
     ["stock height", setup.stockHeight],
@@ -454,7 +458,15 @@ export function validateToolpathSetup(part: Part, profile: MachineToolProfile, s
     }
     if (!tool) continue;
     if (!tool.enabled) issues.push({ level: "error", message: `T${toolNumber} is assigned to a toolpath but is disabled in the machine profile.` });
-    if ([tool.diameter, tool.maxStepDown, tool.feedRate, tool.plungeRate].some((value) => !Number.isFinite(value) || value <= 0)) {
+    const unsupportedImportedShape = Boolean(tool.sourceRecordType) &&
+      (tool.toolShape === "unknown" || !["end-mill", "slot-drill", "drill"].includes(tool.toolShape ?? ""));
+    if (unsupportedImportedShape) {
+      issues.push({ level: "error", message: `T${toolNumber} is ${tool.toolShape}; the 2D toolpath simulator only supports round end mills and drills.` });
+    }
+    const processValuesCheckedAbove = toolNumber === cutTool.toolNumber ||
+      (drillToolIsUsed && toolNumber === drillTool.toolNumber);
+    if (!processValuesCheckedAbove &&
+      [tool.diameter, tool.maxStepDown, tool.feedRate, tool.plungeRate].some((value) => !Number.isFinite(value) || value <= 0)) {
       issues.push({ level: "error", message: `T${toolNumber} must have positive finite diameter, step-down, cutting feed, and plunge feed values.` });
     }
     const spindleSpeed = tool.spindleSpeed > 0

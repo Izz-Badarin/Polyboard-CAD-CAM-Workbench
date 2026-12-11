@@ -1,0 +1,1566 @@
+{
+  "version": 14,
+  "settings": {
+    "bodyThk": 16.5,
+    "mdfThk": 19,
+    "backThk": 5,
+    "glassThk": 19,
+    "drawerThk": 16.5,
+    "drawerBottomThk": 5,
+    "bitDiameter": 4,
+    "holeDiameter": 4.9,
+    "slideHoleDiameter": 4.9,
+    "shelfGapMin": 300,
+    "shelfGapMax": 350,
+    "shelfGapTarget": 325,
+    "shelfIncrease": 0.5,
+    "shelfFrontSetback": 5,
+    "shelfHoleCenter": 39,
+    "shelfHoleSpacing": 32,
+    "shelfHolesPerSide": 3,
+    "kickHeight": 100,
+    "kickDepth": 50,
+    "doorGap": 3,
+    "dividerDeduct": 33,
+    "grooveWidth": 5.7,
+    "grooveFromBottom": 12,
+    "grooveShorter": 20,
+    "slotWidth": 18.5,
+    "slotFromFront": 80,
+    "sheetW": 2440,
+    "sheetH": 1220,
+    "mdfSheet": "3050x1220",
+    "bandMarkers": false,
+    "railSuitsH": 1100,
+    "railDressesH": 1750,
+    "railDouble1": 1000,
+    "railDouble2": 2000,
+    "railShelfGap": 60,
+    "railShelfMinGap": 250,
+    "hingeCupDiameter": 35,
+    "hingeCupDepth": 12.5,
+    "hingeCupEdge": 21.5,
+    "mdfFinish": "white",
+    "glassColor": "#2c2525",
+    "glassOpacity": 0.7,
+    "frameColor": "#000000",
+    "sheetMargin": 4.1,
+    "partClearance": 4.1,
+    "maxSheets": 50,
+    "timeBudget": 20,
+    "sheetFullThreshold": 0.9,
+    "grainLock": false,
+    "nestFrom": "bottom left",
+    "nestDirection": "X",
+    "minOffcut": 300,
+    "colorPlywood": "#b78a58",
+    "colorMdf": "#faebc4",
+    "colorBack": "#a08a6a",
+    "colorKick": "#b78a58",
+    "colorEdge": "#f5b33c",
+    "opacityPlywood": 0.55,
+    "opacityMdf": 0.85,
+    "opacityBack": 0.6,
+    "opacityKick": 0.5,
+    "hiddenFrontDeduct": 57,
+    "hiddenFrontInset": 50,
+    "kickInNesting": false,
+    "clampHoles": false,
+    "plyMaterials": [
+      {
+        "id": "ply-default",
+        "name": "Polyboard WHITE",
+        "color": "#ffffff",
+        "opacity": 1,
+        "solid": true,
+        "grainRot": 0
+      },
+      {
+        "id": "jvui1q3d",
+        "name": "Plywood oak",
+        "color": "#b78a58",
+        "opacity": 1,
+        "solid": false,
+        "grainRot": 90
+      }
+    ],
+    "defaultPlyId": "ply-default",
+    "slideHolePatterns": {
+      "25": [
+        39,
+        71,
+        167,
+        231
+      ],
+      "30": [
+        39,
+        71,
+        167,
+        231
+      ],
+      "35": [
+        39,
+        71,
+        167,
+        231
+      ],
+      "40": [
+        39,
+        71,
+        167,
+        263
+      ],
+      "45": [
+        39,
+        71,
+        167,
+        263
+      ],
+      "50": [
+        39,
+        71,
+        263,
+        341
+      ],
+      "kitchen": [
+        38,
+        61,
+        261.5,
+        294.5
+      ]
+    },
+    "drawerHoleYStart": 60,
+    "drawerHoleYStep": 55,
+    "kitchenHoleYStart": 75,
+    "kitchenHoleLastOffset": 45,
+    "drawerBoxFrontDeduct": 33,
+    "drawerBoxBackDeduct": 49,
+    "drawerBoxHiddenExtra": 50,
+    "drawerBoxDepthFix": 7,
+    "drawerSideHeightDeduct": 50,
+    "drawerFrontBackHeightDeduct": 25,
+    "drawerSideMinHeight": 60,
+    "drawerFrontBackMinHeight": 40,
+    "drawerBoxMinWidth": 100,
+    "drawerBoxMinDepth": 50,
+    "drawerGrooveMinLength": 20,
+    "drawerBottomWidthExtra": 18,
+    "drawerCornerHoleOffset": 7,
+    "drawerCornerHoleDiameter": 6,
+    "kitchenDrawerBottomWidthDeduct": 108,
+    "kitchenDrawerBackWidthDeduct": 120,
+    "kitchenDrawerHiddenExtra": 50,
+    "kitchenDrawerBottomDepthDeduct": 5,
+    "kitchenDrawerMinWidth": 120,
+    "kitchenDrawerMinDepth": 60,
+    "kitchenDrawerBottomThicknessRatio": 0.8,
+    "kitchenDrawerBoxThk": 16.5,
+    "kitchenDrawerBottomYOffset": 34,
+    "kitchenDrawerBackMaxHeight": 120,
+    "kitchenDrawerBackYOffset": 80,
+    "kitchenDrawerBackInset": 10,
+    "kitchenDrawerBackHeightThreshold": 200,
+    "kitchenDrawerBackHeightShort": 68,
+    "kitchenDrawerBackHeightTall": 183,
+    "drawerProfiles": [
+      {
+        "id": "domicile-standard",
+        "brand": "DOMICILE",
+        "model": "DOMICILE Local Ball-Bearing",
+        "lengthsCm": [
+          25,
+          30,
+          35,
+          40,
+          45,
+          50
+        ],
+        "holePatterns": {
+          "25": [
+            39,
+            71,
+            167,
+            231
+          ],
+          "30": [
+            39,
+            71,
+            167,
+            231
+          ],
+          "35": [
+            39,
+            71,
+            167,
+            231
+          ],
+          "40": [
+            39,
+            71,
+            167,
+            263
+          ],
+          "45": [
+            39,
+            71,
+            167,
+            263
+          ],
+          "50": [
+            39,
+            71,
+            263,
+            341
+          ]
+        },
+        "verified": false,
+        "boxBackDeductByLength": {
+          "45": 51,
+          "50": 51
+        },
+        "boxDepthFixByLength": {
+          "45": 10,
+          "50": 10
+        },
+        "parametersByLength": {
+          "40": {
+            "holePatternX": [
+              39,
+              71,
+              167,
+              263
+            ]
+          },
+          "45": {
+            "drawerBoxBackDeduct": 51,
+            "drawerBoxDepthFix": 10,
+            "holePatternX": [
+              39,
+              71,
+              167,
+              263
+            ]
+          },
+          "50": {
+            "drawerBoxBackDeduct": 51,
+            "drawerBoxDepthFix": 10,
+            "holePatternX": [
+              39,
+              71,
+              263,
+              341
+            ]
+          }
+        },
+        "notes": "Local brand baseline — numbers come from the project per-depth table, NOT a manufacturer drawing. Measure the slide you actually buy, correct the patterns, then tick Verified and record the source.",
+        "archived": false
+      }
+    ],
+    "defaultDrawerProfileId": "domicile-standard",
+    "bomWastePct": 10,
+    "machineProfiles": [
+      {
+        "id": "generic-router-estimate",
+        "name": "Syntec ATC · ATC TOOLS.tdb",
+        "controller": "syntec-atc",
+        "toolLibraryId": "atc-tools-tdb-v1",
+        "operationToolingId": "atc-t3-clear-t4-cut-t5-clamp-drill-v3",
+        "spindleSpeed": 15000,
+        "spindleSpeedConfigured": true,
+        "toolDiameter": 3,
+        "maxStepDown": 13,
+        "feedRate": 3600,
+        "plungeRate": 2400,
+        "rapidRate": 200,
+        "tools": [
+          {
+            "toolNumber": 1,
+            "name": "End Mill 3mm",
+            "diameter": 3,
+            "sourceValue": 13,
+            "sourceStepOverMm": 1.2,
+            "sourceSpindleSpeedRpm": 15000,
+            "sourceFeedRateMmPerSec": 60,
+            "sourcePlungeRateMmPerSec": 40,
+            "sourceDescription": "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling",
+            "kind": "router",
+            "enabled": false,
+            "maxStepDown": 13,
+            "stepOverPercent": 40,
+            "spindleSpeed": 15000,
+            "feedRate": 3600,
+            "plungeRate": 2400,
+            "passDepth": 0
+          },
+          {
+            "toolNumber": 2,
+            "name": "End Mill 12.7 mm",
+            "diameter": 12.7,
+            "sourceValue": 5,
+            "sourceStepOverMm": 3.175,
+            "sourceSpindleSpeedRpm": 15000,
+            "sourceFeedRateMmPerSec": 200,
+            "sourcePlungeRateMmPerSec": 70,
+            "sourceDescription": "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling",
+            "kind": "router",
+            "enabled": false,
+            "maxStepDown": 5,
+            "stepOverPercent": 25,
+            "spindleSpeed": 15000,
+            "feedRate": 12000,
+            "plungeRate": 4200,
+            "passDepth": 0
+          },
+          {
+            "toolNumber": 3,
+            "name": "End Mill 6 mm",
+            "diameter": 6,
+            "sourceValue": 12,
+            "sourceStepOverMm": 2.4,
+            "sourceSpindleSpeedRpm": 15000,
+            "sourceFeedRateMmPerSec": 60,
+            "sourcePlungeRateMmPerSec": 40,
+            "sourceDescription": "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling",
+            "kind": "router",
+            "enabled": true,
+            "maxStepDown": 12,
+            "stepOverPercent": 40,
+            "spindleSpeed": 15000,
+            "feedRate": 3600,
+            "plungeRate": 2400,
+            "passDepth": 0
+          },
+          {
+            "toolNumber": 4,
+            "name": "End Mill 4mm",
+            "diameter": 4,
+            "sourceValue": 13,
+            "sourceStepOverMm": 1.6,
+            "sourceSpindleSpeedRpm": 15000,
+            "sourceFeedRateMmPerSec": 60,
+            "sourcePlungeRateMmPerSec": 40,
+            "sourceDescription": "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling",
+            "kind": "router",
+            "enabled": true,
+            "maxStepDown": 13,
+            "stepOverPercent": 40,
+            "spindleSpeed": 15000,
+            "feedRate": 3600,
+            "plungeRate": 2400,
+            "passDepth": 0
+          },
+          {
+            "toolNumber": 5,
+            "name": "End Mill 5. mm",
+            "diameter": 5,
+            "sourceValue": 13,
+            "sourceStepOverMm": 2,
+            "sourceSpindleSpeedRpm": 15000,
+            "sourceFeedRateMmPerSec": 60,
+            "sourcePlungeRateMmPerSec": 40,
+            "sourceDescription": "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling",
+            "kind": "drill",
+            "enabled": true,
+            "maxStepDown": 13,
+            "stepOverPercent": 40,
+            "spindleSpeed": 15000,
+            "feedRate": 3600,
+            "plungeRate": 2400,
+            "passDepth": 0
+          },
+          {
+            "toolNumber": 6,
+            "name": "End Mill 6 mm",
+            "diameter": 6,
+            "sourceValue": 12,
+            "sourceStepOverMm": 2.4,
+            "sourceSpindleSpeedRpm": 15000,
+            "sourceFeedRateMmPerSec": 60,
+            "sourcePlungeRateMmPerSec": 40,
+            "sourceDescription": "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling",
+            "kind": "router",
+            "enabled": false,
+            "maxStepDown": 12,
+            "stepOverPercent": 40,
+            "spindleSpeed": 15000,
+            "feedRate": 3600,
+            "plungeRate": 2400,
+            "passDepth": 0
+          },
+          {
+            "toolNumber": 7,
+            "name": "1/2X6X21 R1.6",
+            "diameter": 6,
+            "sourceValue": 5,
+            "sourceStepOverMm": 2.4,
+            "sourceSpindleSpeedRpm": 15000,
+            "sourceFeedRateMmPerSec": 150,
+            "sourcePlungeRateMmPerSec": 70,
+            "sourceDescription": "BIT TO MAKE CURVED",
+            "kind": "router",
+            "enabled": false,
+            "maxStepDown": 5,
+            "stepOverPercent": 40,
+            "spindleSpeed": 15000,
+            "feedRate": 9000,
+            "plungeRate": 4200,
+            "passDepth": 0
+          },
+          {
+            "toolNumber": 8,
+            "name": "Roundover 9.525mm",
+            "diameter": 9.525,
+            "sourceValue": 5,
+            "sourceStepOverMm": 0.667,
+            "sourceSpindleSpeedRpm": 15000,
+            "sourceFeedRateMmPerSec": 80,
+            "sourcePlungeRateMmPerSec": 40,
+            "sourceDescription": "An example Roundover tool. Edit the parameters to suit the tool you are using.",
+            "kind": "router",
+            "enabled": false,
+            "maxStepDown": 5,
+            "stepOverPercent": 7.002624671916011,
+            "spindleSpeed": 15000,
+            "feedRate": 4800,
+            "plungeRate": 2400,
+            "passDepth": 0
+          },
+          {
+            "toolNumber": 9,
+            "name": "Ball Nose 6 mm",
+            "diameter": 6,
+            "sourceValue": 6,
+            "sourceStepOverMm": 0.72,
+            "sourceSpindleSpeedRpm": 15000,
+            "sourceFeedRateMmPerSec": 60,
+            "sourcePlungeRateMmPerSec": 40,
+            "sourceDescription": "Ball nosed tools are generally used for 3D Finish Machining, some V-carve applications and occasionally for roughing.",
+            "kind": "router",
+            "enabled": false,
+            "maxStepDown": 6,
+            "stepOverPercent": 12,
+            "spindleSpeed": 15000,
+            "feedRate": 3600,
+            "plungeRate": 2400,
+            "passDepth": 0
+          },
+          {
+            "toolNumber": 10,
+            "name": "End Mill 19.05 mm",
+            "diameter": 19.05,
+            "sourceValue": 6,
+            "sourceStepOverMm": 6.668,
+            "sourceSpindleSpeedRpm": 15000,
+            "sourceFeedRateMmPerSec": 100,
+            "sourcePlungeRateMmPerSec": 50,
+            "sourceDescription": "End mill can be used for Roughing, Area Clearance, Cutouts, Inlays and Profiling",
+            "kind": "router",
+            "enabled": false,
+            "maxStepDown": 6,
+            "stepOverPercent": 35.00262467191601,
+            "spindleSpeed": 15000,
+            "feedRate": 6000,
+            "plungeRate": 3000,
+            "passDepth": 0
+          },
+          {
+            "toolNumber": 11,
+            "name": "V-Bit 32 mm 90 degree",
+            "diameter": 32,
+            "sourceValue": 7,
+            "sourceStepOverMm": 8,
+            "sourceSpindleSpeedRpm": 15000,
+            "sourceFeedRateMmPerSec": 70,
+            "sourcePlungeRateMmPerSec": 40,
+            "sourceDescription": "V-Bit tools are generally used for engraving V-style letters and for clearing backgrounds.",
+            "kind": "router",
+            "enabled": false,
+            "maxStepDown": 7,
+            "stepOverPercent": 25,
+            "spindleSpeed": 15000,
+            "feedRate": 4200,
+            "plungeRate": 2400,
+            "passDepth": 0
+          },
+          {
+            "toolNumber": 12,
+            "name": "HAND 38",
+            "diameter": 38,
+            "sourceValue": 25,
+            "sourceStepOverMm": 13.3,
+            "sourceSpindleSpeedRpm": 15000,
+            "sourceFeedRateMmPerSec": 100,
+            "sourcePlungeRateMmPerSec": 50,
+            "kind": "router",
+            "enabled": false,
+            "maxStepDown": 25,
+            "stepOverPercent": 35,
+            "spindleSpeed": 15000,
+            "feedRate": 6000,
+            "plungeRate": 3000,
+            "passDepth": 0
+          }
+        ],
+        "activeCutToolNumber": 4,
+        "activeDrillToolNumber": 5
+      }
+    ],
+    "activeMachineProfileId": "generic-router-estimate",
+    "cncSimulation": {
+      "safeZ": 10,
+      "origin": "bottom-left",
+      "grooveDepth": 6,
+      "tabCount": 4,
+      "tabWidth": 12,
+      "tabThickness": 2,
+      "playbackSpeed": 1,
+      "showToolEnvelope": true,
+      "showTabMarkers": true
+    },
+    "toolpathValidationRecords": [],
+    "hingeHoleDiameter": 4,
+    "hingeHoleSpacing": 32,
+    "hingeHoleFromEdge": 37,
+    "hingeHoleDepth": 10,
+    "slideHolePattern": [
+      39,
+      71,
+      167,
+      231
+    ],
+    "language": "en",
+    "colorGlass": "#c4d4e8"
+  },
+  "cabinets": [
+    {
+      "lCutW": 27,
+      "lCutH": 58,
+      "cCutW": 27,
+      "cCutTopH": 58,
+      "cCutMidH": 75,
+      "cCutOffsetFromBottom": 290,
+      "id": "llza7mad",
+      "name": "Custom Cabinet-01",
+      "type": "custom",
+      "width": 680,
+      "height": 2180,
+      "depth": 300,
+      "qty": 1,
+      "isKitchen": false,
+      "hasToeKick": false,
+      "hasFronts": false,
+      "hasBack": true,
+      "rows": [
+        {
+          "id": "62pdti68",
+          "h": 2180,
+          "columns": [
+            {
+              "id": "lfaqk5wi",
+              "width": 0,
+              "shelves": 5,
+              "door": null,
+              "drawers": [],
+              "drawerAlign": "bottom"
+            }
+          ]
+        }
+      ],
+      "layout": null,
+      "plan": null
+    },
+    {
+      "lCutW": 27,
+      "lCutH": 58,
+      "cCutW": 27,
+      "cCutTopH": 58,
+      "cCutMidH": 75,
+      "cCutOffsetFromBottom": 290,
+      "id": "2ntw8ktw",
+      "name": "Custom Cabinet-02",
+      "type": "custom",
+      "width": 460,
+      "height": 700,
+      "depth": 300,
+      "qty": 1,
+      "isKitchen": false,
+      "hasToeKick": false,
+      "hasFronts": false,
+      "hasBack": true,
+      "rows": [
+        {
+          "id": "cgo7bq3u",
+          "h": 700,
+          "columns": [
+            {
+              "id": "wwcf7mga",
+              "width": 0,
+              "shelves": 1,
+              "door": null,
+              "drawers": [],
+              "drawerAlign": "bottom"
+            }
+          ]
+        }
+      ],
+      "layout": null,
+      "plan": null
+    },
+    {
+      "lCutW": 27,
+      "lCutH": 58,
+      "cCutW": 27,
+      "cCutTopH": 58,
+      "cCutMidH": 75,
+      "cCutOffsetFromBottom": 290,
+      "id": "r1c0bpzw",
+      "name": "Custom Cabinet-03",
+      "type": "custom",
+      "width": 460,
+      "height": 1950,
+      "depth": 300,
+      "qty": 1,
+      "isKitchen": false,
+      "hasToeKick": false,
+      "hasFronts": false,
+      "hasBack": true,
+      "rows": [
+        {
+          "id": "glx6wp0m",
+          "h": 1950,
+          "columns": [
+            {
+              "id": "mwsy09i6",
+              "width": 0,
+              "shelves": 5,
+              "door": null,
+              "drawers": [],
+              "drawerAlign": "bottom"
+            }
+          ]
+        }
+      ],
+      "layout": null,
+      "plan": null
+    },
+    {
+      "lCutW": 27,
+      "lCutH": 58,
+      "cCutW": 27,
+      "cCutTopH": 58,
+      "cCutMidH": 75,
+      "cCutOffsetFromBottom": 290,
+      "id": "5vk24kfn",
+      "name": "Custom Cabinet-04",
+      "type": "custom",
+      "width": 660,
+      "height": 300,
+      "depth": 385,
+      "qty": 4,
+      "isKitchen": false,
+      "hasToeKick": false,
+      "hasFronts": false,
+      "hasBack": true,
+      "rows": [
+        {
+          "id": "c81toez4",
+          "h": 300,
+          "columns": [
+            {
+              "id": "6w5dznr7",
+              "width": 0,
+              "shelves": 0,
+              "door": null,
+              "drawers": [
+                {
+                  "id": "gjwiiwtu",
+                  "frontHeight": 300,
+                  "hidden": false,
+                  "slideDepthCm": 35,
+                  "frontMdf": false
+                }
+              ],
+              "drawerAlign": "bottom",
+              "fixed": false
+            }
+          ]
+        }
+      ],
+      "layout": null,
+      "plan": null
+    },
+    {
+      "lCutW": 27,
+      "lCutH": 58,
+      "cCutW": 27,
+      "cCutTopH": 58,
+      "cCutMidH": 75,
+      "cCutOffsetFromBottom": 290,
+      "id": "6smkbvzi",
+      "name": "Custom Cabinet-05",
+      "type": "custom",
+      "width": 450,
+      "height": 510,
+      "depth": 525,
+      "qty": 1,
+      "isKitchen": false,
+      "hasToeKick": false,
+      "hasFronts": false,
+      "hasBack": true,
+      "rows": [
+        {
+          "id": "b9hzc6xw",
+          "h": 510,
+          "columns": [
+            {
+              "id": "jwvjowsh",
+              "width": 0,
+              "shelves": 1,
+              "door": null,
+              "drawers": [
+                {
+                  "id": "ae5b274w",
+                  "frontHeight": 170,
+                  "hidden": false,
+                  "slideDepthCm": 50,
+                  "frontMdf": false
+                },
+                {
+                  "id": "3cj4vfl1",
+                  "frontHeight": 170,
+                  "hidden": false,
+                  "slideDepthCm": 50,
+                  "frontMdf": false
+                },
+                {
+                  "id": "6pia02kj",
+                  "frontHeight": 170,
+                  "hidden": false,
+                  "slideDepthCm": 50,
+                  "frontMdf": false
+                }
+              ],
+              "drawerAlign": "bottom",
+              "fixed": false
+            }
+          ]
+        }
+      ],
+      "layout": null,
+      "plan": null
+    },
+    {
+      "lCutW": 27,
+      "lCutH": 58,
+      "cCutW": 27,
+      "cCutTopH": 58,
+      "cCutMidH": 75,
+      "cCutOffsetFromBottom": 290,
+      "id": "iuq2igf9",
+      "name": "Custom Cabinet-06",
+      "type": "custom",
+      "width": 613,
+      "height": 480,
+      "depth": 425,
+      "qty": 3,
+      "isKitchen": false,
+      "hasToeKick": false,
+      "hasFronts": false,
+      "hasBack": true,
+      "rows": [
+        {
+          "id": "hr3y2m0c",
+          "h": 480,
+          "columns": [
+            {
+              "id": "x08gkdkn",
+              "width": 0,
+              "shelves": 0,
+              "door": null,
+              "drawers": [
+                {
+                  "id": "d5kf4uyj",
+                  "frontHeight": 240,
+                  "hidden": false,
+                  "slideDepthCm": 40,
+                  "frontMdf": false
+                },
+                {
+                  "id": "7tqofb15",
+                  "frontHeight": 240,
+                  "hidden": false,
+                  "slideDepthCm": 40,
+                  "frontMdf": false
+                }
+              ],
+              "drawerAlign": "bottom",
+              "fixed": false
+            }
+          ]
+        }
+      ],
+      "layout": null,
+      "plan": null
+    },
+    {
+      "lCutW": 27,
+      "lCutH": 58,
+      "cCutW": 27,
+      "cCutTopH": 58,
+      "cCutMidH": 75,
+      "cCutOffsetFromBottom": 290,
+      "id": "e5o4w42d",
+      "name": "Custom Cabinet-07",
+      "type": "custom",
+      "width": 850,
+      "height": 850,
+      "depth": 580,
+      "qty": 1,
+      "isKitchen": false,
+      "hasToeKick": false,
+      "hasFronts": false,
+      "hasBack": true,
+      "rows": [
+        {
+          "id": "6fmekxb0",
+          "h": 850,
+          "columns": [
+            {
+              "id": "vdiwadje",
+              "width": 0,
+              "shelves": 2,
+              "door": null,
+              "drawers": [],
+              "drawerAlign": "bottom"
+            }
+          ]
+        }
+      ],
+      "layout": null,
+      "plan": null
+    },
+    {
+      "lCutW": 27,
+      "lCutH": 58,
+      "cCutW": 27,
+      "cCutTopH": 58,
+      "cCutMidH": 75,
+      "cCutOffsetFromBottom": 290,
+      "id": "osliow16",
+      "name": "Custom Cabinet-08",
+      "type": "custom",
+      "width": 750,
+      "height": 850,
+      "depth": 580,
+      "qty": 1,
+      "isKitchen": false,
+      "hasToeKick": false,
+      "hasFronts": false,
+      "hasBack": true,
+      "rows": [
+        {
+          "id": "uei4yckc",
+          "h": 850,
+          "columns": [
+            {
+              "id": "xo4fn3sz",
+              "width": 0,
+              "shelves": 2,
+              "door": null,
+              "drawers": [],
+              "drawerAlign": "bottom"
+            }
+          ]
+        }
+      ],
+      "layout": null,
+      "plan": null
+    },
+    {
+      "lCutW": 27,
+      "lCutH": 58,
+      "cCutW": 27,
+      "cCutTopH": 58,
+      "cCutMidH": 75,
+      "cCutOffsetFromBottom": 290,
+      "id": "7y2ms4gf",
+      "name": "Custom Cabinet-09",
+      "type": "custom",
+      "width": 750,
+      "height": 1800,
+      "depth": 580,
+      "qty": 1,
+      "isKitchen": false,
+      "hasToeKick": false,
+      "hasFronts": false,
+      "hasBack": true,
+      "rows": [
+        {
+          "id": "m6ecly6k",
+          "h": 1800,
+          "columns": [
+            {
+              "id": "9p30bxox",
+              "width": 0,
+              "shelves": 4,
+              "door": null,
+              "drawers": [],
+              "drawerAlign": "bottom",
+              "rows": [],
+              "fixed": false,
+              "splitter": false,
+              "splitterShelves": 0,
+              "rail": "off",
+              "railShelf": false,
+              "mdfBack": false
+            },
+            {
+              "id": "hs6fcr4q",
+              "width": 200,
+              "shelves": 0,
+              "door": null,
+              "drawers": [],
+              "drawerAlign": "bottom"
+            }
+          ]
+        }
+      ],
+      "layout": null,
+      "plan": null
+    },
+    {
+      "lCutW": 27,
+      "lCutH": 58,
+      "cCutW": 27,
+      "cCutTopH": 58,
+      "cCutMidH": 75,
+      "cCutOffsetFromBottom": 290,
+      "id": "ge8ezn25",
+      "name": "Custom Cabinet-10",
+      "type": "custom",
+      "width": 850,
+      "height": 310,
+      "depth": 440,
+      "qty": 1,
+      "isKitchen": false,
+      "hasToeKick": false,
+      "hasFronts": false,
+      "hasBack": true,
+      "rows": [
+        {
+          "id": "2oza7vvv",
+          "h": 310,
+          "columns": [
+            {
+              "id": "5ers3635",
+              "width": 0,
+              "shelves": 0,
+              "door": null,
+              "drawers": [
+                {
+                  "id": "cz40iba0",
+                  "frontHeight": 295,
+                  "hidden": false,
+                  "slideDepthCm": 40,
+                  "frontMdf": false
+                }
+              ],
+              "drawerAlign": "custom",
+              "fixed": false,
+              "rows": [],
+              "splitter": false,
+              "splitterShelves": 0,
+              "rail": "off",
+              "railShelf": false,
+              "mdfBack": false,
+              "drawerOffsetY": 15
+            }
+          ]
+        }
+      ],
+      "layout": null,
+      "plan": null
+    },
+    {
+      "lCutW": 27,
+      "lCutH": 58,
+      "cCutW": 27,
+      "cCutTopH": 58,
+      "cCutMidH": 75,
+      "cCutOffsetFromBottom": 290,
+      "id": "vu9jdsif",
+      "name": "Custom Cabinet-11",
+      "type": "custom",
+      "width": 690,
+      "height": 600,
+      "depth": 440,
+      "qty": 1,
+      "isKitchen": false,
+      "hasToeKick": false,
+      "hasFronts": false,
+      "hasBack": true,
+      "rows": [
+        {
+          "id": "s8x2feqi",
+          "h": 600,
+          "columns": [
+            {
+              "id": "28ry4cbj",
+              "width": 0,
+              "shelves": 1,
+              "door": null,
+              "drawers": [],
+              "drawerAlign": "bottom"
+            }
+          ]
+        }
+      ],
+      "layout": null,
+      "plan": null
+    },
+    {
+      "lCutW": 27,
+      "lCutH": 58,
+      "cCutW": 27,
+      "cCutTopH": 58,
+      "cCutMidH": 75,
+      "cCutOffsetFromBottom": 290,
+      "id": "qkptt8xd",
+      "name": "Custom Cabinet-12",
+      "type": "custom",
+      "width": 690,
+      "height": 1810,
+      "depth": 440,
+      "qty": 1,
+      "isKitchen": false,
+      "hasToeKick": false,
+      "hasFronts": false,
+      "hasBack": true,
+      "rows": [
+        {
+          "id": "be2zhcmm",
+          "h": 600,
+          "columns": [
+            {
+              "id": "yz8yx8vp",
+              "width": 0,
+              "shelves": 0,
+              "door": {
+                "type": "double",
+                "style": "overlay",
+                "swing": "left",
+                "material": "poly",
+                "mdfThk": 19,
+                "hingeBrand": "Blum Clip Top",
+                "hasHandle": true,
+                "handlePos": "top"
+              },
+              "drawers": [
+                {
+                  "id": "v0t2fwkb",
+                  "frontHeight": 200,
+                  "hidden": true,
+                  "slideDepthCm": 40,
+                  "frontMdf": false
+                },
+                {
+                  "id": "uzuysnvr",
+                  "frontHeight": 200,
+                  "hidden": true,
+                  "slideDepthCm": 40,
+                  "frontMdf": false
+                },
+                {
+                  "id": "mm2ycr39",
+                  "frontHeight": 200,
+                  "hidden": true,
+                  "slideDepthCm": 40,
+                  "frontMdf": false
+                }
+              ],
+              "drawerAlign": "bottom",
+              "fixed": false
+            }
+          ]
+        },
+        {
+          "id": "4q2had2g",
+          "h": 1210,
+          "columns": [
+            {
+              "id": "hwo0aate",
+              "width": 0,
+              "shelves": 0,
+              "door": null,
+              "drawers": [],
+              "drawerAlign": "bottom",
+              "rail": "off"
+            }
+          ]
+        }
+      ],
+      "layout": null,
+      "plan": null
+    },
+    {
+      "lCutW": 27,
+      "lCutH": 58,
+      "cCutW": 27,
+      "cCutTopH": 58,
+      "cCutMidH": 75,
+      "cCutOffsetFromBottom": 290,
+      "id": "lkxnr430",
+      "name": "Custom Cabinet-13",
+      "type": "custom",
+      "width": 800,
+      "height": 760,
+      "depth": 580,
+      "qty": 1,
+      "isKitchen": true,
+      "hasToeKick": false,
+      "hasFronts": false,
+      "hasBack": true,
+      "rows": [
+        {
+          "id": "q98fe8j2",
+          "h": 760,
+          "columns": [
+            {
+              "id": "myd5bq12",
+              "width": 0,
+              "shelves": 0,
+              "door": null,
+              "drawers": [
+                {
+                  "id": "qlgvc1ky",
+                  "frontHeight": 760,
+                  "hidden": false,
+                  "slideDepthCm": 50,
+                  "frontMdf": false,
+                  "isLastDrawer": false
+                }
+              ],
+              "drawerAlign": "bottom",
+              "fixed": false,
+              "drawerOffsetY": 15
+            }
+          ]
+        }
+      ],
+      "layout": null,
+      "plan": null
+    },
+    {
+      "lCutW": 27,
+      "lCutH": 58,
+      "cCutW": 27,
+      "cCutTopH": 58,
+      "cCutMidH": 75,
+      "cCutOffsetFromBottom": 290,
+      "id": "z418aaaf",
+      "name": "Custom Cabinet-14",
+      "type": "custom",
+      "width": 800,
+      "height": 760,
+      "depth": 580,
+      "qty": 1,
+      "isKitchen": true,
+      "hasToeKick": false,
+      "hasFronts": false,
+      "hasBack": true,
+      "rows": [
+        {
+          "id": "szpm8zt5",
+          "h": 760,
+          "columns": [
+            {
+              "id": "vsds3375",
+              "width": 0,
+              "shelves": 0,
+              "door": null,
+              "drawers": [
+                {
+                  "id": "yi9ferri",
+                  "frontHeight": 300,
+                  "hidden": false,
+                  "slideDepthCm": 50,
+                  "frontMdf": false,
+                  "isLastDrawer": false
+                },
+                {
+                  "id": "d9uar4yt",
+                  "frontHeight": 460,
+                  "hidden": false,
+                  "slideDepthCm": 50,
+                  "frontMdf": false,
+                  "isLastDrawer": false
+                }
+              ],
+              "drawerAlign": "bottom",
+              "fixed": false,
+              "drawerOffsetY": 15
+            }
+          ]
+        }
+      ],
+      "layout": null,
+      "plan": null
+    },
+    {
+      "lCutW": 27,
+      "lCutH": 58,
+      "cCutW": 27,
+      "cCutTopH": 58,
+      "cCutMidH": 75,
+      "cCutOffsetFromBottom": 290,
+      "id": "6ewob709",
+      "name": "Custom Cabinet-15",
+      "type": "custom",
+      "width": 415,
+      "height": 920,
+      "depth": 600,
+      "qty": 1,
+      "isKitchen": false,
+      "hasToeKick": false,
+      "hasFronts": false,
+      "hasBack": true,
+      "rows": [
+        {
+          "id": "4bej8xel",
+          "h": 920,
+          "columns": [
+            {
+              "id": "017u0zyl",
+              "width": 0,
+              "shelves": 0,
+              "door": null,
+              "drawers": [
+                {
+                  "id": "fjag8vj5",
+                  "frontHeight": 480,
+                  "hidden": false,
+                  "slideDepthCm": 50,
+                  "frontMdf": false
+                },
+                {
+                  "id": "o6iidh2l",
+                  "frontHeight": 425,
+                  "hidden": false,
+                  "slideDepthCm": 50,
+                  "frontMdf": false
+                }
+              ],
+              "drawerAlign": "custom",
+              "fixed": false,
+              "drawerOffsetY": 15
+            }
+          ]
+        }
+      ],
+      "layout": null,
+      "plan": null
+    },
+    {
+      "lCutW": 27,
+      "lCutH": 58,
+      "cCutW": 27,
+      "cCutTopH": 58,
+      "cCutMidH": 75,
+      "cCutOffsetFromBottom": 290,
+      "id": "9vreru5q",
+      "name": "Custom Cabinet-16",
+      "type": "custom",
+      "width": 650,
+      "height": 920,
+      "depth": 595,
+      "qty": 1,
+      "isKitchen": false,
+      "hasToeKick": false,
+      "hasFronts": false,
+      "hasBack": false,
+      "rows": [
+        {
+          "id": "n4amt11m",
+          "h": 920,
+          "columns": [
+            {
+              "id": "73vkc52m",
+              "width": 0,
+              "shelves": 0,
+              "door": null,
+              "drawers": [],
+              "drawerAlign": "bottom"
+            }
+          ]
+        }
+      ],
+      "layout": null,
+      "plan": null
+    },
+    {
+      "lCutW": 27,
+      "lCutH": 58,
+      "cCutW": 27,
+      "cCutTopH": 58,
+      "cCutMidH": 75,
+      "cCutOffsetFromBottom": 290,
+      "id": "3xcwtuty",
+      "name": "Custom Cabinet-17",
+      "type": "custom",
+      "width": 650,
+      "height": 920,
+      "depth": 595,
+      "qty": 2,
+      "isKitchen": false,
+      "hasToeKick": false,
+      "hasFronts": false,
+      "hasBack": false,
+      "rows": [
+        {
+          "id": "wmjvxm4y",
+          "h": 920,
+          "columns": [
+            {
+              "id": "sg7g44zn",
+              "width": 0,
+              "shelves": 0,
+              "door": null,
+              "drawers": [],
+              "drawerAlign": "bottom"
+            }
+          ]
+        }
+      ],
+      "layout": null,
+      "plan": null
+    }
+  ],
+  "project": {
+    "name": "cabinet-project",
+    "type": "Kitchen",
+    "customerId": null,
+    "status": "draft",
+    "notes": "",
+    "bomCurrency": "USD",
+    "bomUnitCosts": {},
+    "panels": []
+  },
+  "customers": [],
+  "library": [],
+  "grain": {
+    "llza7mad|Side panel L|2950x21800|plywood|16.5|h30g0|": false,
+    "llza7mad|Side panel R|2950x21800|plywood|16.5|h30g0|": false,
+    "llza7mad|Top|2950x6470|plywood|16.5|h0g0|": false,
+    "llza7mad|Bottom|2950x6470|plywood|16.5|h0g0|": false,
+    "llza7mad|Back|6780x21780|back|5|h0g0|": false,
+    "llza7mad|Shelf R1|2900x6465|plywood|16.5|h0g0|": false,
+    "2ntw8ktw|Side panel L|2950x7000|plywood|16.5|h6g0|": false,
+    "2ntw8ktw|Side panel R|2950x7000|plywood|16.5|h6g0|": false,
+    "2ntw8ktw|Top|2950x4270|plywood|16.5|h0g0|": false,
+    "2ntw8ktw|Bottom|2950x4270|plywood|16.5|h0g0|": false,
+    "2ntw8ktw|Back|4580x6980|back|5|h0g0|": false,
+    "2ntw8ktw|Shelf R1|2900x4265|plywood|16.5|h0g0|": false,
+    "r1c0bpzw|Side panel L|2950x19500|plywood|16.5|h30g0|": false,
+    "r1c0bpzw|Side panel R|2950x19500|plywood|16.5|h30g0|": false,
+    "r1c0bpzw|Top|2950x4270|plywood|16.5|h0g0|": false,
+    "r1c0bpzw|Bottom|2950x4270|plywood|16.5|h0g0|": false,
+    "r1c0bpzw|Back|4580x19480|back|5|h0g0|": false,
+    "r1c0bpzw|Shelf R1|2900x4265|plywood|16.5|h0g0|": false,
+    "5vk24kfn|Side panel L|3000x3800|plywood|16.5|h4g0|": false,
+    "5vk24kfn|Side panel R|3000x3800|plywood|16.5|h4g0|": false,
+    "5vk24kfn|Top|3800x6270|plywood|16.5|h0g0|": false,
+    "5vk24kfn|Bottom|3800x6270|plywood|16.5|h0g0|": false,
+    "5vk24kfn|Back|2980x6580|back|5|h0g0|": false,
+    "5vk24kfn|Drawer side R1 #1|2500x3430|plywood|16.5|h0g1|": false,
+    "5vk24kfn|Drawer box back R1 #1|2250x5780|plywood|16.5|h2g0|": false,
+    "5vk24kfn|Drawer box front R1 #1|2250x5780|plywood|16.5|h0g0|": false,
+    "5vk24kfn|Drawer bottom R1 #1|3430x5960|back|5|h0g0|": false,
+    "6smkbvzi|Side panel L|5100x5200|plywood|16.5|h12g0|": false,
+    "6smkbvzi|Side panel R|5100x5200|plywood|16.5|h12g0|": false,
+    "6smkbvzi|Top|4170x5200|plywood|16.5|h0g0|": false,
+    "6smkbvzi|Bottom|4170x5200|plywood|16.5|h0g0|": false,
+    "6smkbvzi|Back|4480x5080|back|5|h0g0|": false,
+    "6smkbvzi|Drawer side R1 #1|1200x4900|plywood|16.5|h0g1|": false,
+    "6smkbvzi|Drawer box back R1 #1|950x3660|plywood|16.5|h2g0|": false,
+    "6smkbvzi|Drawer box front R1 #1|950x3660|plywood|16.5|h0g0|": false,
+    "6smkbvzi|Drawer bottom R1 #1|3840x4900|back|5|h0g0|": false,
+    "6smkbvzi|Drawer side R1 #2|1200x4900|plywood|16.5|h0g1|": false,
+    "6smkbvzi|Drawer box back R1 #2|950x3660|plywood|16.5|h2g0|": false,
+    "6smkbvzi|Drawer box front R1 #2|950x3660|plywood|16.5|h0g0|": false,
+    "6smkbvzi|Drawer bottom R1 #2|3840x4900|back|5|h0g0|": false,
+    "6smkbvzi|Drawer side R1 #3|1200x4900|plywood|16.5|h0g1|": false,
+    "6smkbvzi|Drawer box back R1 #3|950x3660|plywood|16.5|h2g0|": false,
+    "6smkbvzi|Drawer box front R1 #3|950x3660|plywood|16.5|h0g0|": false,
+    "6smkbvzi|Drawer bottom R1 #3|3840x4900|back|5|h0g0|": false,
+    "iuq2igf9|Side panel L|4200x4800|plywood|16.5|h8g0|": false,
+    "iuq2igf9|Side panel R|4200x4800|plywood|16.5|h8g0|": false,
+    "iuq2igf9|Top|4200x5800|plywood|16.5|h0g0|": false,
+    "iuq2igf9|Bottom|4200x5800|plywood|16.5|h0g0|": false,
+    "iuq2igf9|Back|4780x6110|back|5|h0g0|": false,
+    "iuq2igf9|Drawer side R1 #1|1900x3930|plywood|16.5|h0g1|": false,
+    "iuq2igf9|Drawer box back R1 #1|1650x5310|plywood|16.5|h2g0|": false,
+    "iuq2igf9|Drawer box front R1 #1|1650x5310|plywood|16.5|h0g0|": false,
+    "iuq2igf9|Drawer bottom R1 #1|3930x5490|back|5|h0g0|": false,
+    "iuq2igf9|Drawer side R1 #2|1900x3930|plywood|16.5|h0g1|": false,
+    "iuq2igf9|Drawer box back R1 #2|1650x5310|plywood|16.5|h2g0|": false,
+    "iuq2igf9|Drawer box front R1 #2|1650x5310|plywood|16.5|h0g0|": false,
+    "iuq2igf9|Drawer bottom R1 #2|3930x5490|back|5|h0g0|": false,
+    "e5o4w42d|Side panel L|5750x8500|plywood|16.5|h12g0|": false,
+    "e5o4w42d|Side panel R|5750x8500|plywood|16.5|h12g0|": false,
+    "e5o4w42d|Top|5750x8170|plywood|16.5|h0g0|": false,
+    "e5o4w42d|Bottom|5750x8170|plywood|16.5|h0g0|": false,
+    "e5o4w42d|Back|8480x8480|back|5|h0g0|": false,
+    "e5o4w42d|Shelf R1|5700x8165|plywood|16.5|h0g0|": false,
+    "osliow16|Side panel L|5750x8500|plywood|16.5|h12g0|": false,
+    "osliow16|Side panel R|5750x8500|plywood|16.5|h12g0|": false,
+    "osliow16|Top|5750x7170|plywood|16.5|h0g0|": false,
+    "osliow16|Bottom|5750x7170|plywood|16.5|h0g0|": false,
+    "osliow16|Back|7480x8480|back|5|h0g0|": false,
+    "osliow16|Shelf R1|5700x7165|plywood|16.5|h0g0|": false,
+    "7y2ms4gf|Side panel L|5750x18000|plywood|16.5|h24g0|": false,
+    "7y2ms4gf|Side panel R|5750x18000|plywood|16.5|h0g0|": false,
+    "7y2ms4gf|Top|5750x7170|plywood|16.5|h0g0|": false,
+    "7y2ms4gf|Bottom|5750x7170|plywood|16.5|h0g0|": false,
+    "7y2ms4gf|Back|7480x17980|back|5|h0g0|": false,
+    "7y2ms4gf|Vertical divider R1C1|5750x17670|plywood|16.5|h24g0|": false,
+    "7y2ms4gf|Shelf R1C1|5000x5700|plywood|16.5|h0g0|": false,
+    "ge8ezn25|Side panel L|3100x4350|plywood|16.5|h4g0|": false,
+    "ge8ezn25|Side panel R|3100x4350|plywood|16.5|h4g0|": false,
+    "ge8ezn25|Top|4350x8170|plywood|16.5|h0g0|": false,
+    "ge8ezn25|Bottom|4350x8170|plywood|16.5|h0g0|": false,
+    "ge8ezn25|Back|3080x8480|back|5|h0g0|": false,
+    "ge8ezn25|Drawer side R1 #1|2450x3930|plywood|16.5|h0g1|": false,
+    "ge8ezn25|Drawer box back R1 #1|2200x7680|plywood|16.5|h2g0|": false,
+    "ge8ezn25|Drawer box front R1 #1|2200x7680|plywood|16.5|h0g0|": false,
+    "ge8ezn25|Drawer bottom R1 #1|3930x7860|back|5|h0g0|": false,
+    "vu9jdsif|Side panel L|4350x6000|plywood|16.5|h6g0|": false,
+    "vu9jdsif|Side panel R|4350x6000|plywood|16.5|h6g0|": false,
+    "vu9jdsif|Top|4350x6570|plywood|16.5|h0g0|": false,
+    "vu9jdsif|Bottom|4350x6570|plywood|16.5|h0g0|": false,
+    "vu9jdsif|Back|5980x6880|back|5|h0g0|": false,
+    "vu9jdsif|Shelf R1|4300x6565|plywood|16.5|h0g0|": false,
+    "qkptt8xd|Side panel L|4350x18100|plywood|16.5|h12g0|": false,
+    "qkptt8xd|Side panel R|4350x18100|plywood|16.5|h12g0|": false,
+    "qkptt8xd|Top|4350x6570|plywood|16.5|h0g0|": false,
+    "qkptt8xd|Bottom|4350x6570|plywood|16.5|h0g0|": false,
+    "qkptt8xd|Back|6880x18080|back|5|h0g0|": false,
+    "qkptt8xd|Hidden drawer side R1 #1|1500x3930|plywood|16.5|h0g1|": false,
+    "qkptt8xd|Hidden drawer box back R1 #1|1250x5580|plywood|16.5|h2g0|": false,
+    "qkptt8xd|Hidden drawer box front R1 #1|1250x5580|plywood|16.5|h0g0|": false,
+    "qkptt8xd|Hidden drawer bottom R1 #1|3930x5760|back|5|h0g0|": false,
+    "qkptt8xd|Hidden drawer side R1 #2|1500x3930|plywood|16.5|h0g1|": false,
+    "qkptt8xd|Hidden drawer box back R1 #2|1250x5580|plywood|16.5|h2g0|": false,
+    "qkptt8xd|Hidden drawer box front R1 #2|1250x5580|plywood|16.5|h0g0|": false,
+    "qkptt8xd|Hidden drawer bottom R1 #2|3930x5760|back|5|h0g0|": false,
+    "qkptt8xd|Hidden drawer side R1 #3|1500x3930|plywood|16.5|h0g1|": false,
+    "qkptt8xd|Hidden drawer box back R1 #3|1250x5580|plywood|16.5|h2g0|": false,
+    "qkptt8xd|Hidden drawer box front R1 #3|1250x5580|plywood|16.5|h0g0|": false,
+    "qkptt8xd|Hidden drawer bottom R1 #3|3930x5760|back|5|h0g0|": false,
+    "qkptt8xd|Door R1 L|3405x5940|mdf|19|h2g0|": false,
+    "qkptt8xd|Door R1 R|3405x5940|mdf|19|h2g0|": false,
+    "qkptt8xd|Row section R1/R2|4350x6570|plywood|16.5|h0g0|": false,
+    "lkxnr430|Side panel L|5750x7600|plywood|16.5|h4g0|": false,
+    "lkxnr430|Side panel R|5750x7600|plywood|16.5|h4g0|": false,
+    "lkxnr430|Top|5750x7670|plywood|16.5|h0g0|": false,
+    "lkxnr430|Bottom|5750x7670|plywood|16.5|h0g0|": false,
+    "lkxnr430|Back|7580x7980|back|5|h0g0|": false,
+    "lkxnr430|Kitchen drawer bottom R1 #1|4950x6920|plywood|16.5|h0g0|": false,
+    "lkxnr430|Kitchen drawer back R1 #1|1830x6800|plywood|16.5|h0g0|": false,
+    "z418aaaf|Side panel L|5750x7600|plywood|16.5|h8g0|": false,
+    "z418aaaf|Side panel R|5750x7600|plywood|16.5|h8g0|": false,
+    "z418aaaf|Top|5750x7670|plywood|16.5|h0g0|": false,
+    "z418aaaf|Bottom|5750x7670|plywood|16.5|h0g0|": false,
+    "z418aaaf|Back|7580x7980|back|5|h0g0|": false,
+    "z418aaaf|Kitchen drawer bottom R1 #1|4950x6920|plywood|16.5|h0g0|": false,
+    "z418aaaf|Kitchen drawer back R1 #1|1830x6800|plywood|16.5|h0g0|": false,
+    "z418aaaf|Kitchen drawer bottom R1 #2|4950x6920|plywood|16.5|h0g0|": false,
+    "z418aaaf|Kitchen drawer back R1 #2|1830x6800|plywood|16.5|h0g0|": false,
+    "6ewob709|Side panel L|5950x9200|plywood|16.5|h8g0|": false,
+    "6ewob709|Side panel R|5950x9200|plywood|16.5|h8g0|": false,
+    "6ewob709|Top|3820x5950|plywood|16.5|h0g0|": false,
+    "6ewob709|Bottom|3820x5950|plywood|16.5|h0g0|": false,
+    "6ewob709|Back|4130x9180|back|5|h0g0|": false,
+    "6ewob709|Drawer side R1 #1|4300x4900|plywood|16.5|h0g1|": false,
+    "6ewob709|Drawer box back R1 #1|3310x4050|plywood|16.5|h2g0|": false,
+    "6ewob709|Drawer box front R1 #1|3310x4050|plywood|16.5|h0g0|": false,
+    "6ewob709|Drawer bottom R1 #1|3490x4900|back|5|h0g0|": false,
+    "6ewob709|Drawer side R1 #2|3750x4900|plywood|16.5|h0g1|": false,
+    "6ewob709|Drawer box back R1 #2|3310x3500|plywood|16.5|h2g0|": false,
+    "6ewob709|Drawer box front R1 #2|3310x3500|plywood|16.5|h0g0|": false,
+    "6ewob709|Drawer bottom R1 #2|3490x4900|back|5|h0g0|": false,
+    "9vreru5q|Side panel L|5950x9200|plywood|16.5|h0g0|": false,
+    "9vreru5q|Side panel R|5950x9200|plywood|16.5|h0g0|": false,
+    "9vreru5q|Top|5950x6170|plywood|16.5|h0g0|": false,
+    "9vreru5q|Bottom|5950x6170|plywood|16.5|h0g0|": false,
+    "3xcwtuty|Side panel L|5950x9200|plywood|16.5|h0g0|": false,
+    "3xcwtuty|Side panel R|5950x9200|plywood|16.5|h0g0|": false,
+    "3xcwtuty|Top|5950x6170|plywood|16.5|h0g0|": false,
+    "3xcwtuty|Bottom|5950x6170|plywood|16.5|h0g0|": false
+  },
+  "rotation": {},
+  "skipNest": {
+    "r75l81vf|Shelf R1|3750x5665|plywood|16.5|h0g0|": true,
+    "6smkbvzi|Back|5080x5980|back|5|h0g0|": true,
+    "6smkbvzi|Drawer bottom R1 #1|4900x5340|back|5|h0g0|": true,
+    "6smkbvzi|Drawer bottom R1 #2|4900x5340|back|5|h0g0|": true,
+    "6smkbvzi|Drawer bottom R1 #3|4900x5340|back|5|h0g0|": true,
+    "6smkbvzi|Drawer box front R1 #3|950x5160|plywood|16.5|h0g0|": true,
+    "6smkbvzi|Drawer box back R1 #3|950x5160|plywood|16.5|h2g0|": true,
+    "6smkbvzi|Drawer box front R1 #2|950x5160|plywood|16.5|h0g0|": true,
+    "6smkbvzi|Drawer box back R1 #2|950x5160|plywood|16.5|h2g0|": true,
+    "6smkbvzi|Drawer box front R1 #1|950x5160|plywood|16.5|h0g0|": true,
+    "6smkbvzi|Drawer box back R1 #1|950x5160|plywood|16.5|h2g0|": true,
+    "6smkbvzi|Top|5200x5670|plywood|16.5|h0g0|": true,
+    "6smkbvzi|Bottom|5200x5670|plywood|16.5|h0g0|": true,
+    "qkptt8xd|Door R1 R|3405x5940|mdf|19|h2g0|": true,
+    "qkptt8xd|Door R1 L|3405x5940|mdf|19|h2g0|": true
+  },
+  "sizeOverride": {
+    "2wobgpuz|Side panel L|1000x15450|plywood|16.5|h0g0|": {
+      "w": 1545,
+      "h": 80
+    },
+    "2wobgpuz|Side panel R|1000x15450|plywood|16.5|h0g0|": {
+      "w": 1545,
+      "h": 80
+    },
+    "2wobgpuz|Top|1000x6370|plywood|16.5|h0g0|": {
+      "w": 637,
+      "h": 80
+    },
+    "2wobgpuz|Bottom|1000x6370|plywood|16.5|h0g0|": {
+      "w": 637,
+      "h": 80
+    },
+    "uds428bh|Side panel L|1000x9400|plywood|16.5|h0g0|": {
+      "w": 940,
+      "h": 80
+    },
+    "uds428bh|Side panel R|1000x9400|plywood|16.5|h0g0|": {
+      "w": 940,
+      "h": 80
+    },
+    "uds428bh|Top|1000x6370|plywood|16.5|h0g0|": {
+      "w": 637,
+      "h": 80
+    },
+    "uds428bh|Bottom|1000x6370|plywood|16.5|h0g0|": {
+      "w": 637,
+      "h": 580
+    }
+  },
+  "cutListOverrides": {
+    "panel:ngrfpd4j|Panel-01|1000x23000|plywood|16.5|h0g0|": {
+      "qty": 3
+    },
+    "panel:ngrfpd4j|Panel-01|1000x24300|plywood|16.5|h0g0|": {
+      "qty": 1
+    },
+    "panel:ngrfpd4j|Panel-01|1000x24200|plywood|16.5|h0g0|": {
+      "qty": 3
+    },
+    "v8ntix0i|Row section R1/R2|2570x6450|plywood|16.5|h0g0|": {
+      "qty": 5
+    }
+  }
+}

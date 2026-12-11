@@ -113,6 +113,41 @@ const setup: ToolpathSetup = {
   clamps: [],
 };
 assert.ok(!validateToolpathSetup(plainPanel, profile, setup, plainPaths).some((issue) => issue.message.includes("clamp")), "vacuum hold-down does not require or warn about modeled clamps");
+const profileWithNoAssignedDrill = { ...profile, activeDrillToolNumber: 0 };
+assert.ok(
+  !validateToolpathSetup(plainPanel, profileWithNoAssignedDrill, setup, plainPaths).some((issue) => issue.message.includes("drill step-down")),
+  "a profile with no assigned drill does not report a duplicate drill step-down requirement",
+);
+const cutterWithMissingStepDown = {
+  ...profile,
+  tools: profile.tools.map((tool) => tool.toolNumber === 1 ? { ...tool, maxStepDown: 0 } : tool),
+};
+const cutterStepDownIssues = validateToolpathSetup(plainPanel, cutterWithMissingStepDown, setup, plainPaths);
+assert.ok(
+  cutterStepDownIssues.some((issue) => issue.message === "T1 maximum step-down must be a finite value greater than zero."),
+  "the cutter's missing step-down is reported once with an actionable field name",
+);
+assert.ok(
+  !cutterStepDownIssues.some((issue) => issue.message.startsWith("T1 must have positive finite")),
+  "tool-path validation avoids a duplicate generic message for cutter values already listed individually",
+);
+const drillWithMissingStepDown = {
+  ...profile,
+  tools: profile.tools.map((tool) => tool.toolNumber === 2 ? { ...tool, maxStepDown: 0 } : tool),
+};
+const drillStepDownIssues = validateToolpathSetup(
+  fixture({ holes: [{ x: 20, y: 20, dia: 4.9, depth: 8, kind: "shelf" }] }),
+  drillWithMissingStepDown,
+  setup,
+);
+assert.ok(
+  drillStepDownIssues.some((issue) => issue.message === "T2 drill step-down must be a finite value greater than zero."),
+  "an assigned drill used by a hole operation still requires a valid step-down",
+);
+assert.ok(
+  !drillStepDownIssues.some((issue) => issue.message.startsWith("T2 must have positive finite")),
+  "an assigned drill's missing step-down is not reported a second time with a generic message",
+);
 assert.ok(
   validateToolpathSetup(plainPanel, profile, { ...setup, clamps: [{ id: "edge", x: 99, y: 20, width: 5, height: 10 }] }, plainPaths)
     .some((issue) => issue.level === "error" && issue.message.includes('hit clamp "edge"')),
@@ -127,6 +162,17 @@ assert.ok(
   validateToolpathSetup(plainPanel, profile, { ...setup, stockWidth: 103 }, plainPaths)
     .some((issue) => issue.level === "error" && issue.message.includes("does not fit inside")),
   "tool radius is included in stock-edge clearance",
+);
+const importedRoundoverProfile = {
+  ...profile,
+  tools: profile.tools.map((tool) => tool.toolNumber === 1
+    ? { ...tool, toolShape: "roundover" as const, sourceRecordType: "tpmDB_RoundoverTool" }
+    : tool),
+};
+assert.ok(
+  validateToolpathSetup(plainPanel, importedRoundoverProfile, setup, plainPaths)
+    .some((issue) => issue.level === "error" && issue.message.includes("only supports")),
+  "production validation blocks imported cutter shapes not modeled by the 2D toolpath",
 );
 
 const signature = toolpathGeometrySignature(opsPanel);
@@ -153,11 +199,11 @@ assert.deepEqual(migrated.toolpathValidationRecords, [record], "trusted CAM comp
 assert.deepEqual(migrateSettings({ bodyThk: 18 }).toolpathValidationRecords, [], "legacy projects receive an empty comparison history");
 assert.equal(migrated.machineProfiles[0].tools.length, 12, "default profile provides all twelve numbered tool slots");
 assert.equal(migrated.machineProfiles[0].controller, "syntec-atc", "the default CNC post is Syntec ATC only");
-assert.equal(migrated.machineProfiles[0].tools[0].name, "End Mill 3mm", "T1 name comes from the ATC TDB");
-assert.equal(migrated.machineProfiles[0].tools[1].kind, "router", "T2 stays the TDB router tool, not a fabricated drill");
-assert.equal(migrated.machineProfiles[0].tools[1].diameter, 12.7, "T2 diameter comes from the ATC TDB");
-assert.equal(migrated.machineProfiles[0].tools[4].kind, "drill", "T5 has the machine-specific screw-drill role while retaining its source record");
-assert.equal(migrated.machineProfiles[0].activeDrillToolNumber, 5, "T5 is selected for optional sheet hold-down holes");
+assert.equal(migrated.machineProfiles[0].tools[2].name, "T3 End Mill 12.7 mm", "T3 name comes from the supplied ATC TDB");
+assert.equal(migrated.machineProfiles[0].tools[1].kind, "router", "unassigned T2 is not fabricated as a drill");
+assert.equal(migrated.machineProfiles[0].tools[2].diameter, 12.7, "T3 diameter comes from the ATC TDB");
+assert.equal(migrated.machineProfiles[0].tools[4].kind, "router", "the ATC TDB's T5 end mill remains a router");
+assert.equal(migrated.machineProfiles[0].activeDrillToolNumber, 0, "no clamp drill is assumed until a matching physical Ø10mm drill is configured");
 assert.equal(migrated.machineProfiles[0].spindleSpeed, 15000, "default Syntec profile adopts the spindle speed in the tool-edit reference");
 assert.equal(migrated.machineProfiles[0].spindleSpeedConfigured, true, "reference spindle RPM is available for the Syntec preset");
 const legacyProfile = {
@@ -171,12 +217,12 @@ const legacyProfile = {
 } as typeof DEFAULT_SETTINGS.machineProfiles[number];
 const migratedLegacyProfile = migrateSettings({ machineProfiles: [legacyProfile] }).machineProfiles[0];
 assert.deepEqual(
-  [migratedLegacyProfile.tools[0].diameter, migratedLegacyProfile.tools[0].maxStepDown, migratedLegacyProfile.tools[0].feedRate, migratedLegacyProfile.tools[0].plungeRate],
-  [3, 13, 3600, 2400],
-  "legacy profile values are replaced with source TDB geometry and machine rates",
+  [migratedLegacyProfile.tools[2].diameter, migratedLegacyProfile.tools[2].maxStepDown, migratedLegacyProfile.tools[2].feedRate, migratedLegacyProfile.tools[2].plungeRate],
+  [12.7, 0, 6000, 4500],
+  "legacy profile values are replaced with source TDB geometry and process rates without inventing step-down",
 );
 assert.equal(migratedLegacyProfile.controller, "syntec-atc", "legacy profiles migrate to the only supported output format");
-assert.equal(migratedLegacyProfile.toolLibraryId, "atc-tools-tdb-v1", "migrated profiles use only the ATC TDB tool library");
+assert.equal(migratedLegacyProfile.toolLibraryId, "atc-tools-tdb-v2", "migrated profiles use the corrected ATC TDB tool library");
 const legacyRpmProfile = { ...legacyProfile, spindleSpeed: 18000 } as typeof DEFAULT_SETTINGS.machineProfiles[number];
 const migratedUnverifiedRpm = migrateSettings({ machineProfiles: [legacyRpmProfile] }).machineProfiles[0];
 assert.equal(migratedUnverifiedRpm.spindleSpeed, 15000, "legacy estimated RPM is replaced by the spindle speed in the Syntec reference");
@@ -189,12 +235,12 @@ const repairedProfileSettings = migrateSettings({
   machineProfiles: [profileWithoutDrill],
   activeMachineProfileId: profileWithoutDrill.id,
 });
-assert.equal(repairedProfileSettings.machineProfiles[0].tools[4].kind, "drill", "migration restores T5's machine-specific drill role");
-assert.equal(repairedProfileSettings.machineProfiles[0].tools[1].name, "End Mill 12.7 mm", "saved custom tool names are replaced by the TDB definition");
-assert.equal(repairedProfileSettings.machineProfiles[0].activeDrillToolNumber, 5, "T5 is selected for machine-specific hold-down drilling");
+assert.equal(repairedProfileSettings.machineProfiles[0].tools[4].kind, "router", "migration keeps the T5 end mill in its correct router role");
+assert.equal(repairedProfileSettings.machineProfiles[0].tools[2].name, "T3 End Mill 12.7 mm", "saved custom tool names are replaced by the TDB definition");
+assert.equal(repairedProfileSettings.machineProfiles[0].activeDrillToolNumber, 0, "the default profile has no assumed clamp drill");
 assert.ok(
   !validateSettings(repairedProfileSettings).some((issue) => issue.message.includes("active drill tool must be enabled")),
-  "migrated profiles retain the configured T5 drill role",
+  "migrated profiles retain their valid cutter setup without fabricating a drill",
 );
 
 console.log("PASS toolpath validation fixtures: rectangle, concave profile, cutouts, holes, grooves, stock/clamp clearance, CAM comparison, migration");

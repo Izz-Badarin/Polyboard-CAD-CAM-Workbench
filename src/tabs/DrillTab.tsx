@@ -642,7 +642,7 @@ export function DrillTab({
                       <span>Part tools: <b>{partToolNumbers.map((toolNumber) => `T${toolNumber}`).join(" + ") || "none"}</b></span>
                     </div>
                     <p className="mt-2 text-[10px] leading-relaxed text-ink-400">
-                      Time and distance are rough estimates. T5 is reserved for 6mm-deep sheet-clamping holes; it is not used for part holes.
+                      Time and distance are rough estimates. Optional sheet clamping requires a separately configured, physically verified Ø10mm drill; the default T5 is a 5mm end mill and does not qualify.
                     </p>
                   </>
                 ) : (

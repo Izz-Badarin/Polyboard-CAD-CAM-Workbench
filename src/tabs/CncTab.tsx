@@ -6,7 +6,7 @@ import { allPartsMerged, type CutListOverrides, type GrainOverrides, type Rotati
 import { DEFAULT_SETTINGS, partMatName } from "../lib/defaults";
 import { NEST_ORIGIN_EDGE_CLEARANCE, NEST_OTHER_EDGE_CLEARANCE, runNesting, placedOutline, type NestRunProgress, type PlacedPart, type Sheet } from "../lib/nesting";
 import { canMoveCncPart, cncProfileStartNodePoints, cncProgramExtension, cncProgramFormatLabel, cncRestoreProfileStartNodePoints, cncSheetClampHoleLocations, cncSheetDefaultStartNodes, cncSheetPartOrder, conventionalCutPoints, generateCncSheetProgram, generateCncSheetToolpaths, type CncSimMove } from "../lib/gcode";
-import { ATC_OPERATION_TOOLING_RULES_ID, ATC_T5_CLAMP_HOLE_DEPTH } from "../lib/atcTools";
+import { ATC_CLAMP_HOLE_DEFAULT_DEPTH, ATC_CLAMP_HOLE_DIAMETER, ATC_OPERATION_TOOLING_RULES_ID } from "../lib/atcTools";
 import { toolpathGeometrySignature, type Toolpath, type ToolpathSetup, type WorkOrigin } from "../lib/toolpath";
 import { downloadBlob, downloadRaw } from "../lib/export";
 import { Btn, Empty } from "../components/ui";
@@ -14,6 +14,7 @@ import { CncCut3DCanvas } from "../components/CncCut3DCanvas";
 import { useUiTheme } from "../lib/theme";
 
 const EMPTY_NEST_PROGRESS: NestRunProgress = { running: false, phase: "Waiting to nest", done: 0, total: 0, groups: [] };
+const EMPTY_PART_LAYOUT: Record<number, { x: number; y: number }> = {};
 const PATH_COLORS: Record<Toolpath["kind"], string> = {
   profile: "#fb923c",
   cutout: "#c084fc",
@@ -31,6 +32,19 @@ function partStartSimilarityPreferenceKey(part: Sheet["placed"][number]["part"])
   const profileNodeCount = part.shape === "poly" ? part.outline.length : 4;
   return `${part.name.trim().toLowerCase()}|${part.shape}|${profileNodeCount}`;
 }
+
+function summarizeCncIssues(issues: string[]): { message: string; affectedParts: string[] }[] {
+  const groups = new Map<string, Set<string>>();
+  for (const issue of new Set(issues)) {
+    const match = issue.match(/^Part \d+ \((.+)\): (.+)$/);
+    const message = match?.[2] ?? issue;
+    const affectedParts = groups.get(message) ?? new Set<string>();
+    if (match) affectedParts.add(match[1]);
+    groups.set(message, affectedParts);
+  }
+  return [...groups].map(([message, affectedParts]) => ({ message, affectedParts: [...affectedParts] }));
+}
+
 function toolpathPoints(path: Toolpath): [number, number][] {
   if (path.center && path.radius != null) {
     if (path.radius <= 0) return [path.center];
@@ -205,6 +219,78 @@ function toolpathPassCount(path: Toolpath, sheet: Sheet, grooveDepth: number, pr
   return tool && tool.maxStepDown > 0 ? Math.max(1, Math.ceil(depth / tool.maxStepDown)) : 0;
 }
 
+function buildGeometryPreviewMoves(
+  backplotMoves: BackplotMove[],
+  paths: Toolpath[],
+  sheet: Sheet,
+  profile: NonNullable<Settings["machineProfiles"]>[number],
+  grooveDepth: number,
+  passCounts: number[],
+  startPoint: [number, number],
+): CncSimMove[] {
+  const moves: CncSimMove[] = [];
+  const clearanceZ = Math.max(5, Math.min(20, sheet.thickness));
+  let position: CncSimMove["from"] = [startPoint[0], startPoint[1], clearanceZ];
+  const append = (
+    kind: CncSimMove["kind"],
+    from: CncSimMove["from"],
+    to: CncSimMove["to"],
+    path: Toolpath,
+    passNumber: number,
+    totalPasses: number,
+  ) => {
+    const distanceMm = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+    if (distanceMm <= 1e-6) return;
+    moves.push({
+      lineNumber: moves.length + 1,
+      kind,
+      operationKind: path.kind,
+      operationId: path.id,
+      toolNumber: path.toolNumber,
+      toolDiameter: path.toolDiameter,
+      passNumber,
+      totalPasses,
+      from: [...from],
+      to: [...to],
+      feedRate: profile.tools.find((tool) => tool.toolNumber === path.toolNumber)?.feedRate ?? 0,
+      distanceMm,
+    });
+    position = [...to];
+  };
+
+  for (const move of backplotMoves) {
+    const path = paths[move.operationIndex];
+    if (!path || !move.points.length) continue;
+    const totalPasses = Math.max(1, passCounts[move.operationIndex] ?? 1);
+    if (move.kind === "rapid") {
+      if (position[2] < clearanceZ) {
+        append("retract", position, [position[0], position[1], clearanceZ], path, move.passNumber, totalPasses);
+      }
+      const target = move.points.at(-1)!;
+      append("rapid", position, [target[0], target[1], clearanceZ], path, move.passNumber, totalPasses);
+      continue;
+    }
+
+    const first = move.points[0];
+    if (position[2] < clearanceZ) {
+      append("retract", position, [position[0], position[1], clearanceZ], path, move.passNumber, totalPasses);
+    }
+    append("rapid", position, [first[0], first[1], clearanceZ], path, move.passNumber, totalPasses);
+    append("rapid", position, [first[0], first[1], 0], path, move.passNumber, totalPasses);
+    const configuredDepth = path.depth ?? (path.kind === "groove" ? grooveDepth : sheet.thickness);
+    const depth = Math.max(0.1, Math.min(sheet.thickness, Number.isFinite(configuredDepth) ? configuredDepth : sheet.thickness));
+    const passDepth = depth * (move.passNumber / totalPasses);
+    const cutZ = -passDepth;
+    append("plunge", position, [first[0], first[1], cutZ], path, move.passNumber, totalPasses);
+    for (let pointIndex = 1; pointIndex < move.points.length; pointIndex++) {
+      const point = move.points[pointIndex];
+      append("cut", position, [point[0], point[1], cutZ], path, move.passNumber, totalPasses);
+    }
+    append("retract", position, [position[0], position[1], clearanceZ], path, move.passNumber, totalPasses);
+  }
+  return moves;
+}
+
 function outlineForSheet(placed: PlacedPart, margin: number): [number, number][] {
   return placedOutline(placed).map(([x, y]) => [x + placed.x + margin, y + placed.y + margin]);
 }
@@ -231,7 +317,8 @@ export function CncTab({
   cutListOverrides?: CutListOverrides;
 }) {
   const parts = useMemo(
-    () => allPartsMerged(cabinets, settings, grain, panels, rotation, skipNest, sizeOverride, cutListOverrides),
+    () => allPartsMerged(cabinets, settings, grain, panels, rotation, skipNest, sizeOverride, cutListOverrides)
+      .map((part, index) => Number.isFinite(part.partNumber) ? part : { ...part, partNumber: index + 1 }),
     [cabinets, settings, grain, panels, rotation, skipNest, sizeOverride, cutListOverrides],
   );
   const [nestProgress, setNestProgress] = useState<NestRunProgress>(EMPTY_NEST_PROGRESS);
@@ -428,7 +515,7 @@ export function CncTab({
           groupKey={activeGroup.key}
           focusPartIndex={partTarget?.groupKey === activeGroup.key && partTarget.sheetIndex === activeSheetIndex ? partTarget.partIndex : null}
           startNodePreferences={startNodePreferences}
-          onRememberStartNode={(key, node) => setStartNodePreferences((current) => ({ ...current, [key]: node }))}
+          onRememberStartNodes={(updates) => setStartNodePreferences((current) => ({ ...current, ...updates }))}
         />
       )}
 
@@ -441,7 +528,7 @@ export function CncTab({
       )}
 
       <div className="shrink-0 border-t border-slate-200 dark:border-white/[0.08] bg-slate-50/90 dark:bg-[#09101a] px-3 py-1.5 text-[10px] leading-snug text-ink-400">
-        CNC nesting uses origin-packed placements ({NEST_ORIGIN_EDGE_CLEARANCE}mm on X0/Y0 clamp edge, {NEST_OTHER_EDGE_CLEARANCE}mm or margin elsewhere). All G-code outputs operate strictly in millimeters (G21). Verify sheet seal, clamps, tooling, stock, RPM, and work origin before cycle start.
+        CNC nesting uses origin-packed placements ({NEST_ORIGIN_EDGE_CLEARANCE}mm on X0/Y0 clamp edge, {NEST_OTHER_EDGE_CLEARANCE}mm or margin elsewhere). CNC coordinates are millimeters; Syntec vacuum is manual. Verify sheet, clamps, tooling, stock, RPM, and work origin before cycle start.
       </div>
     </div>
   );
@@ -463,7 +550,7 @@ function SheetCncSimulation({
   groupKey,
   focusPartIndex,
   startNodePreferences,
-  onRememberStartNode,
+  onRememberStartNodes,
 }: {
   sheet: Sheet;
   allSheets: Sheet[];
@@ -480,7 +567,7 @@ function SheetCncSimulation({
   groupKey: string;
   focusPartIndex: number | null;
   startNodePreferences: Record<string, number>;
-  onRememberStartNode: (key: string, node: number) => void;
+  onRememberStartNodes: (updates: Record<string, number>) => void;
 }) {
   const isDark = useUiTheme() === "dark";
   const simCfg = settings.cncSimulation;
@@ -492,66 +579,75 @@ function SheetCncSimulation({
   const [holdDownMode, setHoldDownMode] = useState<CncHoldDownMode>(() => simCfg.holdDownMode ?? "tabs");
   const [onionSkinMm, setOnionSkinMm] = useState<number>(() => simCfg.onionSkinMm ?? 0.5);
   const [useCannedDrill, setUseCannedDrill] = useState<boolean>(() => simCfg.useCannedDrill ?? false);
-  const [vacuumControl, setVacuumControl] = useState<boolean>(() => simCfg.vacuumControl ?? true);
+  const [vacuumControl, setVacuumControl] = useState<boolean>(() => simCfg.vacuumControl ?? false);
   const [parkMode, setParkMode] = useState<CncParkMode>(() => simCfg.parkMode ?? "safe-z");
   const [optimizeRapids, setOptimizeRapids] = useState<boolean>(() => simCfg.optimizeRapids ?? true);
   const [viewMode, setViewMode] = useState<"2d" | "3d">(() => simCfg.viewMode ?? "2d");
   const isBottomRefPost = postController === "syntec-atc" || postController === "artcam-atc";
+  const [machineHomeX, setMachineHomeX] = useState(simCfg.machineHomeX ?? 0);
+  const [machineHomeY, setMachineHomeY] = useState(simCfg.machineHomeY ?? 3000);
+  const [machineParkZ, setMachineParkZ] = useState(simCfg.machineParkZ ?? 100);
 
   const [safeZ, setSafeZ] = useState(() => simCfg.safeZ > sheet.thickness
     ? simCfg.safeZ
     : Math.max(DEFAULT_SETTINGS.cncSimulation.safeZ, sheet.thickness + 1));
   const [origin, setOrigin] = useState<WorkOrigin>(simCfg.origin);
-  const [screwHolesEnabled, setScrewHolesEnabled] = useState(true);
-  const screwHoleDepth = ATC_T5_CLAMP_HOLE_DEPTH;
-  const [screwDrillVerified, setScrewDrillVerified] = useState(true);
+  const [screwHolesEnabled, setScrewHolesEnabled] = useState(false);
+  const [screwHoleDepth, setScrewHoleDepth] = useState(() =>
+    Math.min(ATC_CLAMP_HOLE_DEFAULT_DEPTH, Math.max(0.1, sheet.thickness - 0.1)),
+  );
+  const clampDrillTools = useMemo(
+    () => profile.tools.filter((tool) => tool.enabled && tool.kind === "drill" && Math.abs(tool.diameter - ATC_CLAMP_HOLE_DIAMETER) <= 0.1),
+    [profile.tools],
+  );
+  const [screwHoleToolNumber, setScrewHoleToolNumber] = useState(clampDrillTools[0]?.toolNumber ?? 0);
+  const [screwDrillVerified, setScrewDrillVerified] = useState(false);
+  const [applyStartNodeToSimilar, setApplyStartNodeToSimilar] = useState(false);
   const [grooveDepth, setGrooveDepth] = useState(simCfg.grooveDepth);
   const [tabCount, setTabCount] = useState(simCfg.tabCount);
   const [tabWidth, setTabWidth] = useState(simCfg.tabWidth);
   const [tabThickness, setTabThickness] = useState(simCfg.tabThickness);
   const [partOrderBySheet, setPartOrderBySheet] = useState<Record<number, number[]>>({});
   const [layoutBySheet, setLayoutBySheet] = useState<Record<number, Record<number, { x: number; y: number }>>>({});
-  const partLayout = layoutBySheet[sheet.index] ?? {};
+  const partLayout = layoutBySheet[sheet.index] ?? EMPTY_PART_LAYOUT;
   const placedSheet = useMemo(() => ({
     ...sheet,
     placed: sheet.placed.map((placed, index) => partLayout[index] ? { ...placed, ...partLayout[index] } : placed),
   }), [sheet, partLayout]);
-  const screwHoles = useMemo(() => screwHolesEnabled
-    ? cncSheetClampHoleLocations(placedSheet, margin, 5, Math.max(5, partClearance), origin, clampAxis).map(([x, y]) => ({
-      x, y, diameter: 5, depth: screwHoleDepth, toolNumber: 5,
+  const screwHoles = useMemo(() => screwHolesEnabled && screwHoleToolNumber > 0
+    ? cncSheetClampHoleLocations(placedSheet, margin, ATC_CLAMP_HOLE_DIAMETER, Math.max(5, partClearance), origin, clampAxis).map(([x, y]) => ({
+      x, y, diameter: ATC_CLAMP_HOLE_DIAMETER, depth: screwHoleDepth, toolNumber: screwHoleToolNumber,
     }))
-    : [], [screwHolesEnabled, placedSheet, margin, partClearance, origin, clampAxis, screwHoleDepth]);
+    : [], [screwHolesEnabled, screwHoleToolNumber, placedSheet, margin, partClearance, origin, clampAxis, screwHoleDepth]);
   const defaultPartOrder = useMemo(
     () => cncSheetPartOrder(placedSheet, screwHoles.map((hole) => [hole.x, hole.y]), margin),
     [placedSheet, screwHoles, margin],
   );
-  const partOrder = partOrderBySheet[sheet.index] ?? defaultPartOrder;
+  const partOrder = postController === "syntec-atc" ? defaultPartOrder : partOrderBySheet[sheet.index] ?? defaultPartOrder;
   const defaultStartNodes = useMemo(
     () => cncSheetDefaultStartNodes(placedSheet, profile, margin, partOrder),
     [placedSheet, profile, margin, partOrder],
   );
-  const lastPartIndex = partOrder.at(-1);
   const startNodesByPart = useMemo(() => Object.fromEntries(placedSheet.placed.map((placed, index) => [
     index,
-    index === lastPartIndex
-      ? defaultStartNodes[index] ?? 0
-      : startNodePreferences[`${groupKey}:${partStartPreferenceKey(placed.part)}`] ??
-        startNodePreferences[`${groupKey}:similar:${partStartSimilarityPreferenceKey(placed.part)}`] ??
-        defaultStartNodes[index] ?? 0,
-  ])), [placedSheet, groupKey, startNodePreferences, defaultStartNodes, lastPartIndex]);
+    startNodePreferences[`${groupKey}:${partStartPreferenceKey(placed.part)}`] ??
+      startNodePreferences[`${groupKey}:similar:${partStartSimilarityPreferenceKey(placed.part)}`] ??
+      defaultStartNodes[index] ?? 0,
+  ])), [placedSheet, groupKey, startNodePreferences, defaultStartNodes]);
   const cutSequenceByPart = useMemo(
     () => new Map(partOrder.map((partIndex, orderIndex) => [partIndex, orderIndex + 1])),
     [partOrder],
   );
   const cncProfile = profile;
   const [spindleRpm, setSpindleRpm] = useState(profile.spindleSpeed);
-  const [rpmVerified, setRpmVerified] = useState(profile.spindleSpeedConfigured);
+  const [rpmVerified, setRpmVerified] = useState(false);
   const [progress, setProgress] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(simCfg.playbackSpeed);
   const [zoom, setZoom] = useState(1);
   const [fullSheetOpen, setFullSheetOpen] = useState(false);
+  const [full3DOpen, setFull3DOpen] = useState(false);
   const [fullSheetZoom, setFullSheetZoom] = useState(1);
   const sheetSvgRef = useRef<SVGSVGElement>(null);
   const fullSheetRef = useRef<HTMLDivElement>(null);
@@ -604,11 +700,11 @@ function SheetCncSimulation({
   }, [toolNumbers, artcamToolNumber, profile.activeCutToolNumber]);
 
   const invalidPaths = paths.filter((path) => !hasRenderableToolpath(path));
-  const visiblePaths = paths.filter((path) => hasRenderableToolpath(path)).filter((path) => {
+  const visiblePaths = useMemo(() => paths.filter((path) => hasRenderableToolpath(path)).filter((path) => {
     const ownerIndex = Number(path.id.match(/^part-(\d+)-/)?.[1] ?? 0) - 1;
     return visibleKinds[path.kind] && (path.id.startsWith("sheet-screw-hole-") || focusBoard === null || ownerIndex === focusBoard) &&
       (toolFilter === "all" || path.toolNumber === toolFilter);
-  });
+  }), [paths, visibleKinds, focusBoard, toolFilter]);
   const simulationPaths = visiblePaths;
   const setup: ToolpathSetup = {
     stockWidth: placedSheet.sheetW,
@@ -621,7 +717,7 @@ function SheetCncSimulation({
   const configuredProfile = {
     ...cncProfile,
     spindleSpeed: spindleRpm,
-    spindleSpeedConfigured: rpmVerified,
+    spindleSpeedConfigured: cncProfile.spindleSpeedConfigured,
     tools: cncProfile.tools.map((tool) => ({ ...tool, spindleSpeed: spindleRpm })),
   };
   const postProfile = { ...configuredProfile, controller: postController };
@@ -646,23 +742,35 @@ function SheetCncSimulation({
     useCannedDrill,
     vacuumControl,
     parkMode,
-    optimizeRapids,
+    optimizeRapids: postController === "syntec-atc" ? false : optimizeRapids,
+    machineHomeX,
+    machineHomeY,
+    machineParkZ,
   };
   const generatedCnc = useMemo(
     () => generateCncSheetProgram(placedSheet, postProfile, setup, options, unplacedCount),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [placedSheet, postController, artcamToolNumber, spindleRpm, rpmVerified, safeZ, origin, grooveDepth, tabCount, tabWidth, tabThickness, margin, partOrder, startNodesByPart, screwHoles, screwHolesEnabled, partClearance, unplacedCount, workOffset, rampEnabled, rampLengthMm, holdDownMode, onionSkinMm, useCannedDrill, vacuumControl, parkMode, optimizeRapids, profileSignature],
+    [placedSheet, postController, artcamToolNumber, spindleRpm, rpmVerified, safeZ, origin, grooveDepth, tabCount, tabWidth, tabThickness, margin, partOrder, startNodesByPart, screwHoles, screwHolesEnabled, partClearance, unplacedCount, workOffset, rampEnabled, rampLengthMm, holdDownMode, onionSkinMm, useCannedDrill, vacuumControl, parkMode, optimizeRapids, machineHomeX, machineHomeY, machineParkZ, profileSignature],
   );
-  const screwToolIssues = screwHolesEnabled && !screwDrillVerified
-    ? ["Confirm T5 is physically installed as the Ø5mm screw drill before exporting."]
-    : [];
-  const cnc = nestingRunning
+  const screwToolIssues = screwHolesEnabled && !clampDrillTools.some((tool) => tool.toolNumber === screwHoleToolNumber)
+    ? [`Choose an enabled Ø${ATC_CLAMP_HOLE_DIAMETER}mm drill in the machine profile before adding clamp holes.`]
+    : screwHolesEnabled && (!Number.isFinite(screwHoleDepth) || screwHoleDepth <= 0 || screwHoleDepth >= sheet.thickness)
+      ? ["Clamp-hole depth must be greater than zero and less than the stock thickness."]
+    : screwHolesEnabled && !screwDrillVerified
+      ? ["Confirm the selected clamp drill and shallow hole depth against the physical setup before exporting."]
+      : [];
+  const cncBase = nestingRunning
     ? { program: "", issues: ["Nesting is recalculating; wait for the sheet layout to finish before exporting."], moves: [] as CncSimMove[] }
     : invalidPaths.length
     ? { program: "", issues: [...generatedCnc.issues, `Backplot blocked: invalid geometry in ${invalidPaths.map((path) => path.id).join(", ")}.`], moves: [] as CncSimMove[] }
     : screwToolIssues.length
     ? { program: "", issues: [...new Set([...generatedCnc.issues, ...screwToolIssues])], moves: [] as CncSimMove[] }
     : generatedCnc;
+  const cnc = rpmVerified ? cncBase : {
+    ...cncBase,
+    issues: [...new Set([...cncBase.issues, "Verify the spindle RPM against the actual machine/controller before exporting."])],
+  };
+  const cncIssueGroups = summarizeCncIssues(cnc.issues);
 
   const simMoves = useMemo(
     () => (cnc.moves ?? []).filter((m) =>
@@ -723,8 +831,20 @@ function SheetCncSimulation({
   }, [simMoves, simTimeline, progress]);
 
   const startPoint: [number, number] = [origin.includes("right") ? sheet.sheetW : 0, origin.includes("top") ? sheet.sheetH : 0];
-  const simulationPassCounts = simulationPaths.map((path) => toolpathPassCount(path, placedSheet, grooveDepth, cncProfile));
+  const simulationPassCounts = useMemo(
+    () => simulationPaths.map((path) => toolpathPassCount(path, placedSheet, grooveDepth, cncProfile)),
+    [simulationPaths, placedSheet, grooveDepth, cncProfile],
+  );
   const backplot = buildBackplot(simulationPaths, progress, startPoint, simulationPassCounts, origin);
+  const geometryBackplotMoves = useMemo(
+    () => buildBackplot(simulationPaths, 0, startPoint, simulationPassCounts, origin).moves,
+    [simulationPaths, simulationPassCounts, startPoint[0], startPoint[1], origin],
+  );
+  const geometryPreviewMoves = useMemo(
+    () => buildGeometryPreviewMoves(geometryBackplotMoves, simulationPaths, placedSheet, cncProfile, grooveDepth, simulationPassCounts, startPoint),
+    [geometryBackplotMoves, simulationPaths, placedSheet, cncProfile, grooveDepth, simulationPassCounts, startPoint[0], startPoint[1]],
+  );
+  const threeDMoves = cnc.program ? simMoves : geometryPreviewMoves;
   const useSimBackplot = simMoves.length > 0 && activeSimState !== null;
   const toolPosition: [number, number] | null = useSimBackplot
     ? [activeSimState.pos3d[0], activeSimState.pos3d[1]]
@@ -763,6 +883,15 @@ function SheetCncSimulation({
     const tool = profile.tools.find((candidate) => candidate.toolNumber === path.toolNumber)!;
     return sum + (pathLength(path) * simulationPassCounts[index] / tool.feedRate) * 60;
   }, 0) : null;
+  const estimateUnavailableReason = simulationPaths.length === 0
+    ? "No paths"
+    : simulationPassCounts.some((count) => count <= 0) ? "Set step-down" : "Set feeds";
+  const activePassCount = useSimBackplot
+    ? activeSimState?.activeMove.totalPasses ?? 0
+    : simulationPassCounts[backplot.activeOperationIndex] ?? 0;
+  const activePassNumber = useSimBackplot
+    ? activeSimState?.activeMove.passNumber ?? 0
+    : backplot.activePassNumber;
   const operationAt = (index: number) => {
     const op = simulationPaths[index];
     if (op && useSimBackplot) {
@@ -871,8 +1000,21 @@ function SheetCncSimulation({
   const setPartStartNode = (partIndex: number, nodeIndex: number) => {
     const placed = placedSheet.placed[partIndex];
     if (!placed) return;
-    onRememberStartNode(`${groupKey}:${partStartPreferenceKey(placed.part)}`, nodeIndex);
-    onRememberStartNode(`${groupKey}:similar:${partStartSimilarityPreferenceKey(placed.part)}`, nodeIndex);
+    const updates: Record<string, number> = {
+      [`${groupKey}:${partStartPreferenceKey(placed.part)}`]: nodeIndex,
+    };
+    if (applyStartNodeToSimilar) {
+      const similarityKey = partStartSimilarityPreferenceKey(placed.part);
+      updates[`${groupKey}:similar:${similarityKey}`] = nodeIndex;
+      for (const candidateSheet of allSheets) {
+        for (const candidate of candidateSheet.placed) {
+          if (partStartSimilarityPreferenceKey(candidate.part) === similarityKey) {
+            updates[`${groupKey}:${partStartPreferenceKey(candidate.part)}`] = nodeIndex;
+          }
+        }
+      }
+    }
+    onRememberStartNodes(updates);
     setAcknowledged(false);
     setBatchAcknowledged(false);
     setProgress(0);
@@ -964,6 +1106,9 @@ function SheetCncSimulation({
         parkMode,
         optimizeRapids,
         viewMode,
+        machineHomeX,
+        machineHomeY,
+        machineParkZ,
       },
     });
     setBatchExportMessage("CNC tab & post-processor settings saved for this browser profile.");
@@ -971,6 +1116,14 @@ function SheetCncSimulation({
   const exportAllSheets = () => {
     if (nestingRunning) {
       setBatchExportMessage("Batch export is blocked while nesting recalculates.");
+      return;
+    }
+    if (!rpmVerified) {
+      setBatchExportMessage("Batch export blocked: verify spindle RPM against the actual machine/controller first.");
+      return;
+    }
+    if (screwToolIssues.length) {
+      setBatchExportMessage(`Batch export blocked: ${screwToolIssues.join(" ")}`);
       return;
     }
     const files: { name: string; content: string }[] = [];
@@ -987,13 +1140,14 @@ function SheetCncSimulation({
           startNodePreferences[`${groupKey}:similar:${partStartSimilarityPreferenceKey(placed.part)}`];
         return node == null ? [] : [[index, node]];
       }));
-      const candidateScrewHoles = screwHolesEnabled
-        ? cncSheetClampHoleLocations(candidateSheet, margin, 5, Math.max(5, partClearance), origin, clampAxis).map(([x, y]) => ({
-          x, y, diameter: 5, depth: screwHoleDepth, toolNumber: 5,
+      const candidateScrewHoles = screwHolesEnabled && screwHoleToolNumber > 0
+        ? cncSheetClampHoleLocations(candidateSheet, margin, ATC_CLAMP_HOLE_DIAMETER, Math.max(5, partClearance), origin, clampAxis).map(([x, y]) => ({
+          x, y, diameter: ATC_CLAMP_HOLE_DIAMETER, depth: screwHoleDepth, toolNumber: screwHoleToolNumber,
         }))
         : [];
-      const candidateOrder = partOrderBySheet[candidate.index] ??
-        cncSheetPartOrder(candidateSheet, candidateScrewHoles.map((hole) => [hole.x, hole.y]), margin);
+      const candidateOrder = postController === "syntec-atc"
+        ? cncSheetPartOrder(candidateSheet, candidateScrewHoles.map((hole) => [hole.x, hole.y]), margin)
+        : partOrderBySheet[candidate.index] ?? cncSheetPartOrder(candidateSheet, candidateScrewHoles.map((hole) => [hole.x, hole.y]), margin);
       const candidateOptions = {
         ...options,
         partOrder: candidateOrder,
@@ -1073,18 +1227,23 @@ function SheetCncSimulation({
   }, [fullSheetOpen, fullSheetZoom, progress]);
 
   useEffect(() => {
-    if (!fullSheetOpen) return;
+    if (!fullSheetOpen && !full3DOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setFullSheetOpen(false);
+      if (event.key === "Escape") {
+        setFullSheetOpen(false);
+        setFull3DOpen(false);
+        setPlaying(false);
+      }
     };
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [fullSheetOpen]);
+  }, [fullSheetOpen, full3DOpen]);
 
   useEffect(() => {
     setAcknowledged(false);
+    setBatchAcknowledged(false);
     setSpindleRpm(profile.spindleSpeed);
-    setRpmVerified(profile.spindleSpeedConfigured);
+    setRpmVerified(false);
   }, [profileSignature]);
 
   const toggleKind = (kind: Toolpath["kind"]) => {
@@ -1106,7 +1265,7 @@ function SheetCncSimulation({
           <span className="rounded-[3px] border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-white/[0.03] px-1.5 py-0.5 text-ink-200">{sheet.placed.length} boards</span>
           <span className="rounded-[3px] border border-sky-500/30 dark:border-sky-400/25 bg-sky-50 dark:bg-sky-400/[0.08] px-1.5 py-0.5 text-sky-800 dark:text-sky-200">{(sheet.util * 100).toFixed(1)}% used</span>
           <span className={`rounded-[3px] border px-1.5 py-0.5 ${cnc.issues.length ? "border-red-500/35 dark:border-red-400/25 bg-red-50 dark:bg-red-400/[0.08] text-red-700 dark:text-red-200" : "border-teal-500/35 dark:border-teal-400/25 bg-teal-50 dark:bg-teal-400/[0.08] text-teal-800 dark:text-teal-200"}`}>
-            {cnc.issues.length ? `${cnc.issues.length} checks blocked` : "Ready to review"}
+            {cnc.issues.length ? `Not ready · ${cncIssueGroups.length} blocker${cncIssueGroups.length === 1 ? "" : "s"}` : "Ready to review"}
           </span>
         </div>
       </div>
@@ -1116,17 +1275,19 @@ function SheetCncSimulation({
         {/* Left CAM Inspector & Program Rail */}
         <aside className="lg:w-[375px] xl:w-[405px] shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-white/[0.08] bg-slate-50/60 dark:bg-[#09101a] overflow-y-auto divide-y divide-slate-200 dark:divide-white/[0.08]">
           {/* Section 1: Machine Setup, Post-Processor & Milling Strategies */}
-          <details open className="group">
+          <details className="group">
             <summary className="cad-prop-header cursor-pointer list-none [&::-webkit-details-marker]:hidden">
               <span className="flex items-center gap-1.5">
                 <ChevronDown size={12} className="text-ink-400 transition-transform group-open:rotate-180" />
-                Machine, Post &amp; Cut Strategy
+                Machine &amp; Safety Setup
               </span>
-              <span className="font-mono text-[10px] font-normal text-ink-400">G21 mm · Z{safeZ}</span>
+              <span className="max-w-[210px] truncate text-right font-mono text-[10px] font-normal text-ink-400">
+                {`${postController === "syntec-atc" ? "Syntec" : cncProgramFormatLabel(postController)} · T${profile.activeCutToolNumber} · ${spindleRpm > 0 ? `${Math.round(spindleRpm)} RPM` : "RPM unset"} · Z${safeZ}`}
+              </span>
             </summary>
             <div className="p-2.5 space-y-2.5 bg-white dark:bg-[#0b121e]">
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                <label className="col-span-2 sm:col-span-3 text-[9.5px] text-ink-400">Post-processor (mm / G21)
+                <label className="col-span-2 sm:col-span-3 text-[9.5px] text-ink-400">Post-processor (metric units)
                   <select className="inp mt-1 !py-1 text-[10px]" value={postController} onChange={(event) => {
                     const next = event.target.value as CncController;
                     setPostController(next);
@@ -1203,12 +1364,19 @@ function SheetCncSimulation({
                   </select>
                 </label>
                 <label className="text-[9.5px] text-ink-400">End park
-                  <select className="inp mt-1 !py-1 text-[10px]" value={parkMode} onChange={(event) => { setParkMode(event.target.value as CncParkMode); setAcknowledged(false); setBatchAcknowledged(false); }}>
+                  <select className="inp mt-1 !py-1 text-[10px]" value={parkMode} disabled={postController === "syntec-atc"} onChange={(event) => { setParkMode(event.target.value as CncParkMode); setAcknowledged(false); setBatchAcknowledged(false); }}>
                     <option value="safe-z">Safe Z</option>
                     <option value="g28">G28 Home Z</option>
                     <option value="g53-z0">G53 Z0</option>
                   </select>
                 </label>
+                {postController === "syntec-atc" && (
+                  <>
+                    {field("Home X (mm)", machineHomeX, setMachineHomeX, -100000)}
+                    {field("Home Y (mm)", machineHomeY, setMachineHomeY, -100000)}
+                    {field("Park Z (mm)", machineParkZ, setMachineParkZ, sheet.thickness + 0.1)}
+                  </>
+                )}
               </div>
               <div className="rounded-[4px] border border-slate-200 dark:border-white/[0.07] bg-slate-50/80 dark:bg-black/20 p-2 space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1230,15 +1398,20 @@ function SheetCncSimulation({
                     onChange={(e) => { setUseCannedDrill(e.target.checked); setAcknowledged(false); setBatchAcknowledged(false); }} />
                   Canned drill cycles (G81 / G83 peck)
                 </label>
-                <label className="flex items-center gap-1.5 text-[9.5px] text-ink-200">
-                  <input type="checkbox" className="chk !h-3 !w-3" checked={vacuumControl}
-                    onChange={(e) => { setVacuumControl(e.target.checked); setAcknowledged(false); setBatchAcknowledged(false); }} />
-                  Vacuum / dust hood output (M8 / M9)
-                </label>
+                {postController === "syntec-atc" ? (
+                  <p className="text-[9.5px] text-cyan-800 dark:text-cyan-200">Syntec vacuum is manual: this post never emits M8/M9.</p>
+                ) : (
+                  <label className="flex items-center gap-1.5 text-[9.5px] text-ink-200">
+                    <input type="checkbox" className="chk !h-3 !w-3" checked={vacuumControl}
+                      onChange={(e) => { setVacuumControl(e.target.checked); setAcknowledged(false); setBatchAcknowledged(false); }} />
+                    Vacuum / dust hood output (M8 / M9)
+                  </label>
+                )}
                 <label className="flex items-center gap-1.5 text-[9.5px] text-ink-200">
                   <input type="checkbox" className="chk !h-3 !w-3" checked={optimizeRapids}
+                    disabled={postController === "syntec-atc"}
                     onChange={(e) => { setOptimizeRapids(e.target.checked); setAcknowledged(false); setBatchAcknowledged(false); }} />
-                  Nearest-neighbor rapid travel optimization
+                  {postController === "syntec-atc" ? "Rapid optimization off to preserve piece-number order" : "Nearest-neighbor rapid travel optimization"}
                 </label>
               </div>
               <p className="text-[9px] text-ink-500 leading-snug">
@@ -1248,7 +1421,7 @@ function SheetCncSimulation({
               </p>
               {profile.operationToolingId === ATC_OPERATION_TOOLING_RULES_ID && (
                 <p className="rounded-[4px] border border-sky-500/30 dark:border-sky-400/20 bg-sky-50 dark:bg-sky-400/[0.05] px-2 py-1.5 text-[9.5px] leading-snug text-sky-900 dark:text-sky-100/90">
-                  Tooling: T3 grooves (8mm); T4 profiles, drawer slots (10mm), &amp; shelf/drawer holes (12mm); T5 Ø5mm clamp holes (6mm depth). Configure feeds in Settings → Workshop.
+                  Built-in machining rules assign T5 (5mm end mill) to grooves and T4 (4mm end mill) to profiles/part features. Ø10mm clamp holes use a separately selected, verified drill—not a fixed ATC slot.
                 </p>
               )}
               <label className="flex items-start gap-2 text-[9.5px] leading-snug text-amber-900 dark:text-amber-100/85">
@@ -1259,15 +1432,40 @@ function SheetCncSimulation({
               </label>
               <div className="rounded-[4px] border border-slate-200 dark:border-white/[0.07] bg-slate-50/80 dark:bg-black/20 p-2 space-y-1.5">
                 <label className="flex items-start gap-2 text-[9.5px] leading-snug text-sky-900 dark:text-sky-100/85">
-                  <input type="checkbox" className="chk mt-0.5 !h-3 !w-3" checked={screwHolesEnabled}
+                  <input type="checkbox" className="chk mt-0.5 !h-3 !w-3" checked={screwHolesEnabled} disabled={!clampDrillTools.length}
                     onChange={(event) => { setScrewHolesEnabled(event.target.checked); setAcknowledged(false); setBatchAcknowledged(false); }} />
-                  Add Ø5mm T5 clamping holes along one X0/Y0 edge near the last-cut part ({ATC_T5_CLAMP_HOLE_DEPTH}mm depth).
+                  Add Ø{ATC_CLAMP_HOLE_DIAMETER}mm clamp holes outside the parts along the selected sheet edge.
                 </label>
+                {!clampDrillTools.length ? (
+                  <p className="pl-5 text-[9px] text-amber-800 dark:text-amber-200">No enabled Ø10mm drill is configured. Set the correct physical tool diameter/type in Settings → Workshop first.</p>
+                ) : screwHolesEnabled ? (
+                  <>
+                    <label className="ml-5 block text-[9.5px] text-ink-400">Clamp drill
+                      <select className="inp mt-1 !py-1 text-[10px]" value={screwHoleToolNumber} onChange={(event) => {
+                        setScrewHoleToolNumber(Number(event.target.value));
+                        setScrewDrillVerified(false);
+                        setAcknowledged(false);
+                        setBatchAcknowledged(false);
+                      }}>
+                        {clampDrillTools.map((tool) => <option key={tool.toolNumber} value={tool.toolNumber}>T{tool.toolNumber} · {tool.name} · Ø{tool.diameter}mm</option>)}
+                      </select>
+                    </label>
+                    <label className="ml-5 block text-[9.5px] text-ink-400">Shallow clamp depth (mm)
+                      <input className="inp mt-1 !py-1 text-[10px]" type="number" min="0.1" max={sheet.thickness - 0.1} step="0.5" value={screwHoleDepth}
+                        onChange={(event) => {
+                          setScrewHoleDepth(event.target.value === "" ? 0 : Number(event.target.value));
+                          setScrewDrillVerified(false);
+                          setAcknowledged(false);
+                          setBatchAcknowledged(false);
+                        }} />
+                    </label>
+                  </>
+                ) : null}
                 {screwHolesEnabled && (
                   <label className="flex items-start gap-2 text-[9.5px] leading-snug text-amber-900 dark:text-amber-100/85">
                     <input type="checkbox" className="chk mt-0.5 !h-3 !w-3" checked={screwDrillVerified}
                       onChange={(event) => { setScrewDrillVerified(event.target.checked); setAcknowledged(false); setBatchAcknowledged(false); }} />
-                    I physically verified T5 is installed as the Ø5mm drill.
+                    I verified the selected tool is physically Ø10mm and the depth is safe for this setup.
                   </label>
                 )}
               </div>
@@ -1279,20 +1477,20 @@ function SheetCncSimulation({
           </details>
 
           {/* Section 2: Part Position & Cut Order */}
-          <details open className="group">
+          <details className="group">
             <summary className="cad-prop-header cursor-pointer list-none [&::-webkit-details-marker]:hidden">
               <span className="flex items-center gap-1.5">
                 <ChevronDown size={12} className="text-ink-400 transition-transform group-open:rotate-180" />
                 Cut Order &amp; Part Placement
               </span>
-              <span className="font-mono text-[10px] font-normal text-ink-400">{partOrder.length} parts</span>
+              <span className="font-mono text-[10px] font-normal text-ink-400">{postController === "syntec-atc" ? "printed piece number" : "manual order"} · {partOrder.length}</span>
             </summary>
             <div className="p-2.5 space-y-2 bg-white dark:bg-[#0b121e]">
               <div className="grid grid-cols-2 gap-1.5 rounded-[4px] border border-slate-200 dark:border-white/[0.07] bg-slate-50/80 dark:bg-black/15 p-2">
                 <label className="col-span-2 text-[9.5px] text-ink-400">Rearrange part · drag on sheet or edit position
                   <select className="inp mt-1 !py-1 text-[10px]" value={focusBoard ?? 0}
                     onChange={(event) => setFocusBoard(Number(event.target.value))} aria-label="Select part to rearrange">
-                    {placedSheet.placed.map((placed, index) => <option key={`${placed.part.name}-${index}`} value={index}>{placed.part.name}</option>)}
+                    {placedSheet.placed.map((placed, index) => <option key={`${placed.part.name}-${index}`} value={index}>#{placed.part.partNumber ?? "—"} · {placed.part.name}</option>)}
                   </select>
                 </label>
                 {(() => {
@@ -1316,6 +1514,11 @@ function SheetCncSimulation({
                 })()}
               </div>
               {placementMessage && <p className="text-[9.5px] text-sky-700 dark:text-sky-200" role="status">{placementMessage}</p>}
+              <label className="flex items-start gap-1.5 px-1 text-[9px] text-ink-400">
+                <input type="checkbox" className="chk mt-0.5 !h-3 !w-3" checked={applyStartNodeToSimilar}
+                  onChange={(event) => setApplyStartNodeToSimilar(event.target.checked)} />
+                Apply a chosen start point to similar parts in this material group
+              </label>
               <div className="max-h-52 overflow-auto rounded-[4px] border border-slate-200 dark:border-white/[0.07] divide-y divide-slate-200/70 dark:divide-white/[0.05]">
                 {partOrder.map((partIndex, orderIndex) => {
                   const placed = placedSheet.placed[partIndex];
@@ -1334,20 +1537,20 @@ function SheetCncSimulation({
                       <button type="button" onClick={() => setFocusBoard((current) => current === partIndex ? null : partIndex)}
                         aria-pressed={focusBoard === partIndex} className="min-w-0 text-left">
                         <span className="flex items-center gap-1">
-                          <span className="block truncate text-[10.5px] font-medium text-ink-100">{placed.part.name}</span>
+                          <span className="block truncate text-[10.5px] font-medium text-ink-100">#{placed.part.partNumber ?? "—"} · {placed.part.name}</span>
                           {orderIndex === partOrder.length - 1 && <span className="shrink-0 rounded-[3px] border border-red-500/35 dark:border-red-400/25 bg-red-50 dark:bg-red-400/[0.06] px-1 text-[7.5px] text-red-700 dark:text-red-200">LAST</span>}
                         </span>
                         <span className="block text-[9px] text-ink-400 tabular-nums">{placed.w}×{placed.h}mm{placed.rotated ? " · rot" : ""} · {boardPaths.length} ops ({toolsForBoard.map((t) => `T${t}`).join(",")})</span>
                         {nodeCount > 0 && (
                           <span className="block text-[8.5px] text-ink-500">
-                            {orderIndex === partOrder.length - 1 ? `Node ${selectedNode + 1} · clamp fixed` : `Start Node ${selectedNode + 1}`}
+                            {`Start Node ${selectedNode + 1}`}
                           </span>
                         )}
                       </button>
                       {focusBoard === partIndex ? <Eye size={11} className="text-sky-600 dark:text-sky-300" /> : <EyeOff size={11} className="text-ink-500" />}
                       <span className="flex">
-                        <Btn size="sm" variant="ghost" className="!px-1 !py-0.5" disabled={orderIndex === 0} title={`Cut ${placed.part.name} earlier`} ariaLabel={`Move ${placed.part.name} earlier`} onClick={() => movePart(partIndex, -1)}><ChevronUp size={12} /></Btn>
-                        <Btn size="sm" variant="ghost" className="!px-1 !py-0.5" disabled={orderIndex === partOrder.length - 1} title={`Cut ${placed.part.name} later`} ariaLabel={`Move ${placed.part.name} later`} onClick={() => movePart(partIndex, 1)}><ChevronDown size={12} /></Btn>
+                        <Btn size="sm" variant="ghost" className="!px-1 !py-0.5" disabled={postController === "syntec-atc" || orderIndex === 0} title={postController === "syntec-atc" ? "Syntec follows printed piece numbers" : `Cut ${placed.part.name} earlier`} ariaLabel={`Move ${placed.part.name} earlier`} onClick={() => movePart(partIndex, -1)}><ChevronUp size={12} /></Btn>
+                        <Btn size="sm" variant="ghost" className="!px-1 !py-0.5" disabled={postController === "syntec-atc" || orderIndex === partOrder.length - 1} title={postController === "syntec-atc" ? "Syntec follows printed piece numbers" : `Cut ${placed.part.name} later`} ariaLabel={`Move ${placed.part.name} later`} onClick={() => movePart(partIndex, 1)}><ChevronDown size={12} /></Btn>
                       </span>
                     </div>
                   );
@@ -1400,12 +1603,27 @@ function SheetCncSimulation({
             <div className="p-2.5 space-y-2 bg-white dark:bg-[#0b121e]">
               {cnc.issues.length > 0 && (
                 <div className="rounded-[4px] border border-red-500/35 bg-red-50 dark:bg-red-400/[0.06] p-2 space-y-1" role="alert" aria-label="Sheet G-code export checks">
-                  {cnc.issues.map((message) => <p key={message} className="text-[9.5px] text-red-700 dark:text-red-300">BLOCKED · {message}</p>)}
+                  <p className="text-[9.5px] font-semibold text-red-800 dark:text-red-200">
+                    Not ready · {cncIssueGroups.length} issue type{cncIssueGroups.length === 1 ? "" : "s"}
+                  </p>
+                  {cncIssueGroups.map(({ message, affectedParts }) => (
+                    <div key={message}>
+                      <p className="text-[9.5px] text-red-700 dark:text-red-300">
+                        BLOCKED · {message}{affectedParts.length ? ` · affects ${affectedParts.length} part${affectedParts.length === 1 ? "" : "s"}` : ""}
+                      </p>
+                      {affectedParts.length > 0 && (
+                        <details className="ml-3 text-[9px] text-red-700/80 dark:text-red-300/80">
+                          <summary className="cursor-pointer">Show affected parts</summary>
+                          <p>{affectedParts.join(", ")}</p>
+                        </details>
+                      )}
+                    </div>
+                  ))}
                 </div>
               )}
               <label className="flex items-start gap-2 text-[9.5px] leading-snug text-amber-900 dark:text-amber-100/85">
                 <input type="checkbox" className="chk mt-0.5 !h-3 !w-3" checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} />
-                I verified the {postController} post, sheet placement, work offset ({workOffset}), tools, vacuum seal and clamps; I will backplot and air-run this sheet first.
+                I checked the {postController} post, sheet placement, work offset ({workOffset}), tools, safe Z, home/park coordinates, and hold-down/clamp setup; I will backplot and air-run this sheet first.
               </label>
               <label className="flex items-start gap-2 text-[9.5px] leading-snug text-amber-900 dark:text-amber-100/85">
                 <input type="checkbox" className="chk mt-0.5 !h-3 !w-3" checked={batchAcknowledged}
@@ -1413,13 +1631,13 @@ function SheetCncSimulation({
                 I checked every sheet layout, vacuum area, and screw-hole location for batch export.
               </label>
               <div className="flex flex-wrap items-center gap-1.5">
-                <Btn size="sm" variant="primary" disabled={!cnc.program || !acknowledged} title={cnc.issues[0] ?? "Download selected sheet G-code"} onClick={() => {
+                <Btn size="sm" variant="primary" disabled={!cnc.program || cnc.issues.length > 0 || !acknowledged} title={cnc.issues[0] ?? "Download selected sheet G-code"} onClick={() => {
                   const filename = `${sheet.material}-${sheet.thickness}mm-sheet-${sheet.index + 1}-${postController}`.replace(/[^\w.-]+/g, "_");
                   downloadRaw(`${filename}${cncProgramExtension(postController)}`, cnc.program, "text/plain");
                 }}><Download size={11} /> Download sheet</Btn>
-                <Btn size="sm" disabled={!batchAcknowledged} title="Download validated toolpaths for every sheet in this group"
+                <Btn size="sm" disabled={!rpmVerified || !batchAcknowledged} title="Download validated toolpaths for every sheet in this group"
                   onClick={exportAllSheets}><Download size={11} /> All {allSheets.length} sheets</Btn>
-                <Btn size="sm" variant="ghost" disabled={!cnc.program} onClick={() => void copyProgram()}>
+                <Btn size="sm" variant="ghost" disabled={!cnc.program || cnc.issues.length > 0} onClick={() => void copyProgram()}>
                   {copyMessage.startsWith("Program copied") ? <Check size={11} /> : <Clipboard size={11} />} Copy
                 </Btn>
                 <Btn size="sm" variant="ghost" disabled={!cnc.program} onClick={() => setShowLineNumbers((value) => !value)}>
@@ -1476,6 +1694,16 @@ function SheetCncSimulation({
 
         {/* Right Center CAM Simulation Viewport & Playback Deck */}
         <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+          {!cnc.program && (
+            <div className="shrink-0 border-b border-amber-500/30 bg-amber-50 px-3 py-1.5 text-[10px] text-amber-900 dark:border-amber-400/20 dark:bg-amber-400/[0.06] dark:text-amber-100" role="status">
+              <strong>Geometry preview only.</strong> The 2D/3D path is not a G-code backplot; export stays blocked until setup checks pass.
+            </div>
+          )}
+          {cnc.program && !rpmVerified && (
+            <div className="shrink-0 border-b border-amber-500/30 bg-amber-50 px-3 py-1.5 text-[10px] text-amber-900 dark:border-amber-400/20 dark:bg-amber-400/[0.06] dark:text-amber-100" role="status">
+              G-code backplot is available for review. Export and copy stay locked until you verify the spindle RPM against the machine.
+            </div>
+          )}
           {/* Viewport Filter, View Mode & Sheet Pagination Toolbar */}
           <div className="cad-toolbar shrink-0 justify-between">
             <div className="flex flex-wrap items-center gap-1">
@@ -1560,23 +1788,35 @@ function SheetCncSimulation({
                   <Btn size="sm" variant="default" title="Magnify full sheet" onClick={() => { setPlaying(false); setFullSheetZoom(1); setFullSheetOpen(true); }}><Eye size={12} /> Full sheet</Btn>
                 </>
               )}
+              {viewMode === "3d" && (
+                <Btn size="sm" variant="default" title="Open full-screen 3D preview" ariaLabel="Open full-screen 3D preview"
+                  onClick={() => { setPlaying(false); setFull3DOpen(true); }}>
+                  <Maximize2 size={12} /> Full screen
+                </Btn>
+              )}
             </div>
           </div>
 
           {/* Viewport Content: 2D SVG Canvas or 3D Material Cut Preview */}
           <div className="flex-1 min-h-0 overflow-auto blueprint-grid p-2 flex flex-col items-center justify-center">
             {viewMode === "3d" ? (
-              <CncCut3DCanvas
-                sheet={placedSheet}
-                margin={margin}
-                moves={simMoves}
-                progress={progress}
-                playing={playing}
-                theme={isDark ? "dark" : "light"}
-                screwHoles={screwHoles}
-                activeToolDiameter={activeTool?.diameter ?? 6}
-                originCorner={origin}
-              />
+              full3DOpen ? (
+                <div className="flex min-h-[300px] w-full flex-1 items-center justify-center rounded-[4px] border border-slate-200 dark:border-white/[0.08] bg-slate-100/70 dark:bg-[#060a10]/70 text-xs text-ink-400">
+                  3D preview is open in full-screen mode.
+                </div>
+              ) : (
+                <CncCut3DCanvas
+                  sheet={placedSheet}
+                  margin={margin}
+                  moves={threeDMoves}
+                  progress={progress}
+                  playing={playing}
+                  theme={isDark ? "dark" : "light"}
+                  screwHoles={screwHoles}
+                  activeToolDiameter={cutTool?.diameter ?? 6}
+                  originCorner={origin}
+                />
+              )
             ) : (
             <svg
               ref={sheetSvgRef}
@@ -1637,7 +1877,7 @@ function SheetCncSimulation({
                         fill={CUT_SWEEP_COLOR} fillOpacity="0.22" stroke="#86efac" strokeWidth="0.35" />}
                       <circle cx={path.center[1]} cy={path.center[0]} r={showToolEnvelope ? path.toolDiameter / 2 : 1.2 / scale}
                         fill={color} fillOpacity="0.92" stroke={color} strokeWidth={showToolEnvelope ? 0.45 : 1.2}>
-                        <title>{`${isSheetClampHole ? "T5 sheet clamp hole" : `T${path.toolNumber} ${path.kind}`} · ${path.id} · X${path.center[0].toFixed(2)} Y${path.center[1].toFixed(2)} mm`}</title>
+                        <title>{`${isSheetClampHole ? `T${path.toolNumber} Ø${path.toolDiameter}mm sheet clamp hole` : `T${path.toolNumber} ${path.kind}`} · ${path.id} · X${path.center[0].toFixed(2)} Y${path.center[1].toFixed(2)} mm`}</title>
                       </circle>
                     </g>
                   );
@@ -1673,7 +1913,6 @@ function SheetCncSimulation({
               })}
               {paths.filter((path) => visibleKinds.profile && path.kind === "profile" && path.points?.length && (toolFilter === "all" || path.toolNumber === toolFilter)).map((path) => {
                 const ownerIndex = Number(path.id.match(/^part-(\d+)-/)?.[1] ?? 0) - 1;
-                const isLastPart = ownerIndex === lastPartIndex;
                 const requestedNode = startNodesByPart[ownerIndex] ?? 0;
                 const points = path.closed
                   ? cncProfileStartNodePoints(cncRestoreProfileStartNodePoints(path.points!, requestedNode))
@@ -1694,21 +1933,18 @@ function SheetCncSimulation({
                       <text x={sx(start[1]) + 6} y={sy(start[0]) - 5} fill={isDark ? "#86efac" : "#15803d"} fontSize="7" pointerEvents="none">START</text>
                     </>}
                     {showNodes && points.map((point, nodeIndex) => {
-                      if (isLastPart && nodeIndex !== selectedNode) return null;
                       return (
                         <circle key={`node-${nodeIndex}`} cx={sx(point[1])} cy={sy(point[0])}
                           r={nodeIndex === selectedNode ? 4.5 : 3.2}
                           fill={nodeIndex === selectedNode ? PATH_COLORS.profile : (isDark ? "#0f172a" : "#ffffff")}
                           stroke={nodeIndex === selectedNode ? (isDark ? "#fff7ed" : "#0f172a") : (isDark ? "#fbbf24" : "#b45309")} strokeWidth="1.3"
-                          className={isLastPart ? "cursor-default" : "cursor-pointer"}
-                          role={isLastPart ? undefined : "button"} tabIndex={isLastPart ? -1 : 0}
-                          aria-label={isLastPart ? `Final board start fixed at X0-side, far from Y0 · node ${nodeIndex + 1}` : `Set board ${ownerIndex + 1} start node ${nodeIndex + 1}`}
+                          className="cursor-pointer"
+                          role="button" tabIndex={0}
+                          aria-label={`Set board ${ownerIndex + 1} start node ${nodeIndex + 1}`}
                           onPointerDown={(event) => event.stopPropagation()}
-                          onClick={(event) => { event.stopPropagation(); if (!isLastPart) setPartStartNode(ownerIndex, nodeIndex); }}
-                          onKeyDown={(event) => { if (!isLastPart && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); event.stopPropagation(); setPartStartNode(ownerIndex, nodeIndex); } }}>
-                          <title>{isLastPart
-                            ? `Final board fixed start · X${point[0].toFixed(2)} Y${point[1].toFixed(2)} mm`
-                            : `Node ${nodeIndex + 1} · X${point[0].toFixed(2)} Y${point[1].toFixed(2)} mm · click to use as start`}</title>
+                          onClick={(event) => { event.stopPropagation(); setPartStartNode(ownerIndex, nodeIndex); }}
+                          onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); setPartStartNode(ownerIndex, nodeIndex); } }}>
+                          <title>{`Node ${nodeIndex + 1} · X${point[0].toFixed(2)} Y${point[1].toFixed(2)} mm · click to use as start`}</title>
                         </circle>
                       );
                     })}
@@ -1819,7 +2055,7 @@ function SheetCncSimulation({
               <span className="rounded-[3px] border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-black/20 px-1.5 py-0.5 font-mono text-[10px] text-ink-300 tabular-nums" aria-live="polite">
                 {useSimBackplot
                   ? `G-code L${activeLineNumber ?? "—"} · ${activeSimState.moveIndex + 1}/${simMoves.length}`
-                  : `Line ${backplot.completedLineCount}/${backplot.lineProgress.length}`}
+                  : `Geometry move ${backplot.completedLineCount}/${backplot.lineProgress.length}`}
               </span>
               <Btn size="sm" variant="ghost" title="Previous operation" disabled={activeOperationIdx <= 0} onClick={() => operationAt(Math.max(0, activeOperationIdx - 1))}><SkipBack size={11} /> Prev op</Btn>
               <Btn size="sm" variant="ghost" title="Next operation" disabled={activeOperationIdx >= totalOperations - 1} onClick={() => operationAt(Math.min(totalOperations - 1, activeOperationIdx + 1))}><SkipForward size={11} /> Next op</Btn>
@@ -1840,8 +2076,7 @@ function SheetCncSimulation({
                 Op: <b className="text-ink-100">{activeOperation ? `${activeOperationIdx + 1}/${totalOperations} ${activeOperation.kind}` : "None"}</b>
                 {(useSimBackplot ? activeSimState?.activeMove : backplot.activeMove) && (
                   <span className="ml-1 text-ink-500">
-                    p{useSimBackplot ? activeSimState!.activeMove.passNumber : backplot.activePassNumber}/
-                    {useSimBackplot ? activeSimState!.activeMove.totalPasses : simulationPassCounts[backplot.activeOperationIndex]}
+                    {activePassCount > 0 ? `p${activePassNumber}/${activePassCount}` : "passes unset"}
                   </span>
                 )}
               </div>
@@ -1855,7 +2090,7 @@ function SheetCncSimulation({
                   : "Pos —"} · {useSimBackplot ? activeSimState?.activeMove.kind : (backplot.activeMove?.kind === "rapid" ? "rapid" : "cut")}
               </div>
               <div className="rounded-[3px] border border-slate-200 dark:border-white/[0.06] bg-white dark:bg-black/20 px-2 py-1 text-ink-400 truncate">
-                Est: <b className="text-ink-100">{estimatedCutSeconds == null ? "Set feeds" : `${Math.floor(estimatedCutSeconds / 60)}m${Math.round(estimatedCutSeconds % 60)}s`}</b> · {(totalCutLength / 1000).toFixed(1)}m ({totalPasses}p)
+                Est: <b className="text-ink-100">{estimatedCutSeconds == null ? estimateUnavailableReason : `${Math.floor(estimatedCutSeconds / 60)}m${Math.round(estimatedCutSeconds % 60)}s`}</b> · {(totalCutLength / 1000).toFixed(1)}m ({totalPasses > 0 ? `${totalPasses}p` : "passes unset"})
               </div>
             </div>
           </div>
@@ -1894,7 +2129,7 @@ function SheetCncSimulation({
                 <SkipForward size={15} />
               </button>
               <span className="whitespace-nowrap text-xs font-mono text-ink-300 tabular-nums" aria-live="polite">
-                Line {backplot.completedLineCount}/{backplot.lineProgress.length}
+                {cnc.program ? `Line ${backplot.completedLineCount}/${backplot.lineProgress.length}` : `Geometry move ${backplot.completedLineCount}/${backplot.lineProgress.length}`}
               </span>
               <button type="button" onClick={() => setFullSheetZoom((value) => Math.max(1, value - 0.25))} disabled={fullSheetZoom <= 1}
                 className="rounded-[4px] border border-slate-300 dark:border-white/15 p-1.5 text-ink-200 disabled:opacity-40" aria-label="Zoom out full sheet"><Minus size={15} /></button>
@@ -1917,6 +2152,79 @@ function SheetCncSimulation({
           <div className="min-h-0 flex-1 overflow-auto rounded-[5px] border border-slate-200 dark:border-white/10 blueprint-grid p-2">
             <div ref={fullSheetRef} className="min-h-full min-w-full" />
           </div>
+        </div>,
+        document.body,
+      )}
+      {full3DOpen && createPortal(
+        <div className="fixed inset-0 z-[130] flex flex-col bg-slate-900/90 dark:bg-[#070b12]/[0.98] p-2 sm:p-4"
+          role="dialog" aria-modal="true" aria-label={`Full-screen 3D CNC simulation for sheet ${sheet.index + 1}`}>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-[5px] border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0a0f18] p-2">
+            <div className="min-w-0 text-xs sm:text-sm font-semibold text-ink-100 tabular-nums">
+              3D CNC Preview · {sheet.material.toUpperCase()} · {sheet.thickness}mm · Sheet {sheet.index + 1} · {sheet.sheetW} × {sheet.sheetH} mm
+              <span className={`ml-2 inline-block rounded-[3px] px-1.5 py-0.5 text-[9px] align-middle ${cnc.program ? "bg-sky-100 text-sky-800 dark:bg-sky-400/10 dark:text-sky-200" : "bg-amber-100 text-amber-900 dark:bg-amber-400/10 dark:text-amber-100"}`}>
+                {cnc.program ? "G-code backplot" : "Geometry-only"}
+              </span>
+            </div>
+            <div className="flex items-center gap-1">
+              <button type="button" onClick={() => {
+                if (progress >= 100) {
+                  setProgress(0);
+                  setPlaying(true);
+                } else {
+                  setPlaying((value) => !value);
+                }
+              }} className="rounded-[4px] border border-slate-300 dark:border-white/15 p-1.5 text-ink-200 hover:text-ink-100"
+                aria-label={playing ? "Pause full-screen 3D simulation" : "Play full-screen 3D simulation"}>
+                {playing ? <Pause size={15} /> : <Play size={15} />}
+              </button>
+              <button type="button" onClick={() => { setPlaying(false); setProgress(0); }}
+                className="rounded-[4px] border border-slate-300 dark:border-white/15 p-1.5 text-ink-200 hover:text-ink-100" aria-label="Reset full-screen 3D simulation">
+                <RotateCcw size={15} />
+              </button>
+              <button type="button" onClick={() => stepLine(-1)}
+                disabled={useSimBackplot ? !simTimeline.lineStops.length || progress <= 0 : backplot.completedLineCount <= 0}
+                className="rounded-[4px] border border-slate-300 dark:border-white/15 p-1.5 text-ink-200 disabled:opacity-40" aria-label="Previous 3D simulation move">
+                <SkipBack size={15} />
+              </button>
+              <button type="button" onClick={() => stepLine(1)}
+                disabled={useSimBackplot ? !simTimeline.lineStops.length || progress >= 100 : backplot.completedLineCount >= backplot.lineProgress.length}
+                className="rounded-[4px] border border-slate-300 dark:border-white/15 p-1.5 text-ink-200 disabled:opacity-40" aria-label="Next 3D simulation move">
+                <SkipForward size={15} />
+              </button>
+              <span className="hidden sm:inline whitespace-nowrap text-[10px] font-mono text-ink-300 tabular-nums" aria-live="polite">
+                {useSimBackplot ? `Line ${activeLineNumber ?? 0}/${simTimeline.lineStops.length}` : `Move ${backplot.completedLineCount}/${backplot.lineProgress.length}`}
+              </span>
+              <button type="button" onClick={() => { setPlaying(false); setFull3DOpen(false); }}
+                className="rounded-[4px] border border-slate-300 dark:border-white/15 p-1.5 text-ink-200 hover:text-ink-100" aria-label="Close full-screen 3D simulation">
+                <X size={15} />
+              </button>
+            </div>
+          </div>
+          {!cnc.program && (
+            <p className="mb-2 rounded-[4px] border border-amber-500/30 bg-amber-50 px-3 py-1.5 text-[10px] text-amber-900 dark:border-amber-400/20 dark:bg-amber-400/[0.06] dark:text-amber-100" role="status">
+              Geometry-only motion preview; this is not machine-validated G-code and must not be used to approve a production cut.
+            </p>
+          )}
+          <div className="min-h-0 flex-1">
+            <CncCut3DCanvas
+              sheet={placedSheet}
+              margin={margin}
+              moves={threeDMoves}
+              progress={progress}
+              playing={playing}
+              theme={isDark ? "dark" : "light"}
+              screwHoles={screwHoles}
+              activeToolDiameter={cutTool?.diameter ?? 6}
+              originCorner={origin}
+            />
+          </div>
+          <label className="mt-2 flex shrink-0 items-center gap-2 rounded-[4px] border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0a0f18] px-3 py-2 text-[10px] text-ink-300 font-mono tabular-nums">
+            Progress
+            <input className="min-w-0 flex-1 accent-sky-600 dark:accent-sky-400" type="range" min="0" max="100" step="0.1" value={progress}
+              onChange={(event) => { setPlaying(false); setProgress(Number(event.target.value)); }}
+              aria-label="Full-screen 3D simulation progress" />
+            {Math.round(progress)}%
+          </label>
         </div>,
         document.body,
       )}
